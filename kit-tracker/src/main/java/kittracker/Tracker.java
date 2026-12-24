@@ -1,6 +1,7 @@
 package kittracker;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -15,6 +16,7 @@ import kittracker.plan.KitPlan;
 import kittracker.plan.Method;
 import kittracker.plan.Methods;
 import kittracker.plan.Planner;
+import kittracker.plan.Planner.Step;
 import kittracker.plan.Stock;
 import kittracker.plan.Thing;
 import net.minecraft.client.Minecraft;
@@ -22,7 +24,10 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.util.Util;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.storage.LevelResource;
 
 /** Everything the mod knows while connected: kits, storage and the current plan. */
@@ -39,6 +44,9 @@ public final class Tracker {
 	private RegistryAccess registries;
 	private Settings settings;
 	private Storage storage;
+	private Traders traders;
+	private final Highlights highlights = new Highlights(this);
+	private final TraderWatcher traderWatcher = new TraderWatcher(this);
 
 	private KitPlan plan;
 	/** Boxes in storage that hold a whole kit. */
@@ -54,12 +62,16 @@ public final class Tracker {
 		this.registries = registries;
 		settings = Settings.load(registries);
 		storage = new Storage(serverName(), registries);
+		traders = new Traders(serverName(), registries);
 		plan = null;
 	}
 
 	/** Keeps the last plan, because a screen may be drawn once more after a kick. */
 	void leave() {
+		traderWatcher.finish();
+		highlights.clear();
 		storage = null;
+		traders = null;
 	}
 
 	private String serverName() {
@@ -81,6 +93,24 @@ public final class Tracker {
 	/** Null when not connected. */
 	public Storage storage() {
 		return storage;
+	}
+
+	/** Null when not connected. */
+	public Traders traders() {
+		return traders;
+	}
+
+	public Highlights highlights() {
+		return highlights;
+	}
+
+	/** Call before opening a villager with code, because only real clicks are noticed otherwise. */
+	public void expectTrades(Entity villager) {
+		traderWatcher.expect(villager);
+	}
+
+	public GameData game() {
+		return data.join().game();
 	}
 
 	public Kit kit() {
@@ -147,13 +177,53 @@ public final class Tracker {
 		plan = KitPlan.make(contents, kit().wanted, stock, game, methods(), settings.methods);
 	}
 
+	/** How often the plan wants to do this trade, or 0. */
+	public int timesWanted(Offer offer) {
+		if (plan == null) return 0;
+		return plan.steps().stream().filter(step -> wants(step, offer)).findFirst().map(step -> (int) Math.ceil(step.missing() / offer.gives().getCount())).orElse(0);
+	}
+
+	/** Whether this trade does this step. */
+	public boolean wants(Step step, Offer offer) {
+		return switch (step.method().kind()) {
+			case SELL -> offer.paysEmeralds() && step.method().inputs().containsKey(Offer.key(offer.cost()));
+			case BUY -> offer.cost().is(Items.EMERALD) && step.output().equals(Offer.key(offer.gives()));
+			default -> false;
+		};
+	}
+
+	/** What a bottle turns into, or null if these do not brew. */
+	public String brew(String bottle, String ingredient) {
+		Method method = methods().brew(bottle, ingredient);
+		return method == null ? null : method.output();
+	}
+
+	/** What a stand holds, with anything it is brewing already done, because it will be by the time the player is back. */
+	List<ItemStack> afterBrewing(BrewingStandMenu menu) {
+		List<ItemStack> items = new ArrayList<>();
+		for (int slot = 0; slot < 5; slot++) items.add(menu.getSlot(slot).getItem().copy());
+		ItemStack ingredient = items.get(3);
+		if (!ingredient.isEmpty() && (menu.getFuel() > 0 || !items.get(4).isEmpty())) {
+			boolean brews = false;
+			for (int slot = 0; slot < 3; slot++) {
+				String result = items.get(slot).isEmpty() ? null : brew(Offer.key(items.get(slot)), Offer.key(ingredient));
+				if (result == null) continue;
+				items.set(slot, Things.icon(result, registries));
+				brews = true;
+			}
+			if (brews) ingredient.shrink(1);
+		}
+		items.removeIf(ItemStack::isEmpty);
+		return items;
+	}
+
 	private Stream<ItemStack> carried() {
 		if (!settings.countInventory) return Stream.empty();
 		return Stream.concat(client.player.getInventory().getNonEquipmentItems().stream(), Stream.of(client.player.getOffhandItem()));
 	}
 
 	/** XP points, worked out from the level because the game's own total does not go down when spent. */
-	private static int xp(LocalPlayer player) {
+	public static int xp(LocalPlayer player) {
 		return Anvil.xpForLevel(player.experienceLevel) + Math.round(player.experienceProgress * player.getXpNeededForNextLevel());
 	}
 

@@ -1,0 +1,305 @@
+package kitautopilot;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import kittracker.Offer;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.phys.EntityHitResult;
+
+/** Does the trades the plan asks for as soon as a villager's trades open, then closes them. */
+final class Buyer {
+	private static final String NAME = "Kit Buyer";
+	private static final int RESULT_SLOT = 2;
+	private static final int CRAFT_TIMEOUT = 60;
+	private static final int EMERALDS_PER_BLOCK = 9;
+	/** Stick Trader sells every stick by itself and closes the fletcher when it is done. */
+	private static final boolean STICK_TRADER = FabricLoader.getInstance().isModLoaded("sticktrader");
+
+	private final Config config;
+	private final Clicks clicks;
+	private final Roller roller;
+
+	private Entity villager;
+	private boolean sneaking;
+	private MerchantMenu menu;
+	private MerchantMenu finished;
+
+	/** Trades still to do, in this order, with how often. */
+	private final List<Integer> order = new ArrayList<>();
+	private final Map<Integer, Integer> left = new LinkedHashMap<>();
+	private boolean loaded;
+	private boolean reloaded;
+	private final Map<String, Integer> traded = new LinkedHashMap<>();
+	private final List<String> problems = new ArrayList<>();
+	private int emeraldsShort;
+
+	/** Whether it is breaking up emerald blocks before going back to the villager. */
+	private boolean crafting;
+	private int blocksToBreak;
+	/** How many emeralds there will be once the server has done the craft, or 0 when none is on its way. */
+	private int emeraldsExpected;
+	private int waited;
+
+	Buyer(Config config, Clicks clicks, Roller roller) {
+		this.config = config;
+		this.clicks = clicks;
+		this.roller = roller;
+	}
+
+	void clicked(Entity entity, boolean sneaking) {
+		if (!(entity instanceof AbstractVillager)) return;
+		villager = entity;
+		this.sneaking = sneaking;
+		crafting = false;
+		traded.clear();
+	}
+
+	boolean isCrafting() {
+		return crafting;
+	}
+
+	void stop() {
+		menu = null;
+		finished = null;
+		villager = null;
+		crafting = false;
+	}
+
+	void tick(Minecraft client, LocalPlayer player) {
+		if (crafting && player.containerMenu == player.inventoryMenu && client.gui.screen() == null) {
+			breakBlocks(client, player);
+			return;
+		}
+		if (!(player.containerMenu instanceof MerchantMenu open) || open.getOffers().isEmpty() || open == finished) return;
+		if (open != menu) {
+			// These trades may be gone in a moment. When the roller stops on good ones, they are bought.
+			if (roller.isRolling()) return;
+			menu = open;
+			if (!config.buyer || sneaking || !plan(open)) {
+				finished = open;
+				return;
+			}
+		}
+		if (trade(player)) finish(player);
+	}
+
+	/** Works out what to do here. False when the plan wants nothing from this villager. */
+	private boolean plan(MerchantMenu menu) {
+		KitAutopilot.tracker().refresh();
+		order.clear();
+		left.clear();
+		problems.clear();
+		loaded = false;
+		reloaded = false;
+		emeraldsShort = 0;
+		Set<String> seen = new HashSet<>();
+		List<Integer> buys = new ArrayList<>();
+		for (int i = 0; i < menu.getOffers().size(); i++) {
+			Offer offer = Offer.of(menu.getOffers().get(i));
+			int times = KitAutopilot.tracker().timesWanted(offer);
+			if (times == 0 || offer.paysEmeralds() && STICK_TRADER && offer.cost().is(Items.STICK)) continue;
+			String key = Offer.key(offer.paysEmeralds() ? offer.cost() : offer.gives());
+			if (!seen.add(key)) continue;
+			if (!offer.paysEmeralds() && (double) offer.cost().getCount() / offer.gives().getCount() > config.maxPrice) {
+				problems.add(KitAutopilot.name(key) + " costs " + offer.cost().getCount() + ", over your limit of " + config.maxPrice);
+				continue;
+			}
+			// Selling first pays for the rest.
+			(offer.paysEmeralds() ? order : buys).add(i);
+			left.put(i, times);
+		}
+		order.addAll(buys);
+		if (order.isEmpty() && !problems.isEmpty()) KitAutopilot.say(NAME, String.join(", ", problems));
+		return !order.isEmpty();
+	}
+
+	/** @return whether everything is done, or as much of it as possible */
+	private boolean trade(LocalPlayer player) {
+		while (!order.isEmpty()) {
+			if (!clicks.ready()) return false;
+			int index = order.getFirst();
+			MerchantOffer offer = menu.getOffers().get(index);
+			String key = Offer.key(offer.getResult().is(Items.EMERALD) ? offer.getCostA() : offer.getResult());
+			if (left.get(index) <= 0 || offer.isOutOfStock()) {
+				if (left.get(index) > 0) problems.add(KitAutopilot.name(key) + " is sold out");
+				next();
+				continue;
+			}
+			if (!loaded) {
+				menu.setSelectionHint(index);
+				menu.tryMoveItems(index);
+				player.connection.send(new ServerboundSelectTradePacket(index));
+				clicks.spend();
+				loaded = true;
+				continue;
+			}
+			int paidFor = paidFor(offer);
+			if (paidFor == 0) {
+				if (reloaded) {
+					noteShortage(offer, key);
+					next();
+				} else {
+					// The payment ran out. Fill it up again once.
+					loaded = false;
+					reloaded = true;
+				}
+				continue;
+			}
+			boolean all = paidFor <= left.get(index) && fits(offer, paidFor);
+			if (!all && !fits(offer, 1)) {
+				problems.add("your inventory is full");
+				return true;
+			}
+			reloaded = false;
+			int before = offer.getUses();
+			Slot result = menu.getSlot(RESULT_SLOT);
+			if (all) {
+				// Repeats the trade for as long as the payment lasts.
+				clicks.move(result);
+			} else {
+				clicks.leftClick(result);
+				putDown();
+			}
+			int times = offer.getUses() - before;
+			if (times == 0) {
+				problems.add("the trade did not go through");
+				return true;
+			}
+			left.merge(index, -times, Integer::sum);
+			boolean sold = offer.getResult().is(Items.EMERALD);
+			traded.merge(sold ? "minecraft:emerald" : key, times * offer.getResult().getCount(), Integer::sum);
+		}
+		return true;
+	}
+
+	private void next() {
+		order.removeFirst();
+		loaded = false;
+		reloaded = false;
+	}
+
+	/** How often the items in the payment slots are enough for. */
+	private int paidFor(MerchantOffer offer) {
+		if (!menu.getSlot(RESULT_SLOT).hasItem()) return 0;
+		int times = Math.min(offer.getMaxUses() - offer.getUses(), menu.getSlot(0).getItem().getCount() / offer.getCostA().getCount());
+		return offer.getCostB().isEmpty() ? times : Math.min(times, menu.getSlot(1).getItem().getCount() / offer.getCostB().getCount());
+	}
+
+	/** Whether the items bought and what is left of the payment both have room. Closing the trades drops the rest. */
+	private boolean fits(MerchantOffer offer, int times) {
+		int slots = slotsFor(offer.getResult(), times * offer.getResult().getCount());
+		slots += slotsFor(menu.getSlot(0).getItem(), menu.getSlot(0).getItem().getCount() - times * offer.getCostA().getCount());
+		if (!offer.getCostB().isEmpty()) slots += slotsFor(menu.getSlot(1).getItem(), menu.getSlot(1).getItem().getCount() - times * offer.getCostB().getCount());
+		return slots <= Slots.carried(menu).stream().filter(slot -> !slot.hasItem()).count();
+	}
+
+	/** How many empty slots this many items need after filling up the stacks that are there. */
+	private int slotsFor(ItemStack item, int count) {
+		int room = Slots.with(Slots.carried(menu), stack -> ItemStack.isSameItemSameComponents(stack, item)).mapToInt(slot -> slot.getItem().getMaxStackSize() - slot.getItem().getCount()).sum();
+		return Math.max(0, Math.ceilDiv(count - room, item.getMaxStackSize()));
+	}
+
+	private void putDown() {
+		while (!menu.getCarried().isEmpty()) {
+			Slot room = Slots.roomFor(Slots.carried(menu), menu.getCarried());
+			if (room == null) return;
+			clicks.leftClick(room);
+		}
+	}
+
+	private void noteShortage(MerchantOffer offer, String key) {
+		int times = Math.min(left.get(menu.getOffers().indexOf(offer)), offer.getMaxUses() - offer.getUses());
+		List<Slot> all = new ArrayList<>(Slots.carried(menu));
+		all.add(menu.getSlot(0));
+		all.add(menu.getSlot(1));
+		for (ItemStack cost : List.of(offer.getCostA(), offer.getCostB())) {
+			if (cost.isEmpty()) continue;
+			int missing = cost.getCount() * times - Slots.count(all, stack -> stack.is(cost.getItem()));
+			if (missing <= 0) continue;
+			if (cost.is(Items.EMERALD)) emeraldsShort += missing;
+			else problems.add("need " + missing + " more " + KitAutopilot.name(Offer.key(cost)) + (offer.getResult().is(Items.EMERALD) ? "" : " for " + KitAutopilot.name(key)));
+		}
+	}
+
+	private void finish(LocalPlayer player) {
+		for (int slot = 0; slot < RESULT_SLOT; slot++) if (menu.getSlot(slot).hasItem()) clicks.move(menu.getSlot(slot));
+		int blocks = Slots.count(Slots.carried(menu), stack -> stack.is(Items.EMERALD_BLOCK));
+		if (emeraldsShort > 0 && blocks > 0) {
+			blocksToBreak = Math.min(blocks, Math.ceilDiv(emeraldsShort, EMERALDS_PER_BLOCK));
+			crafting = true;
+			emeraldsExpected = 0;
+			waited = 0;
+			player.closeContainer();
+			return;
+		}
+		if (emeraldsShort > 0) problems.add("need " + emeraldsShort + " more emeralds");
+
+		List<String> message = new ArrayList<>();
+		if (!traded.isEmpty()) message.add(traded.entrySet().stream().map(entry -> "+" + entry.getValue() + " " + KitAutopilot.name(entry.getKey())).collect(Collectors.joining(", ")));
+		message.addAll(problems);
+		if (!message.isEmpty()) KitAutopilot.say(NAME, String.join(", ", message));
+		finished = menu;
+		boolean leaveToStickTrader = STICK_TRADER && menu.getOffers().stream().anyMatch(offer -> offer.getCostA().is(Items.STICK) && offer.getResult().is(Items.EMERALD));
+		if (!traded.isEmpty() && !leaveToStickTrader) player.closeContainer();
+		traded.clear();
+	}
+
+	// Emerald blocks
+
+	private void breakBlocks(Minecraft client, LocalPlayer player) {
+		InventoryMenu inventory = player.inventoryMenu;
+		Slot grid = inventory.getSlot(InventoryMenu.CRAFT_SLOT_START);
+		List<Slot> carried = Slots.carried(inventory);
+		int emeralds = Slots.count(carried, stack -> stack.is(Items.EMERALD));
+		boolean clear = inventory.getInputGridSlots().stream().noneMatch(Slot::hasItem) && inventory.getCarried().isEmpty();
+		if (!clicks.ready() || !clear || emeralds < emeraldsExpected) {
+			if (++waited > CRAFT_TIMEOUT) {
+				crafting = false;
+				KitAutopilot.say(NAME, "could not turn emerald blocks into emeralds");
+			}
+			return;
+		}
+		waited = 0;
+		Slot blocks = Slots.find(carried, stack -> stack.is(Items.EMERALD_BLOCK));
+		int count = blocks == null ? 0 : Math.min(Math.min(blocksToBreak, blocks.getItem().getCount()), roomForEmeralds(carried) / EMERALDS_PER_BLOCK);
+		if (count > 0) {
+			// All in one go, so nothing else can touch the crafting grid in between.
+			clicks.movePart(blocks, grid, count);
+			clicks.move(inventory.getSlot(InventoryMenu.RESULT_SLOT));
+			clicks.sync();
+			blocksToBreak -= count;
+			emeraldsExpected = emeralds + count * EMERALDS_PER_BLOCK;
+			return;
+		}
+		crafting = false;
+		if (emeraldsExpected == 0) {
+			KitAutopilot.say(NAME, "no room to turn emerald blocks into emeralds");
+		} else if (villager != null && villager.isAlive() && player.isWithinEntityInteractionRange(villager, 0)) {
+			KitAutopilot.tracker().expectTrades(villager);
+			client.gameMode.interact(player, villager, new EntityHitResult(villager), InteractionHand.MAIN_HAND);
+			clicks.spend();
+		}
+	}
+
+	private static int roomForEmeralds(List<Slot> carried) {
+		int stack = Items.EMERALD.getDefaultMaxStackSize();
+		return carried.stream().mapToInt(slot -> !slot.hasItem() ? stack : slot.getItem().is(Items.EMERALD) ? stack - slot.getItem().getCount() : 0).sum();
+	}
+}

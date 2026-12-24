@@ -58,7 +58,7 @@ class GearPlannerTest {
 		Result result = planner.plan(Map.of(GOD, 1), Map.of(half, 1, Gear.clean(HELMET), 5));
 		Job job = onlyJob(result);
 		assertEquals(half, job.start());
-		assertEquals(2, job.books().steps().size() + (job.books().steps().getFirst().contains("+") ? 1 : 0));
+		assertEquals(2, job.books().steps().size() + job.books().steps().getFirst().added().size());
 		assertNull(result.demand().get(HELMET));
 		assertNull(result.demand().get(Keys.book("minecraft:protection", 4)));
 	}
@@ -110,5 +110,25 @@ class GearPlannerTest {
 	void wipesWornOutAnvilWork() {
 		Gear worn = new Gear(HELMET, Map.of("minecraft:protection", 4), 63);
 		assertTrue(onlyJob(planner.plan(Map.of(GOD, 1), Map.of(worn, 1))).wipe());
+	}
+
+	@Test
+	void usesBooksWithSeveralEnchantments() {
+		Gear both = new Gear(Keys.ENCHANTED_BOOK, Map.of("minecraft:protection", 4, "minecraft:unbreaking", 3), 1);
+		Gear overlapping = new Gear(Keys.ENCHANTED_BOOK, Map.of("minecraft:mending", 1, "minecraft:unbreaking", 3), 0);
+		Gear unwanted = new Gear(Keys.ENCHANTED_BOOK, Map.of("minecraft:mending", 1, "minecraft:thorns", 3), 0);
+		Gear tooLow = new Gear(Keys.ENCHANTED_BOOK, Map.of("minecraft:mending", 1, "minecraft:protection", 3), 0);
+		Result result = planner.plan(Map.of(GOD, 3), Map.of(both, 2, overlapping, 1, unwanted, 5, tooLow, 5, Gear.clean(HELMET), 3));
+		assertEquals(3, result.jobs().stream().mapToInt(Job::count).sum());
+		assertEquals(1, result.demand().get(Keys.book("minecraft:protection", 4)));
+		assertNull(result.demand().get(Keys.book("minecraft:unbreaking", 3)));
+		assertEquals(2, result.demand().get(Keys.book("minecraft:mending", 1)));
+		assertEquals(3, result.demand().get(Keys.book("minecraft:respiration", 3)));
+		assertEquals(5, result.unused().get(unwanted));
+		assertEquals(5, result.unused().get(tooLow));
+		assertNull(result.unused().get(both));
+		Job withBoth = result.jobs().stream().filter(job -> job.needs().containsKey(Keys.book(both.enchants()))).findFirst().orElseThrow();
+		assertEquals(4, withBoth.needs().keySet().stream().filter(key -> key.startsWith(Keys.ENCHANTED_BOOK)).count());
+		assertEquals(2, withBoth.count());
 	}
 }

@@ -55,7 +55,7 @@ final class PlaceScreen extends TrackerScreen {
 	}
 
 	@Override
-	void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+	protected void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		text(graphics, where + ", opened " + Text.ago(place.seen), left, 52, panelWidth, GREY);
 		if (items.isEmpty()) message(graphics, "It was empty.");
 		int columns = (panelWidth - 6) / CELL;

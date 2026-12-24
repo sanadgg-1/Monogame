@@ -32,7 +32,7 @@ final class MethodScreen extends TrackerScreen {
 	}
 
 	@Override
-	void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+	protected void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		graphics.item(Things.icon(item, tracker.registries()), left, 30);
 		graphics.text(font, "How do you want to get " + Things.name(item, tracker.registries()) + "?", left + 22, 35, WHITE);
 

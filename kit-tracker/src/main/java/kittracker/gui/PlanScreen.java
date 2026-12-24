@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import kittracker.Highlights;
 import kittracker.Settings;
 import kittracker.Things;
 import kittracker.plan.GearPlanner.Job;
@@ -42,7 +44,7 @@ public final class PlanScreen extends TrackerScreen {
 	}
 
 	@Override
-	void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+	protected void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		KitPlan plan = tracker.plan();
 		if (tracker.kit().lines.isEmpty()) {
 			message(graphics, "Set up your kit first, in the Kit tab.");
@@ -77,7 +79,24 @@ public final class PlanScreen extends TrackerScreen {
 		text(graphics, describe(step), left + 24, y + 13, panelWidth - 36, GREY);
 		rightText(graphics, status, left + panelWidth - 10, y + 3, step.ready() >= step.times() ? GREEN : step.ready() > 0 ? YELLOW : GREY);
 		if (hovered) tooltip(details(step));
-		zone(left, y, panelWidth - 6, ROW_HEIGHT, click -> minecraft.gui.setScreen(new MethodScreen(step.output())));
+		zone(left, y, panelWidth - 6, ROW_HEIGHT, click -> {
+			if (isRightClick(click)) lightUp(step);
+			else minecraft.gui.setScreen(new MethodScreen(step.output()));
+		});
+	}
+
+	/** Shows who trades it, or where the ingredients are, or where the ones you have are. */
+	private void lightUp(Step step) {
+		Method method = step.method();
+		String what = name(step.output());
+		if (method.kind() == Method.Kind.BUY || method.kind() == Method.Kind.SELL) lightUp(what, stack -> false, offer -> tracker.wants(step, offer));
+		else if (method.inputs().isEmpty()) lightUp(what, Highlights.any(Stream.of(step.output()), tracker), offer -> false);
+		else lightUp("Items for " + what, Highlights.any(method.inputs().keySet().stream(), tracker), offer -> false);
+	}
+
+	private void lightUp(Job job) {
+		lightUp("Items for " + name(job.want().item()), Highlights.any(job.needs().keySet().stream(), tracker)
+				.or(stack -> job.owned() && Things.of(stack).equals(job.start())), offer -> false);
 	}
 
 	/** One line on how to do a step, with everything it uses. */
@@ -112,6 +131,13 @@ public final class PlanScreen extends TrackerScreen {
 		List<String> where = tracker.whereIs(new Thing.Plain(step.output()));
 		where.stream().limit(WHERE_LINES).forEach(found -> text.add(Text.grey(found)));
 		text.add(Text.grey("Takes " + (step.seconds() < 30 ? "" : "roughly ") + Text.time(step.seconds())));
+		if (step.method().kind() == Method.Kind.BUY || step.method().kind() == Method.Kind.SELL) {
+			long sellers = tracker.traders().all().stream().filter(trader -> trader.offers.stream().anyMatch(offer -> tracker.wants(step, offer) && !trader.soldOut(offer))).count();
+			text.add(Text.grey(sellers == 0 ? "No villager you opened does this" : Text.count((int) sellers, "villager") + " you know can do this now"));
+			text.add(Text.colored("Right-click to light them up", ChatFormatting.YELLOW));
+		} else {
+			text.add(Text.colored("Right-click to light up the chests for it", ChatFormatting.YELLOW));
+		}
 		int ways = tracker.methods().of(step.output()).size();
 		if (ways > 1) text.add(Text.colored("Click for " + (ways - 1) + (ways == 2 ? " other way" : " other ways"), ChatFormatting.YELLOW));
 		return text;
@@ -132,6 +158,9 @@ public final class PlanScreen extends TrackerScreen {
 		text(graphics, describe(job), left + 24, y + 13, panelWidth - 36, GREY);
 		rightText(graphics, status, left + panelWidth - 10, y + 3, job.books() == null ? RED : ready >= job.count() ? GREEN : ready > 0 ? YELLOW : GREY);
 		if (hovered) tooltip(details(job));
+		zone(left, y, panelWidth - 6, ROW_HEIGHT, click -> {
+			if (isRightClick(click)) lightUp(job);
+		});
 	}
 
 	private static String describe(Job job) {
@@ -156,7 +185,7 @@ public final class PlanScreen extends TrackerScreen {
 		} else if (!job.books().steps().isEmpty()) {
 			text.add(Component.literal("Anvil, in this order (books in brackets go together first):"));
 			for (int i = 0; i < job.books().steps().size(); i++) {
-				String step = job.books().steps().get(i);
+				String step = job.books().steps().get(i).toString();
 				text.add(Text.grey((i + 1) + ". " + Things.readableBooks(step, tracker.registries())));
 			}
 			text.add(Text.grey(Text.number(job.books().xp()) + " XP each, highest step " + job.books().highestStep() + " levels"));
@@ -165,6 +194,7 @@ public final class PlanScreen extends TrackerScreen {
 		text.add(Component.empty());
 		text.add(Component.literal("Needs for " + (job.count() == 1 ? "it:" : "all " + job.count() + ":")));
 		for (Map.Entry<String, Double> need : job.needs().entrySet()) text.add(amount(need.getKey(), need.getValue() * job.count()));
+		text.add(Text.colored("Right-click to light up the chests for it", ChatFormatting.YELLOW));
 		return text;
 	}
 }

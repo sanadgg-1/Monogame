@@ -5,6 +5,10 @@ plugins {
 version = "${mod_version}+${minecraft_version}"
 group = 'kittracker'
 
+loom {
+	accessWidenerPath = file('src/main/resources/kittracker.accesswidener')
+}
+
 fabricApi {
 	configureTests {
 		createSourceSet = true
@@ -14,6 +18,8 @@ fabricApi {
 		eula = true
 	}
 }
+
+sourceSets.gametest.java.srcDir '../test-tools/java'
 
 dependencies {
 	minecraft "com.mojang:minecraft:${minecraft_version}"

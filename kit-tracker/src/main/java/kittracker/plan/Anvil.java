@@ -4,19 +4,32 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /** Finds the anvil order that costs the least XP for putting a set of books on one item. */
 public final class Anvil {
 	/** Anything dearer is refused as too expensive. */
 	private static final int MAX_COST = 39;
 
-	/** @param cost levels the book adds in an anvil: half its anvil cost, times its level */
-	public record Book(String name, int cost) {}
+	/**
+	 * @param cost levels the book adds in an anvil: half its anvil cost, times its level
+	 * @param penalty extra levels its past anvil uses add
+	 */
+	public record Book(String name, int cost, int penalty) {}
 
-	/** @param steps what to add to the item, in order. Books in brackets are joined first. */
-	public record Result(int xp, int highestStep, List<String> steps) {}
+	/** A book, after adding these others to it in order. */
+	public record Step(String book, List<Step> added) {
+		@Override
+		public String toString() {
+			return added.isEmpty() ? book : "(" + book + " + " + added.stream().map(Step::toString).collect(Collectors.joining(" + ")) + ")";
+		}
+	}
 
-	private record State(int xp, int highestStep, List<String> steps) {}
+	/** @param steps what to add to the item, in order */
+	public record Result(int xp, int highestStep, List<Step> steps) {}
+
+	/** @param steps what is added in order. Without an item, the first book is what the rest is added to. */
+	private record State(int xp, int highestStep, List<Step> steps) {}
 
 	private final List<Book> books;
 	private final int itemPenalty;
@@ -57,7 +70,8 @@ public final class Anvil {
 		if (item && mask == 0) {
 			result.put(itemPenalty, new State(0, 0, List.of()));
 		} else if (!item && Integer.bitCount(mask) == 1) {
-			result.put(0, new State(0, 0, List.of(books.get(Integer.numberOfTrailingZeros(mask)).name())));
+			Book book = books.get(Integer.numberOfTrailingZeros(mask));
+			result.put(book.penalty(), new State(0, 0, List.of(new Step(book.name(), List.of()))));
 		} else {
 			// Every split into the left anvil slot (target) and the right one (added).
 			for (int added = mask; added > 0; added = (added - 1) & mask) {
@@ -81,9 +95,8 @@ public final class Anvil {
 			State known = result.get(penalty);
 			if (known != null && known.xp() <= xp) return;
 
-			String addedName = added.steps().size() == 1 ? added.steps().getFirst() : "(" + String.join(" + ", added.steps()) + ")";
-			List<String> steps = new ArrayList<>(target.steps());
-			steps.add(addedName);
+			List<Step> steps = new ArrayList<>(target.steps());
+			steps.add(new Step(added.steps().getFirst().book(), added.steps().subList(1, added.steps().size())));
 			result.put(penalty, new State(xp, Math.max(cost, Math.max(target.highestStep(), added.highestStep())), steps));
 		}));
 	}

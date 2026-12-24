@@ -7,6 +7,7 @@ import java.util.stream.Stream;
 import kittracker.Place;
 import kittracker.Settings;
 import kittracker.Things;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.core.BlockPos;
@@ -87,6 +88,16 @@ public final class StorageScreen extends TrackerScreen {
 		return Math.sqrt(minecraft.player.blockPosition().distSqr(place.pos));
 	}
 
+	private void lightUp(Place place) {
+		String text = search.toLowerCase(Locale.ROOT).trim();
+		if (text.isEmpty()) {
+			minecraft.gui.setScreen(null);
+			tracker.highlights().show(place);
+		} else {
+			lightUp(search.trim(), stack -> matches(stack, text), offer -> false);
+		}
+	}
+
 	/** Coordinates, dimension and distance. */
 	String where(Place place) {
 		if (place.isEnderChest()) return "the same everywhere";
@@ -97,7 +108,7 @@ public final class StorageScreen extends TrackerScreen {
 	}
 
 	@Override
-	void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+	protected void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		if (rows.isEmpty()) {
 			if (search.isBlank()) message(graphics, "Nothing here yet.", "Open a chest, barrel, shulker box or ender chest", "and it shows up here with what is inside.");
 			else message(graphics, "No chest you opened has that.");
@@ -116,8 +127,13 @@ public final class StorageScreen extends TrackerScreen {
 			if (hovered && place.notFound) {
 				tooltip(List.of(Component.literal("You are near it, but it does not show."), Text.grey("Some servers hide buried chests until you uncover them."),
 						Text.grey("If it is really gone, click and choose Forget.")));
+			} else if (hovered) {
+				tooltip(List.of(Text.grey("Click to see what is inside"), Text.colored(search.isBlank() ? "Right-click to light it up" : "Right-click to light up every chest with it", ChatFormatting.YELLOW)));
 			}
-			zone(left, y, panelWidth - 6, ROW_HEIGHT, click -> minecraft.gui.setScreen(new PlaceScreen(place, where(place), search)));
+			zone(left, y, panelWidth - 6, ROW_HEIGHT, click -> {
+				if (isRightClick(click)) lightUp(place);
+				else minecraft.gui.setScreen(new PlaceScreen(place, where(place), search));
+			});
 		});
 	}
 }

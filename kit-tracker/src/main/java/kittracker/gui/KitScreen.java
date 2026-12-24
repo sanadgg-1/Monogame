@@ -3,12 +3,14 @@ package kittracker.gui;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
+import kittracker.Highlights;
 import kittracker.Kit;
 import kittracker.Settings;
 import kittracker.Things;
 import kittracker.plan.Gear;
 import kittracker.plan.KitPlan;
 import kittracker.plan.Thing;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -109,7 +111,7 @@ public final class KitScreen extends TrackerScreen {
 	}
 
 	@Override
-	void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+	protected void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		Kit kit = tracker.kit();
 		KitPlan plan = tracker.plan();
 		rightText(graphics, "Kits:", left + panelWidth - 67, 33, GREY);
@@ -139,7 +141,10 @@ public final class KitScreen extends TrackerScreen {
 		if (enchants > 0) graphics.text(font, Text.count(enchants, "enchantment"), left + 24, y + 12, GREY);
 
 		if (hovered && mouseX < countX) tooltip(details(line, progress));
-		if (line.thing() instanceof Gear) zone(left, y, countX - left, ROW_HEIGHT, click -> minecraft.gui.setScreen(new EnchantScreen(line)));
+		zone(left, y, countX - left, ROW_HEIGHT, click -> {
+			if (isRightClick(click)) lightUp(title(line.stack), stack -> isOneOf(stack, line.thing()), offer -> false);
+			else if (line.thing() instanceof Gear gear && !gear.isBook()) minecraft.gui.setScreen(new EnchantScreen(line));
+		});
 
 		smallButton(graphics, countX, y + 4, "-", mouseX, mouseY, click -> change(line, -step()));
 		graphics.centeredText(font, String.valueOf(line.count), countX + 25, y + 6, WHITE);
@@ -149,6 +154,13 @@ public final class KitScreen extends TrackerScreen {
 		rightText(graphics, numbers, right - 18, y + 4, progress.have() >= progress.need() ? GREEN : GREY);
 		bar(graphics, right - 18 - 62, y + 15, 62, (double) progress.have() / progress.need());
 		smallButton(graphics, right - 12, y + 4, "x", mouseX, mouseY, click -> change(line, -line.count));
+	}
+
+	private boolean isOneOf(ItemStack stack, Thing wanted) {
+		return switch (wanted) {
+			case Thing.Plain(String key) -> Highlights.any(Stream.of(key), tracker).test(stack);
+			case Gear gear -> Things.of(stack) instanceof Gear found && found.covers(gear);
+		};
 	}
 
 	private String title(ItemStack stack) {
@@ -164,13 +176,14 @@ public final class KitScreen extends TrackerScreen {
 
 	private List<Component> details(Kit.Line line, KitPlan.Line progress) {
 		List<Component> text = new ArrayList<>(getTooltipFromItem(minecraft, line.stack));
-		if (line.thing() instanceof Gear) text.add(Text.colored("Click to change enchantments", net.minecraft.ChatFormatting.YELLOW));
+		if (line.thing() instanceof Gear gear && !gear.isBook()) text.add(Text.colored("Click to change enchantments", ChatFormatting.YELLOW));
 		text.add(Component.empty());
 		int missing = progress.need() - progress.have();
 		text.add(Component.literal(missing == 0 ? "You have enough" : Text.number(missing) + " still missing"));
 		List<String> where = tracker.whereIs(line.thing());
 		where.stream().limit(WHERE_LINES).forEach(found -> text.add(Text.grey(found)));
 		if (where.size() > WHERE_LINES) text.add(Text.grey("and " + (where.size() - WHERE_LINES) + " more places"));
+		if (!where.isEmpty()) text.add(Text.colored("Right-click to light up the chests", ChatFormatting.YELLOW));
 		return text;
 	}
 }

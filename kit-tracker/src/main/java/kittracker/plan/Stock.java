@@ -12,7 +12,11 @@ public record Stock(Map<String, Double> plain, Map<Gear, Integer> gear) {
 	public void add(Thing thing, int count) {
 		switch (thing) {
 			case Thing.Plain(String key) -> plain.merge(key, (double) count, Double::sum);
-			case Gear piece -> gear.merge(piece, count, Integer::sum);
+			case Gear piece -> {
+				gear.merge(piece, count, Integer::sum);
+				// Anvil steps ask for books by name.
+				if (piece.isBook()) plain.merge(Keys.book(piece.enchants()), (double) count, Double::sum);
+			}
 		}
 	}
 

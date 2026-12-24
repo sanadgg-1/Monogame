@@ -25,6 +25,8 @@ public final class Settings {
 	public boolean countInventory = true;
 	/** Show progress and the next steps while playing. */
 	public boolean pinned;
+	/** Show what villagers trade above their heads. */
+	public boolean labels = true;
 	/** Method ids the player picked, by item. */
 	public final Map<String, String> methods = new HashMap<>();
 
@@ -43,6 +45,7 @@ public final class Settings {
 				settings.rememberNew = json.get("rememberNew").getAsBoolean();
 				settings.countInventory = json.get("countInventory").getAsBoolean();
 				settings.pinned = json.get("pinned").getAsBoolean();
+				if (json.has("labels")) settings.labels = json.get("labels").getAsBoolean();
 				json.getAsJsonObject("methods").entrySet().forEach(entry -> settings.methods.put(entry.getKey(), entry.getValue().getAsString()));
 			} catch (RuntimeException e) {
 				KitTracker.LOGGER.warn("Some of {} could not be read", FILE, e);
@@ -63,6 +66,7 @@ public final class Settings {
 		json.addProperty("rememberNew", rememberNew);
 		json.addProperty("countInventory", countInventory);
 		json.addProperty("pinned", pinned);
+		json.addProperty("labels", labels);
 		JsonObject picked = new JsonObject();
 		methods.forEach(picked::addProperty);
 		json.add("methods", picked);

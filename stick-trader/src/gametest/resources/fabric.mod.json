@@ -1,7 +1,7 @@
 {
 	"schemaVersion": 1,
 	"id": "sticktrader-test",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"name": "Stick Trader tests",
 	"environment": "client",
 	"entrypoints": {

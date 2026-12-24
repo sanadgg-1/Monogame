@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.HopperMenu;
@@ -19,6 +20,7 @@ import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.BrewingStandBlock;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.EnderChestBlock;
@@ -57,6 +59,11 @@ final class ChestWatcher {
 		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 	}
 
+	/** Whether the open menu is a real container in the world, and not a server's menu made of items. */
+	boolean isOpen(AbstractContainerMenu menu) {
+		return open != null && openMenu == menu;
+	}
+
 	private void click(Level world, BlockPos pos) {
 		clicked = placeAt(world, pos);
 		clickedFor = 0;
@@ -82,7 +89,7 @@ final class ChestWatcher {
 			size = 27;
 		} else if (state.getBlock() instanceof DispenserBlock) {
 			size = 9;
-		} else if (state.getBlock() instanceof HopperBlock) {
+		} else if (state.getBlock() instanceof HopperBlock || state.getBlock() instanceof BrewingStandBlock) {
 			size = 5;
 		} else {
 			return null;
@@ -102,7 +109,10 @@ final class ChestWatcher {
 			finish();
 			openMenu = menu;
 			if (menu != inventory && clicked != null) {
-				if (isStorage(menu) && menu.slots.size() - INVENTORY_SLOTS == clicked.size) open = clicked;
+				if (isStorage(menu) && menu.slots.size() - INVENTORY_SLOTS == clicked.size) {
+					open = clicked;
+					tracker.highlights().found(open);
+				}
 				clicked = null;
 			}
 		}
@@ -113,12 +123,13 @@ final class ChestWatcher {
 				ItemStack stack = menu.slots.get(slot).getItem();
 				if (!stack.isEmpty()) items.add(stack.copy());
 			}
-			openItems = items;
+			openItems = menu instanceof BrewingStandMenu brewing ? tracker.afterBrewing(brewing) : items;
 		}
 	}
 
 	private static boolean isStorage(AbstractContainerMenu menu) {
-		return menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu || menu instanceof HopperMenu || menu instanceof DispenserMenu;
+		return menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu || menu instanceof HopperMenu || menu instanceof DispenserMenu
+				|| menu instanceof BrewingStandMenu;
 	}
 
 	/** Saves the open container, if any. */

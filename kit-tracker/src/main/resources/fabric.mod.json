@@ -3,9 +3,10 @@
 	"id": "kittracker",
 	"version": "${version}",
 	"name": "Kit Tracker",
-	"description": "Plan kits, see what you are missing and the quickest way to get it, and remember what is in every chest.",
+	"description": "Plan kits, see what you are missing and the quickest way to get it, and remember what every chest holds and every villager sells.",
 	"license": "All-Rights-Reserved",
 	"environment": "client",
+	"accessWidener": "kittracker.accesswidener",
 	"entrypoints": {
 		"client": ["kittracker.KitTracker"]
 	},

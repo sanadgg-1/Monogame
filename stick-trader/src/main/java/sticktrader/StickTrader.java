@@ -6,6 +6,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -41,6 +42,9 @@ import sticktrader.CraftPlanner.Step;
  */
 public final class StickTrader implements ClientModInitializer {
 	static final Logger LOGGER = LoggerFactory.getLogger("sticktrader");
+
+	/** Other mods can set this in Fabric's object share to stop the crafting for a moment. */
+	private static final String PAUSE_KEY = "sticktrader:pause";
 
 	private static final int PAYMENT_SLOT = 0;
 	private static final int TRADE_RESULT_SLOT = 2;
@@ -219,6 +223,8 @@ public final class StickTrader implements ClientModInitializer {
 
 	private void craft(Minecraft client, LocalPlayer player) {
 		InventoryMenu menu = player.inventoryMenu;
+		// Another mod is using the crafting grid or opening containers.
+		if (Boolean.TRUE.equals(FabricLoader.getInstance().getObjectShare().get(PAUSE_KEY))) return;
 		boolean clear = menu.getCarried().isEmpty() && menu.getInputGridSlots().stream().noneMatch(slot -> slot.hasItem());
 		if (pending != null) {
 			boolean done = clear && count(player, pending.output()) >= pending.target();

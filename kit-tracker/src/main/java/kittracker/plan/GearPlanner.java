@@ -64,6 +64,11 @@ public final class GearPlanner {
 		Map<String, Double> demand = new TreeMap<>();
 		for (Gear want : order) {
 			int missing = wants.get(want) - have.get(want);
+			if (want.isBook()) {
+				// Nothing makes these on purpose. Stock is taken off again later, so ask for the lot.
+				if (missing > 0) demand.merge(Keys.book(want.enchants()), (double) wants.get(want), Double::sum);
+				continue;
+			}
 			if (missing == 0 || want.enchants().isEmpty() && upgradeFrom(want.item()) == null) {
 				if (missing > 0) demand.merge(want.item(), (double) missing, Double::sum);
 				continue;
@@ -73,11 +78,11 @@ public final class GearPlanner {
 			for (Start start : starts) {
 				int count = take(left, start.gear(), missing);
 				missing -= count;
-				if (count > 0) addJob(want, start, true, count, jobs, demand);
+				if (count > 0) addJobs(want, start, true, count, left, jobs, demand);
 			}
 			if (missing > 0) {
 				String base = upgradeFrom(want.item()) == null ? want.item() : upgradeFrom(want.item());
-				addJob(want, new Start(Gear.clean(base), false, books(Gear.clean(base), want), !base.equals(want.item())), false, missing, jobs, demand);
+				addJobs(want, new Start(Gear.clean(base), false, books(Gear.clean(base), want, List.of()), !base.equals(want.item())), false, missing, left, jobs, demand);
 			}
 		}
 		left.values().removeIf(count -> count == 0);
@@ -95,38 +100,84 @@ public final class GearPlanner {
 		boolean upgrade = gear.item().equals(upgradeFrom(want.item()));
 		if (!upgrade && !gear.item().equals(want.item())) return null;
 		if (gear.fits(want)) {
-			Anvil.Result books = books(gear, want);
+			Anvil.Result books = books(gear, want, List.of());
 			if (books != null) return new Start(gear, false, books, upgrade);
 		}
 		// A grindstone leaves curses on.
 		if (gear.enchants().containsKey(MENDING) || gear.enchants().keySet().stream().anyMatch(data.enchantmentsIn("#minecraft:curse")::contains)) return null;
-		return new Start(gear, true, books(Gear.clean(gear.item()), want), upgrade);
+		return new Start(gear, true, books(Gear.clean(gear.item()), want, List.of()), upgrade);
 	}
 
-	private static void addJob(Gear want, Start start, boolean owned, int count, List<Job> jobs, Map<String, Double> demand) {
+	/** Splits off the pieces that can use books with several enchantments, because each uses up different books. */
+	private void addJobs(Gear want, Start start, boolean owned, int count, Map<Gear, Integer> left, List<Job> jobs, Map<String, Double> demand) {
+		Gear from = start.wipe() ? Gear.clean(start.gear().item()) : start.gear();
+		while (count > 0) {
+			List<Gear> books = usefulBooks(left, from, want);
+			Anvil.Result order = books.isEmpty() ? null : books(from, want, books);
+			if (order == null) break;
+			int pieces = books.stream().mapToInt(left::get).min().orElseThrow();
+			pieces = Math.min(pieces, count);
+			for (Gear book : books) take(left, book, pieces);
+			addJob(want, new Start(start.gear(), start.wipe(), order, start.upgrade()), owned, pieces, books, jobs, demand);
+			count -= pieces;
+		}
+		if (count > 0) addJob(want, start, owned, count, List.of(), jobs, demand);
+	}
+
+	/** Books in storage with several enchantments that are all still missing, each at most once. */
+	private static List<Gear> usefulBooks(Map<Gear, Integer> left, Gear from, Gear want) {
+		List<Gear> useful = new ArrayList<>();
+		Map<String, Integer> missing = missing(from, want);
+		left.entrySet().stream().filter(entry -> entry.getValue() > 0 && entry.getKey().isBook()).map(Map.Entry::getKey)
+				.sorted(Comparator.comparingInt((Gear book) -> -book.enchants().size()).thenComparingInt(Gear::penalty)).forEach(book -> {
+					if (book.enchants().entrySet().stream().allMatch(enchant -> enchant.getValue() >= missing.getOrDefault(enchant.getKey(), Integer.MAX_VALUE))) {
+						useful.add(book);
+						missing.keySet().removeAll(book.enchants().keySet());
+					}
+				});
+		return useful;
+	}
+
+	/** Wanted enchantments that still have to be added. */
+	private static Map<String, Integer> missing(Gear from, Gear want) {
+		Map<String, Integer> missing = new TreeMap<>(want.enchants());
+		missing.entrySet().removeIf(enchant -> from.enchants().getOrDefault(enchant.getKey(), 0) >= enchant.getValue());
+		return missing;
+	}
+
+	private static void addJob(Gear want, Start start, boolean owned, int count, List<Gear> books, List<Job> jobs, Map<String, Double> demand) {
 		Map<String, Double> needs = new TreeMap<>();
 		if (!owned) needs.put(start.gear().item(), 1.0);
-		Gear from = start.wipe() ? Gear.clean(start.gear().item()) : start.gear();
-		want.enchants().forEach((enchantment, level) -> {
-			if (from.enchants().getOrDefault(enchantment, 0) < level) needs.put(Keys.book(enchantment, level), 1.0);
-		});
+		Map<String, Integer> missing = missing(start.wipe() ? Gear.clean(start.gear().item()) : start.gear(), want);
+		books.forEach(book -> missing.keySet().removeAll(book.enchants().keySet()));
+		missing.forEach((enchantment, level) -> needs.put(Keys.book(enchantment, level), 1.0));
 		if (start.books() != null && start.books().xp() > 0) needs.put(Keys.XP, (double) start.books().xp());
 		if (start.upgrade()) {
 			needs.put("minecraft:netherite_ingot", 1.0);
 			needs.put("minecraft:netherite_upgrade_smithing_template", 1.0);
 		}
 		needs.forEach((key, amount) -> demand.merge(key, amount * count, Double::sum));
+		// These are set aside already, so they are needed but not missing.
+		books.forEach(book -> needs.put(Keys.book(book.enchants()), 1.0));
 		jobs.add(new Job(want, start.gear(), owned, start.wipe(), start.books(), start.upgrade(), count, needs));
 	}
 
-	private Anvil.Result books(Gear from, Gear want) {
+	/** @param owned books with several enchantments to use before buying single ones */
+	private Anvil.Result books(Gear from, Gear want, List<Gear> owned) {
 		List<Anvil.Book> books = new ArrayList<>();
-		new TreeMap<>(want.enchants()).forEach((enchantment, level) -> {
-			if (from.enchants().getOrDefault(enchantment, 0) < level) {
-				books.add(new Anvil.Book(Keys.book(enchantment, level), Math.max(1, anvilCost(enchantment) / 2) * level));
-			}
-		});
+		Map<String, Integer> missing = missing(from, want);
+		for (Gear book : owned) {
+			books.add(book(book));
+			missing.keySet().removeAll(book.enchants().keySet());
+		}
+		missing.forEach((enchantment, level) -> books.add(book(new Gear(Keys.ENCHANTED_BOOK, Map.of(enchantment, level), 0))));
 		return solved.computeIfAbsent(from.penalty() + "|" + books, key -> Anvil.solve(books, from.penalty()));
+	}
+
+	/** What a book costs to add in an anvil. */
+	public Anvil.Book book(Gear book) {
+		int cost = book.enchants().entrySet().stream().mapToInt(enchant -> Math.max(1, anvilCost(enchant.getKey()) / 2) * enchant.getValue()).sum();
+		return new Anvil.Book(Keys.book(book.enchants()), cost, book.penalty());
 	}
 
 	private int anvilCost(String enchantment) {

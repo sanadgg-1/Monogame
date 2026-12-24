@@ -66,7 +66,7 @@ final class PickItemScreen extends TrackerScreen {
 	}
 
 	@Override
-	void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+	protected void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		int columns = (panelWidth - 6) / CELL;
 		int rows = (shown.size() + columns - 1) / columns;
 		if (rows == 0) message(graphics, "Nothing found.");

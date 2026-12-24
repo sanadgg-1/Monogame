@@ -36,6 +36,7 @@ public final class Methods {
 	/** Farms, which only the player knows whether they have. */
 	private final Set<Method> onlyIfChosen = new HashSet<>();
 	private final Map<String, String> usual = new HashMap<>();
+	private final List<Method> brews = new ArrayList<>();
 	private final GameData data;
 	private final int reputation;
 
@@ -72,7 +73,15 @@ public final class Methods {
 		return data.members(choice);
 	}
 
+	/** How to turn this bottle into something else with this ingredient, or null. */
+	public Method brew(String bottle, String ingredient) {
+		return brews.stream().filter(brew -> brew.inputs().containsKey(bottle) && brew.inputs().entrySet().stream()
+				.anyMatch(input -> input.getValue() >= 1 && !input.getKey().equals(bottle) && (input.getKey().equals(ingredient)
+						|| Keys.isChoice(input.getKey()) && members(input.getKey()).contains(ingredient)))).findFirst().orElse(null);
+	}
+
 	private void add(Method method) {
+		if (method.kind() == Kind.BREW) brews.add(method);
 		byOutput.computeIfAbsent(method.output(), key -> new ArrayList<>()).add(method);
 	}
 

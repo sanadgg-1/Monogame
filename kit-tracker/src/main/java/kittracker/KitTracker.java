@@ -4,14 +4,19 @@ import com.mojang.blaze3d.platform.InputConstants;
 import kittracker.gui.KitScreen;
 import kittracker.gui.PlanHud;
 import kittracker.gui.PlanScreen;
+import kittracker.gui.VillagerLabels;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,10 +24,16 @@ import org.slf4j.LoggerFactory;
 public final class KitTracker implements ClientModInitializer {
 	static final Logger LOGGER = LoggerFactory.getLogger("Kit Tracker");
 	private static Tracker tracker;
+	private static ChestWatcher watcher;
 	private static KeyMapping openKey;
 
 	public static Tracker tracker() {
 		return tracker;
+	}
+
+	/** Whether the open menu is a real container in the world, and not a server's menu made of items. */
+	public static boolean isContainer(AbstractContainerMenu menu) {
+		return watcher.isOpen(menu);
 	}
 
 	public static boolean isOpenKey(KeyEvent event) {
@@ -32,9 +43,19 @@ public final class KitTracker implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		tracker = new Tracker();
-		ChestWatcher watcher = new ChestWatcher(tracker);
+		watcher = new ChestWatcher(tracker);
 		openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.kittracker.open", InputConstants.KEY_J,
 				KeyMapping.Category.register(Identifier.fromNamespaceAndPath("kittracker", "main"))));
+
+		VillagerLabels labels = new VillagerLabels();
+		HudElementRegistry.addFirst(Identifier.fromNamespaceAndPath("kittracker", "highlights"), tracker.highlights()::drawOnScreen);
+		HudElementRegistry.addFirst(Identifier.fromNamespaceAndPath("kittracker", "villagers"), labels::draw);
+		LevelExtractionEvents.END_EXTRACTION.register(tracker.highlights()::drawInWorld);
+		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+			if (screen instanceof AbstractContainerScreen<?> container) {
+				ScreenEvents.afterForeground(screen).register((drawn, graphics, mouseX, mouseY, delta) -> tracker.highlights().drawInContainer(container, graphics));
+			}
+		});
 
 		PlanHud hud = new PlanHud();
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("kittracker", "plan"), hud::draw);
@@ -43,6 +64,8 @@ public final class KitTracker implements ClientModInitializer {
 				if (client.player != null && tracker.storage() != null) client.gui.setScreen(tracker.kit().lines.isEmpty() ? new KitScreen() : new PlanScreen());
 			}
 			hud.tick(client);
+			labels.tick(client);
+			tracker.highlights().tick();
 		});
 
 		ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> tracker.join(listener.registryAccess()));

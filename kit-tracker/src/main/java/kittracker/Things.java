@@ -39,12 +39,8 @@ public final class Things {
 	/** What an item counts as. Names, trims and dyes make no difference. */
 	public static Thing of(ItemStack stack) {
 		String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-		Map<String, Integer> enchants = new TreeMap<>();
-		EnchantmentHelper.getEnchantmentsForCrafting(stack).entrySet().forEach(entry -> enchants.put(entry.getKey().getRegisteredName(), entry.getIntValue()));
-		if (stack.is(Items.ENCHANTED_BOOK)) {
-			String contents = enchants.entrySet().stream().map(entry -> entry.getKey() + "/" + entry.getValue()).collect(Collectors.joining(","));
-			return new Thing.Plain(id + "{" + contents + "}");
-		}
+		Map<String, Integer> enchants = enchants(stack);
+		if (stack.is(Items.ENCHANTED_BOOK) && enchants.size() <= 1) return new Thing.Plain(Keys.book(enchants));
 		if (!enchants.isEmpty() || stack.isDamageableItem()) return new Gear(id, enchants, stack.getOrDefault(DataComponents.REPAIR_COST, 0));
 
 		PotionContents potion = stack.get(DataComponents.POTION_CONTENTS);
@@ -52,6 +48,13 @@ public final class Things {
 		Fireworks fireworks = stack.get(DataComponents.FIREWORKS);
 		if (fireworks != null && fireworks.flightDuration() > 1) return new Thing.Plain(id + "{" + fireworks.flightDuration() + "}");
 		return new Thing.Plain(id);
+	}
+
+	/** Enchantment levels by id, for books and gear alike. */
+	public static Map<String, Integer> enchants(ItemStack stack) {
+		Map<String, Integer> enchants = new TreeMap<>();
+		EnchantmentHelper.getEnchantmentsForCrafting(stack).entrySet().forEach(entry -> enchants.put(entry.getKey().getRegisteredName(), entry.getIntValue()));
+		return enchants;
 	}
 
 	/** What a kit asks for with this item. A shulker box of any colour will do, and past anvil use is no matter. */
@@ -153,7 +156,7 @@ public final class Things {
 		int from = 0;
 		for (int at = text.indexOf(start); at >= 0; at = text.indexOf(start, from)) {
 			int end = text.indexOf('}', at);
-			result.append(text, from, at).append(enchantmentName(text.substring(at + start.length(), end), registries));
+			result.append(text, from, at).append(Arrays.stream(text.substring(at + start.length(), end).split(",")).map(part -> enchantmentName(part, registries)).collect(Collectors.joining(" and ")));
 			from = end + 1;
 		}
 		return result.append(text.substring(from)).toString();

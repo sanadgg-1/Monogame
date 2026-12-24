@@ -1,13 +1,13 @@
 # Kit Tracker
 
-A client-side Fabric mod for Minecraft 26.3. Set up a kit, say how many you want, and it shows what is missing, the quickest way to get it, and which chest everything is in.
+A client-side Fabric mod for Minecraft 26.3. Set up a kit, say how many you want, and it shows what is missing, the quickest way to get it, which chest everything is in and which villager sells it.
 
 ## Install
 
 1. Install Fabric Loader for 26.3.
 2. Put [`kit-tracker-26.3.jar`](download/kit-tracker-26.3.jar) and Fabric API for 26.3 in your `mods` folder.
 
-The server does not need the mod. It works next to Stick Trader.
+The server does not need the mod. It works next to Stick Trader. [Kit Autopilot](../kit-autopilot) does the clicking for the plan.
 
 ## Use
 
@@ -26,21 +26,30 @@ Press `J` to open it. You can change the key in Controls.
 - Point at a step for the exact amounts, villager restocks, or the cheapest anvil order.
 - Click a step to pick another way to get that item. The quickest ways are at the top.
 - Emeralds come from selling sticks unless you pick something else.
+- Right-click a step to light up the chests that hold the item and the villagers that sell it, through walls.
 - "Show while playing" keeps your progress and next steps in the corner of the screen.
 
 **Storage**
 
-- Open a chest, barrel, shulker box, ender chest, hopper, dropper or dispenser once and the mod remembers what is inside, including shulker boxes in chests.
+- Open a chest, barrel, shulker box, ender chest, hopper, dropper, dispenser or brewing stand once and the mod remembers what is inside, including shulker boxes in chests.
 - Search for an item to find which chest has it. Click a chest to name it, stop counting it, or forget it.
 - A chest that breaks while you are near is forgotten. One that is missing when you arrive is marked in red instead, because some servers hide buried chests.
+- Right-click a chest, or an item you searched for, to light it up through walls.
 - Each server and world has its own list. Kits are shared between all of them.
+
+**Villagers**
+
+- Open a villager's trades once and the mod remembers them, with the price and whether it is sold out.
+- Every villager shows its best trade above its head. Point at one to see all its trades.
+- Trades your plan asks for are marked and listed first.
+- The tab lists every trade you have seen. Search it, and right-click a trade to light up that villager.
 
 ## Good to know
 
 - It only knows what was in a chest the last time you opened it. If someone else takes items, open it again.
 - Times are rough. They only compare ways of getting something.
 - "Prices: cured" assumes villagers you cured once and trade with a lot. Switch it off if yours are not cured. Book prices are the average of the cheaper half.
-- Books with more than one enchantment show up in Storage, but the plan does not use them.
+- Books with more than one enchantment are used when everything on them suits the gear.
 - Chest minecarts, chest boats and donkeys are not remembered.
 - Recipes and trades come from the normal game, so plugins or data packs that change them are not seen.
 

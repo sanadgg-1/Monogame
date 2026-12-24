@@ -36,7 +36,7 @@ final class EnchantScreen extends TrackerScreen {
 	}
 
 	@Override
-	void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+	protected void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		graphics.item(line.stack, left, 30);
 		graphics.text(font, line.stack.getHoverName(), left + 22, 35, WHITE);
 		ItemEnchantments current = EnchantmentHelper.getEnchantmentsForCrafting(line.stack);

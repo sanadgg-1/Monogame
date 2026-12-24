@@ -1,6 +1,9 @@
 package kittracker.plan;
 
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
  * Names for things in a plan. Most are item ids. Potions, tipped arrows and enchanted books carry
@@ -11,6 +14,7 @@ import java.util.List;
 public final class Keys {
 	public static final String XP = "xp";
 	public static final String EMERALD = "minecraft:emerald";
+	public static final String ENCHANTED_BOOK = "minecraft:enchanted_book";
 	/** A box of any colour. */
 	public static final String SHULKER_BOX = "#minecraft:shulker_boxes";
 	public static final String WATER_BOTTLE = potion("minecraft:potion", "minecraft:water");
@@ -22,7 +26,12 @@ public final class Keys {
 	}
 
 	public static String book(String enchantment, int level) {
-		return "minecraft:enchanted_book{" + enchantment + "/" + level + "}";
+		return ENCHANTED_BOOK + "{" + enchantment + "/" + level + "}";
+	}
+
+	/** A book with any number of enchantments. */
+	public static String book(Map<String, Integer> enchants) {
+		return new TreeMap<>(enchants).entrySet().stream().map(entry -> entry.getKey() + "/" + entry.getValue()).collect(Collectors.joining(",", ENCHANTED_BOOK + "{", "}"));
 	}
 
 	/** The item id without any contents. */
