@@ -80,6 +80,8 @@ final class Run extends Job {
 	private static final double TRIP_SECONDS = 4;
 	private static final double USUAL_XP_RATE = 10;
 	private static final int SETTLE_TICKS = 4;
+	/** Walking, carrying and trading never take so long at one thing. */
+	private static final int LONGEST_STEP = 20 * 60 * 5;
 
 	private record Blocked(long until, String reason) {}
 
@@ -95,6 +97,8 @@ final class Run extends Job {
 	private String stage = "";
 	private String doing = "gets ready";
 	private int settle;
+	private String lastProgress = "";
+	private int stepTicks;
 	private long ticks;
 
 	/** Things that did not work, with the reason. They are tried again later. */
@@ -186,8 +190,13 @@ final class Run extends Job {
 		ticks++;
 		if (current != null) {
 			Outcome outcome = work(current);
-			if (outcome == null) return;
+			if (outcome == null) {
+				if (!takesTooLong()) return;
+				drop();
+				outcome = new Outcome(false, "gave up after a while: " + current.progress());
+			}
 			current = null;
+			stepTicks = 0;
 			settle = SETTLE_TICKS;
 			Autopilot.holdSticks(true);
 			after.accept(outcome);
@@ -197,6 +206,15 @@ final class Run extends Job {
 		tracker.refresh();
 		noteChanges();
 		decide();
+	}
+
+	private boolean takesTooLong() {
+		// These wait for something, and look after themselves.
+		if (current instanceof Lumberjack || current instanceof XpFarm || current instanceof UseStation || current instanceof Rest) return false;
+		String progress = current.progress();
+		if (!progress.equals(lastProgress)) stepTicks = 0;
+		lastProgress = progress;
+		return ++stepTicks > LONGEST_STEP;
 	}
 
 	// Trying things
@@ -309,7 +327,7 @@ final class Run extends Job {
 	/** Makes room. @param all also when the bag is not full yet */
 	private boolean putAway(boolean all) {
 		int free = hands.freeSlots();
-		if (!all && free > CROWDED) return false;
+		if (!all && free + stickSlots() > CROWDED) return false;
 		boolean wood = goods.carried(Run::isWood) > 0;
 		Spot woodChest = places.containsKey(Spot.WOOD) ? Spot.WOOD : Spot.STASH;
 		if (wood && places.containsKey(woodChest) && store(woodChest, "wood", Run::isWood)) return true;
@@ -322,7 +340,8 @@ final class Run extends Job {
 	private boolean store(Spot spot, String what, Predicate<ItemStack> item) {
 		String key = "store " + what;
 		if (isBlocked(key)) return false;
-		start("Storage", key, new Store(pos(spot), spot.name, item));
+		// Gear for the anvil may go with it.
+		start("Storage", key, new Store(pos(spot), spot.name, item), outcome -> broughtGear = false);
 		return true;
 	}
 
@@ -456,6 +475,11 @@ final class Run extends Job {
 		return true;
 	}
 
+	/** Slots that are free again as soon as a fletcher has the sticks. */
+	private int stickSlots() {
+		return (int) player().getInventory().getNonEquipmentItems().stream().filter(stack -> stack.is(Items.STICK)).count();
+	}
+
 	private int sticksCarried() {
 		return goods.carried(stack -> stack.is(Items.STICK)) + STICKS_PER_PLANK * goods.carried(stack -> stack.is(ItemTags.PLANKS)) + STICKS_PER_LOG * goods.carried(stack -> stack.is(ItemTags.LOGS));
 	}
@@ -494,7 +518,7 @@ final class Run extends Job {
 					continue;
 				}
 				// Sticks take eight times the room of their logs.
-				if (hands.freeSlots() < SPARE_FOR_STICKS - 2 && goods.carried(Run::isWood) > 0 && putAway(true)) return true;
+				if (hands.freeSlots() + stickSlots() < SPARE_FOR_STICKS - 2 && goods.carried(Run::isWood) > 0 && putAway(true)) return true;
 				visit("Emeralds", seller, "sells sticks to " + seller.who());
 				Autopilot.holdSticks(false);
 				return true;
@@ -679,6 +703,8 @@ final class Run extends Job {
 			if (!plan.jobs().isEmpty()) needsYou.add("Switch on Auto Anvil in the Autopilot tab to put the books on");
 			return false;
 		}
+		// Making an anvil takes room, so the gear comes after that.
+		if (needsAnvil(plan) && workbench.unseen() == null && workbench.find(Station.ANVIL) == null && replace(Station.ANVIL)) return true;
 		if (!broughtGear && fetchForAnvil(plan)) return true;
 		List<Autopilot.Work> work = Autopilot.work();
 		for (Autopilot.Work next : work) {
@@ -688,6 +714,10 @@ final class Run extends Job {
 		}
 		List<Integer> levels = work.stream().filter(Autopilot.Work::onlyLevels).map(Autopilot.Work::levels).sorted().toList();
 		return !levels.isEmpty() && farm(levels);
+	}
+
+	private static boolean needsAnvil(KitPlan plan) {
+		return plan.jobs().stream().anyMatch(job -> job.owned() && job.books() != null && job.books().xp() > 0);
 	}
 
 	/** Brings gear and books for as many pieces as fit in the bag. */
@@ -781,7 +811,7 @@ final class Run extends Job {
 		int wanted = tracker.kit().wanted;
 		if (plan.complete() >= wanted) {
 			needsYou.clear();
-			done("all " + count(wanted, "kit is", "kits are") + " ready");
+			done(wanted == 1 ? "your kit is ready" : "all " + wanted + " kits are ready");
 			return;
 		}
 		listMissing(plan);

@@ -254,6 +254,22 @@ class PlannerTest {
 		assertEquals(Kind.BUY, step(planWith(Map.of(four, 1.0), STICKS, sells(four, 20, "librarian"), sells(three, 18, "librarian")), four).method().kind());
 	}
 
+	/** Leather and sugar cane may be quicker than dear bookshelves, but a mod that trades can't get them. */
+	@Test
+	void leavesOutWhatNobodyIsThereToDo() {
+		List<Deal> deals = List.of(STICKS, sells("minecraft:bookshelf", 30, "librarian"));
+		Map<String, Double> wants = Map.of("minecraft:book", 6.0);
+		List<Step> byHand = new Planner(new Methods(data, deals), Map.of()).plan(wants, Map.of());
+		assertTrue(byHand.stream().anyMatch(step -> step.output().equals("minecraft:leather")), byHand.toString());
+		Methods handsOff = new Methods(data, deals, true);
+		List<Step> alone = new Planner(handsOff, Map.of()).plan(wants, Map.of());
+		assertTrue(alone.stream().anyMatch(step -> step.output().equals("minecraft:bookshelf") && step.method().kind() == Method.Kind.BUY), alone.toString());
+		assertTrue(alone.stream().noneMatch(step -> step.output().equals("minecraft:leather")), alone.toString());
+		// What nobody sells is still listed, and the times on screen stay real.
+		assertTrue(new Planner(handsOff, Map.of()).plan(Map.of("minecraft:leather", 1.0), Map.of()).stream().anyMatch(step -> step.output().equals("minecraft:leather")));
+		assertTrue(new Planner(handsOff, Map.of()).secondsEach("minecraft:leather").values().stream().allMatch(seconds -> seconds < 3600));
+	}
+
 	@Test
 	void usesAnyWoodInStock() {
 		String mending = Keys.book("minecraft:mending", 1);

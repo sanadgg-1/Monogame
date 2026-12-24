@@ -137,7 +137,7 @@ public final class Tracker {
 		if (usesRealTrades()) {
 			if (real == null || realVersion != traders.version()) {
 				realVersion = traders.version();
-				real = new Methods(loaded.game(), traders.all().stream().filter(trader -> sellers == null || sellers.test(trader)).flatMap(Trader::deals).toList());
+				real = new Methods(loaded.game(), traders.all().stream().filter(trader -> sellers == null || sellers.test(trader)).flatMap(Trader::deals).toList(), sellers != null);
 			}
 			return real;
 		}
@@ -149,7 +149,7 @@ public final class Tracker {
 		return traders != null && (sellers != null || settings.realTrades && !traders.all().isEmpty());
 	}
 
-	/** Plans only with these villagers and their real prices, or with what the settings say when it is null. */
+	/** Plans for a mod that does all of it, only with these villagers and their real prices. Null plans for the player again. */
 	public void tradeOnlyWith(Predicate<Trader> sellers) {
 		this.sellers = sellers;
 		real = null;

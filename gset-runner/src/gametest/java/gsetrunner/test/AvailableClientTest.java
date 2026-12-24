@@ -98,11 +98,14 @@ public final class AvailableClientTest extends RunTest {
 		levels(40);
 		places();
 		startRun();
-		await("a run with what is there", 6000);
+		boolean[] tooEarly = {false};
+		await("a run with what is there", 6000, () -> onServer(() -> {
+			if (dear.getOffers().getFirst().getUses() > 0 && !cheap.getOffers().getFirst().isOutOfStock()) tooEarly[0] = true;
+		}));
 		needs();
 		check("combines two level III books", () -> inChest(STASH, stack -> isLike(stack, helmet())) == 1);
-		check("says that it is ready", () -> result().contains("ready"));
-		check("sells to whoever asks for the fewest sticks", () -> uses(cheap, 0) > 0 && uses(dear, 0) == 0);
+		check("says that it is ready", () -> result().contains("your kit is ready"));
+		check("sells out whoever asks for the fewest sticks first", () -> uses(cheap, 0) == 16 && !tooEarly[0]);
 		check("buys where it is cheapest of what is in stock", () -> uses(three, 1) == 2 && uses(open, 0) == 1 && uses(open, 1) == 0);
 		check("can't get at the villager behind glass", () -> uses(walled, 0) == 0);
 		check("has no more emeralds left than a trade gives", () -> carried(Items.EMERALD) + inChest(STASH, stack -> stack.is(Items.EMERALD)) < 16);
@@ -150,7 +153,14 @@ public final class AvailableClientTest extends RunTest {
 		places();
 		startRun();
 		await("a run without a seller", 6000);
-		context.takeScreenshot("nobody-sells");
+		openScreen("key.kittracker.open");
+		clickButton("Run");
+		context.takeScreenshot("run-tab");
+		moveTo(300, 200);
+		context.getInput().scroll(-20);
+		context.waitTicks(3);
+		context.takeScreenshot("run-tab-end");
+		close();
 		check("says what nobody sells", () -> needs().stream().anyMatch(line -> line.contains("Mending") && line.contains("no villager here sells it")));
 		check("buys the other book anyway", () -> uses(librarian, 0) == 1);
 		check("says how far it got", () -> result().contains("0 of 1 kit ready"));

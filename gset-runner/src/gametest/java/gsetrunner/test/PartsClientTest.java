@@ -168,9 +168,8 @@ public final class PartsClientTest extends RunTest {
 		BlockPos dispenser = new BlockPos(5, 103, 10);
 		set(dispenser, Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.DOWN));
 		// A line of dust on the roof leads from the button to the dispenser.
-		set(new BlockPos(3, 102, 6), Blocks.SMOOTH_STONE.defaultBlockState());
-		set(new BlockPos(3, 102, 5), Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACING, Direction.NORTH));
 		command("fill 3 103 6 3 103 10 minecraft:smooth_quartz");
+		set(new BlockPos(3, 103, 5), Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACING, Direction.NORTH));
 		command("fill 4 103 10 4 103 10 minecraft:smooth_quartz");
 		command("fill 3 104 6 3 104 10 minecraft:redstone_wire");
 		command("setblock 4 104 10 minecraft:redstone_wire");

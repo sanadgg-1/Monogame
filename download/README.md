@@ -1,6 +1,6 @@
 # All mods in one zip
 
-[**Download `smp-mods-26.3.zip`**](smp-mods-26.3.zip): seven client-side Fabric mods for Minecraft 26.3. Each one also works alone.
+[**Download `smp-mods-26.3.zip`**](smp-mods-26.3.zip): eight client-side Fabric mods for Minecraft 26.3. All but Kit Autopilot and Gset Runner also work alone.
 
 | Mod | What it does | Opens with |
 | --- | --- | --- |
@@ -11,13 +11,14 @@
 | [Sanadian HUD](../sanadian-hud) | The look of the whole screen, sorting, zoom, waypoints | `U` settings |
 | [Grind Worker](../grind-worker) | Builds schematics, tunnels, fells trees, farms, mends, fishes | `X` jobs, `[` put away |
 | [Grind Brain](../grind-brain) | Type what you want in plain words | `;` |
+| [Gset Runner](../gset-runner) | Makes your god sets from trees to finished gear with one key. Needs Stick Trader, Kit Tracker, Kit Autopilot and Grind Worker | `'` start or stop, **Run** tab in Kit Tracker |
 
 ## Install on Lunar Client
 
 1. Unpack the zip.
 2. In Lunar Client, pick version 26.3 and the **Fabric** add-on.
 3. Click the gear at the bottom right and open the **Mods** tab.
-4. Drag the seven jars in and press **Launch Game**. Lunar brings Fabric API itself.
+4. Drag the eight jars in and press **Launch Game**. Lunar brings Fabric API itself.
 
 ## Install on plain Fabric
 
@@ -28,4 +29,4 @@ For the Build job you also need [Litematica](https://modrinth.com/mod/litematica
 
 ## Before you join a server
 
-Stick Trader, Kit Autopilot, Auto Replant, Grind Worker and the jobs of Grind Brain click or walk for you. Many servers ban that, so read the rules and leave those jars out where they do. On DonutSMP all of these start switched off, and so do sorting, hotbar refill and best tool in Sanadian HUD. None of the mods hides from an anticheat, and none fights for you.
+Stick Trader, Kit Autopilot, Auto Replant, Grind Worker, Gset Runner and the jobs of Grind Brain click or walk for you. Many servers ban that, so read the rules and leave those jars out where they do. On DonutSMP all of these start switched off, and so do sorting, hotbar refill and best tool in Sanadian HUD. None of the mods hides from an anticheat, and none fights for you.

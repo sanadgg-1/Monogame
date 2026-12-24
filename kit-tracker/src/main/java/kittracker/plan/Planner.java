@@ -24,6 +24,8 @@ import kittracker.plan.Method.Kind;
 public final class Planner {
 	private static final double UNKNOWN_SECONDS = 60;
 	private static final double TINY = 1e-9;
+	/** More than any other way takes, for what nobody is there to do. */
+	private static final double LEFT_OVER_SECONDS = 1e6;
 
 	/**
 	 * @param times how often to do it
@@ -47,6 +49,7 @@ public final class Planner {
 
 	private final Methods methods;
 	private final Map<String, String> chosen;
+	private boolean realTimes;
 
 	private final Map<String, Double> cost = new HashMap<>();
 	private final Map<String, Method> best = new HashMap<>();
@@ -96,6 +99,7 @@ public final class Planner {
 
 	/** Every way to get one item, quickest first, with rough seconds each including materials. */
 	public Map<Method, Double> secondsEach(String key) {
+		realTimes = true;
 		List<Method> ways = methods.of(key);
 		Set<String> wants = new LinkedHashSet<>(List.of(key));
 		ways.forEach(method -> wants.addAll(method.inputs().keySet()));
@@ -266,6 +270,7 @@ public final class Planner {
 
 	private double costOf(Method method) {
 		double total = method.seconds();
+		if (!realTimes && methods.isLeftOver(method)) total += LEFT_OVER_SECONDS;
 		for (Map.Entry<String, Double> input : method.inputs().entrySet()) {
 			Double each = cost.get(input.getKey());
 			if (each == null) return Double.MAX_VALUE;

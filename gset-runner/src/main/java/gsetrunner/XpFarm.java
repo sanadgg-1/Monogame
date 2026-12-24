@@ -45,7 +45,6 @@ final class XpFarm extends Job {
 	private static final int SPLASH_TICKS = 100;
 	private static final int MOST_WASTED = 2;
 	private static final int FARM_RANGE = 12;
-	private static final int SPLASH_RANGE = 5;
 	/** When each button was pressed last, in game time. The player walks to the anvil and back meanwhile. */
 	private static final Map<BlockPos, Long> PRESSED = new HashMap<>();
 	private static final int QUIET_TICKS = 200;
@@ -172,7 +171,7 @@ final class XpFarm extends Job {
 		boolean fish = target instanceof Silverfish;
 		if (fish) quiet = 0;
 		fights = target != null;
-		if (button != null && !enough && press(infested)) return;
+		if (button != null && !enough && !fish && press(infested)) return;
 		if (target == null) {
 			look();
 			return;
@@ -189,19 +188,24 @@ final class XpFarm extends Job {
 				wasted = 0;
 			} else if (sincePress() > SPLASH_TICKS) {
 				waitsForSplash = false;
-				if (around().isEmpty()) fail("no mob is in the XP farm any more. Put a new one in, with a name tag so it stays");
-				else if (++wasted >= MOST_WASTED) fail("I pressed the button of the XP farm, but no mob got infested");
+				if (++wasted >= MOST_WASTED) fail("I pressed the button of the XP farm, but no mob got infested");
 				else if (Sight.see(player().getEyePosition(), dispenser) == null) load();
 				return true;
 			}
 			return false;
 		}
 		// Somebody else may have pressed it a while ago.
-		if (infested || sincePress() < POTION_TICKS) return false;
+		if (infested) return false;
+		if (!isAnyMob()) {
+			fail("no mob is in the XP farm any more. Put a new one in, with a name tag so it stays");
+			return true;
+		}
+		// While it waits it can already see to the next potion.
 		if (!loaded) {
 			load();
 			return true;
 		}
+		if (sincePress() < POTION_TICKS) return false;
 		if (clicker.click(button) == Clicker.State.CLICKED) {
 			PRESSED.put(button, client.level.getGameTime());
 			waitsForSplash = true;
@@ -233,8 +237,12 @@ final class XpFarm extends Job {
 
 	/** Everything in the farm that could be infested, also behind walls. */
 	private List<LivingEntity> around() {
-		AABB farm = dispenser == null ? player().getBoundingBox().inflate(FARM_RANGE) : new AABB(dispenser).inflate(SPLASH_RANGE);
-		return client.level.getEntitiesOfClass(LivingEntity.class, farm, mob -> mob.isAlive() && !(mob instanceof Silverfish) && !(mob instanceof Player) && !(mob instanceof ArmorStand));
+		AABB middle = dispenser == null ? player().getBoundingBox() : new AABB(dispenser);
+		return client.level.getEntitiesOfClass(LivingEntity.class, middle.inflate(FARM_RANGE), mob -> mob.isAlive() && !(mob instanceof Silverfish) && !(mob instanceof Player) && !(mob instanceof ArmorStand));
+	}
+
+	private boolean isAnyMob() {
+		return around().stream().anyMatch(mob -> !(mob instanceof AbstractVillager) && !(mob instanceof OwnableEntity pet && pet.getOwnerReference() != null));
 	}
 
 	private boolean isAnyInfested() {

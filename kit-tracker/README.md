@@ -9,7 +9,7 @@ A client-side Fabric mod for Minecraft 26.3. Set up a kit, say how many you want
 
 **Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag the jar in and launch. Lunar brings Fabric API itself.
 
-The server does not need the mod. It works next to Stick Trader. [Kit Autopilot](../kit-autopilot) does the clicking for the plan.
+The server does not need the mod. It works next to Stick Trader. [Kit Autopilot](../kit-autopilot) does the clicking for the plan, and [Gset Runner](../gset-runner) works through all of it by itself.
 
 ## Use
 
@@ -29,6 +29,7 @@ Press `J` to open it. You can change the key in Controls.
 - Point at a step for the exact amounts, villager restocks, or the cheapest anvil order.
 - Click a step to pick another way to get that item. The quickest ways are at the top.
 - Emeralds come from selling sticks unless you pick something else.
+- "Prices" switches between usual prices and **your villagers**. Then the plan uses only trades you have really seen, for what those villagers charge. If nobody sells a level IV book, it combines two of level III.
 - Right-click a step to light up the chests that hold the item and the villagers that sell it, through walls.
 - "Show while playing" keeps your progress and next steps in the corner of the screen.
 

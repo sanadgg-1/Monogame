@@ -72,7 +72,7 @@ final class RunScreen extends TrackerScreen {
 		for (String line : GsetRunner.needsYou()) rows.add(new Row("Needs you", line, "", YELLOW, click -> {}));
 		for (Spot spot : Spot.values()) {
 			Config.Place place = places.get(spot);
-			rows.add(new Row(spot.title, place == null ? spot.help : "Right-click to forget. Click to set it to where you are now", place == null ? "set here" : place.pos().toShortString(), place == null ? spot == Spot.VILLAGERS ? RED : YELLOW : GREEN, click -> {
+			rows.add(new Row(spot.title, place == null ? spot.help : spot.isChest() ? "Click to change it to the chest you look at. Right-click to forget" : "Click to change it to where you are now. Right-click to forget", place == null ? "set here" : place.pos().toShortString(), place == null ? spot == Spot.VILLAGERS ? RED : YELLOW : GREEN, click -> {
 				if (isRightClick(click)) places.remove(spot);
 				else set(spot);
 				config.save();

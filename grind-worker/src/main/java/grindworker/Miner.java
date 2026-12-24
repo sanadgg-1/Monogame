@@ -27,6 +27,8 @@ public final class Miner {
 	private static final int CAME_BACK_TICKS = 100;
 	private static final int MOST_REFUSALS = 3;
 	private static final int SPARE_TICKS = 80;
+	/** So long it may take until the crosshair is on the block. */
+	private static final int MOST_AIMING_TICKS = 100;
 
 	private record Broken(long at, int refusals) {}
 
@@ -38,6 +40,7 @@ public final class Miner {
 	private BlockPos target;
 	private long started;
 	private double expected;
+	private int aiming;
 
 	Miner(Body body, Hands hands) {
 		this.body = body;
@@ -52,6 +55,7 @@ public final class Miner {
 	void reset() {
 		broken.clear();
 		target = null;
+		aiming = 0;
 	}
 
 	static boolean isGone(BlockState state) {
@@ -96,7 +100,13 @@ public final class Miner {
 		int tool = hands.toolFor(state);
 		if (tool >= 0 && !hands.hold(tool)) return State.MINING;
 		BlockHitResult hit = Sight.crosshair();
-		if (hit == null || !hit.getBlockPos().equals(at)) return State.MINING;
+		if (hit == null || !hit.getBlockPos().equals(at)) {
+			if (++aiming <= MOST_AIMING_TICKS) return State.MINING;
+			aiming = 0;
+			broken.put(at, new Broken(ticks, MOST_REFUSALS));
+			return State.REFUSED;
+		}
+		aiming = 0;
 		if (expected == 0) {
 			started = ticks;
 			expected = 1 / Math.max(1e-5, state.getDestroyProgress(player, player.level(), at));

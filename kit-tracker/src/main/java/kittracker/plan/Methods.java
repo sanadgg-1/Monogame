@@ -47,11 +47,13 @@ public final class Methods {
 	private final Map<Method, List<String>> grids = new HashMap<>();
 	private final GameData data;
 	private final int reputation;
+	private final boolean handsOff;
 
 	/** @param cured whether villagers sell at cured prices */
 	public Methods(GameData data, boolean cured) {
 		this.data = data;
 		this.reputation = cured ? CURED_REPUTATION : 0;
+		this.handsOff = false;
 		data.recipes.values().forEach(this::addRecipe);
 		data.trades.forEach(this::addTrade);
 		addBooks();
@@ -61,8 +63,14 @@ public final class Methods {
 
 	/** Only knows the trades that villagers really offer, at their price. */
 	public Methods(GameData data, Collection<Deal> deals) {
+		this(data, deals, false);
+	}
+
+	/** @param handsOff whether a mod does the work, which can fell trees and trade but not hunt or farm */
+	public Methods(GameData data, Collection<Deal> deals, boolean handsOff) {
 		this.data = data;
 		this.reputation = 0;
+		this.handsOff = handsOff;
 		data.recipes.values().forEach(this::addRecipe);
 		addDeals(deals);
 		addCombines();
@@ -77,6 +85,11 @@ public final class Methods {
 
 	boolean isFarm(Method method) {
 		return onlyIfChosen.contains(method);
+	}
+
+	/** Whether nobody is there to do this. */
+	boolean isLeftOver(Method method) {
+		return handsOff && method.kind() == Kind.GATHER && method.inputs().isEmpty() && !method.output().equals(Keys.XP) && !members("#minecraft:logs").contains(method.output());
 	}
 
 	/** Method ids to use unless the player picks something else. */

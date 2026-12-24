@@ -26,7 +26,7 @@ This is a macro that plays for you, and many servers ban that. Read the rules fi
 | --- | --- |
 | Trees | Stand next to your trees |
 | Wood chest | Look at the chest for logs. More chests next to it are used too |
-| Villagers | Stand in the middle of your hall. The only row it can't do without |
+| Villagers | Stand in the middle of your hall. Doors, ladders, stairs and more than one floor are fine. The only row it can't do without |
 | Workshop | Stand where your crafting table and anvil are |
 | Stash chest | Look at the chest with your gear, books and iron. Finished sets go here |
 | XP farm | Stand where you use it and look at where the silverfish come out |
@@ -44,7 +44,7 @@ Press `'` or **Start** in the Run tab. Press `'` again, or any movement key, to 
 5. **Crafting.** It crafts, smelts and brews what the plan lists.
 6. **XP and anvil, last.** It gets the next levels at your farm, combines, and goes back until all gear is done.
 
-**It works with what you have.** The plan uses only the villagers in your hall and the prices they really ask. It goes to the cheapest who has it in stock. If nobody sells a level IV book but someone sells III, it buys two and combines them. A book nobody sells is listed under **Needs you**, and everything else still gets done.
+**It works with what you have.** The plan uses only the villagers in your hall and the prices they really ask. It goes to the cheapest who has it in stock. If nobody sells a level IV book but someone sells III, it buys two and combines them. It only plans things it can't do itself, such as hunting cows for leather, when no villager sells them. A book nobody sells is listed under **Needs you**, and everything else still gets done.
 
 **Sold out?** It waits near the villagers until they restock, or until your trees are back, and then goes on. Switch **Wait for restocks** off and it stops instead. With **XP before waiting** on, it first finishes the gear it already has all books for.
 
@@ -65,6 +65,8 @@ It works with an Infestation farm: a mob in a cell, a dispenser with splash poti
 - **Lock your own things.** Anything the plan can use counts as material: loose emeralds, books, clean diamond gear. Alt+click a slot in [Sanadian HUD](../sanadian-hud) to lock it, or leave it at home.
 - **Damaged gear with Mending eats your XP.** Repair it first or take it off at the farm.
 - It walks, clicks and hits only within normal reach and only what you could see yourself. A villager it can't reach is left out, and it tells you which one.
+- A villager in a cell needs an opening through which you can click it yourself.
+- What the server puts back, such as leaves in someone's claim, it leaves alone after three tries.
 - It stops when something hurts you, when your health is low, or when another player comes close. You can change the last one in the settings of Grind Worker.
 - Bring an axe, a sword and food. It eats when it is hungry.
 - Set a **Highest price** in the Autopilot tab if it should never pay more than that for one item.

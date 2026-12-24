@@ -1,6 +1,7 @@
 package grindworker.test;
 
 import grindworker.Lumberjack;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
@@ -27,6 +28,7 @@ public final class LumberjackClientTest extends WorkerTest {
 			tree("mega_jungle_tree", "a big jungle tree", 1, 6, Items.JUNGLE_SAPLING);
 			house();
 			worn();
+			claimed();
 		});
 	}
 
@@ -90,6 +92,20 @@ public final class LumberjackClientTest extends WorkerTest {
 		start(() -> new Lumberjack(5));
 		await("a log house", 60);
 		check("houses are left alone", () -> logs() == all && result().contains("there is no tree"));
+	}
+
+	/** A server that puts every leaf back, as in someone else's claim. The logs behind them have to stay. */
+	private void claimed() {
+		boolean[] claimed = {true};
+		PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, entity) -> !claimed[0] || !state.is(BlockTags.LEAVES));
+		forest();
+		grow("oak", new BlockPos(6, 101, 0));
+		int all = logs();
+		give(new ItemStack(Items.STICK), new ItemStack(Items.DIAMOND_AXE));
+		start(() -> new Lumberjack(1));
+		await("a tree with leaves that come back", 1500);
+		check("cuts what it can get to and moves on", () -> logs() < all && result().contains("1 of 1 tree"));
+		claimed[0] = false;
 	}
 
 	private void worn() {

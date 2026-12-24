@@ -47,6 +47,8 @@ public final class Lumberjack extends Job {
 	private static final int MOST_DESCENTS = 3;
 	private static final int MOST_SLIPS = 4;
 	private static final int SLIP_TICKS = 20;
+	/** After so long without a log cut or picked up it leaves the rest of the tree. */
+	private static final int IDLE_TICKS = 20 * 60;
 
 	private enum Phase { FIND, CUT, DOWN, COLLECT, REPLANT }
 
@@ -80,6 +82,10 @@ public final class Lumberjack extends Job {
 	/** Climbing steps in a row that failed, and when to try again. */
 	private int slips;
 	private long climbAt;
+	/** What it had and what was left when it last got further, and for how long it has not. */
+	private int lastLeft;
+	private int lastHeld;
+	private int idle;
 	/** How many logs this tree had. */
 	private int all;
 	private int ticks;
@@ -203,6 +209,7 @@ public final class Lumberjack extends Job {
 			slips = 0;
 			gathering = gathered = again = false;
 			descents = 0;
+			idle = 0;
 			given.clear();
 			cutting = null;
 			return true;
@@ -257,6 +264,14 @@ public final class Lumberjack extends Job {
 			phase = Phase.DOWN;
 			return;
 		}
+		int held = hands.count(this::isClimbable);
+		if (left.size() != lastLeft || held != lastHeld) idle = 0;
+		lastLeft = left.size();
+		lastHeld = held;
+		if (++idle > IDLE_TICKS) {
+			phase = Phase.DOWN;
+			return;
+		}
 		if (cutting != null) {
 			boolean goes = left.contains(cutting) && !tower.isBusy() && !isUnderFeet(cutting);
 			if (goes) switch (miner.mine(cutting, this::isInTheWay)) {
@@ -291,7 +306,7 @@ public final class Lumberjack extends Job {
 
 	private boolean canCut(BlockPos pos) {
 		var hit = Sight.first(player().getEyePosition(), pos);
-		return hit != null && (hit.getBlockPos().equals(pos) || isInTheWay(state(hit.getBlockPos())));
+		return hit != null && !miner.isRefused(hit.getBlockPos()) && (hit.getBlockPos().equals(pos) || isInTheWay(state(hit.getBlockPos())));
 	}
 
 	/** Gets to where the next log is in reach: on foot, or up inside the trunk. */
@@ -384,14 +399,14 @@ public final class Lumberjack extends Job {
 		ground = null;
 		goal = null;
 		left.removeIf(pos -> !isSameWood(state(pos)));
-		if (again) {
+		if (again && idle <= IDLE_TICKS) {
 			again = false;
 			gathered = false;
 			phase = Phase.CUT;
 			return;
 		}
 		// Those that were out of reach up there may be in reach from the ground now.
-		if (!isAxeWorn() && hands.freeSlots() > 0 && given.removeIf(pos -> left.contains(pos) && isSameWood(state(pos)) && canCut(pos) && !miner.isRefused(pos))) {
+		if (idle <= IDLE_TICKS && !isAxeWorn() && hands.freeSlots() > 0 && given.removeIf(pos -> left.contains(pos) && isSameWood(state(pos)) && canCut(pos) && !miner.isRefused(pos))) {
 			phase = Phase.CUT;
 			return;
 		}

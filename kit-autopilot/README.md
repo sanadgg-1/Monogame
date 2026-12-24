@@ -5,11 +5,13 @@ A client-side Fabric mod for Minecraft 26.3. It does the clicking for your [Kit 
 ## Install
 
 1. Install Fabric Loader for 26.3.
-2. Put [`kit-autopilot-26.3.jar`](download/kit-autopilot-26.3.jar), [`kit-tracker-26.3.jar`](../kit-tracker/download/kit-tracker-26.3.jar) (1.2 or newer) and Fabric API for 26.3 in your `mods` folder.
+2. Put [`kit-autopilot-26.3.jar`](download/kit-autopilot-26.3.jar), [`kit-tracker-26.3.jar`](../kit-tracker/download/kit-tracker-26.3.jar) (1.3 or newer) and Fabric API for 26.3 in your `mods` folder.
 
 **Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag both jars in and launch. Lunar brings Fabric API itself.
 
 The server does not need the mod, but it clicks for you, and some servers do not allow that. Check the rules first. To play without it, take this one jar out. Kit Tracker works alone.
+
+To have it go from villager to villager and to the anvil by itself, add [Gset Runner](../gset-runner).
 
 ## Use
 
@@ -22,7 +24,6 @@ Sneak while you click a villager to trade yourself. Blocks need an empty hand fo
 - Click a villager. It buys what your plan still needs, sells what the plan wants sold, and closes the trades.
 - It never buys more than you need. There is no price limit unless you set one: **Highest price** in the Autopilot tab leaves trades alone that cost more emeralds per item. Use - and +, or click the number to switch the limit off and on.
 - Out of emeralds with emerald blocks on you? It breaks up as many as it needs and goes back to the villager.
-
 - Switch on **Buy while walking past** and it opens every villager in reach that has a trade for your plan. It looks at villagers it does not know yet once, so Kit Tracker learns them too.
 
 **Auto Crafter**
@@ -43,7 +44,7 @@ Sneak while you click a villager to trade yourself. Blocks need an empty hand fo
 
 **Auto Anvil**
 
-- Carry the gear, the books and enough levels, then open an anvil. It combines everything in the cheapest order.
+- Carry the gear, the books and enough levels, then open an anvil. It combines everything in the cheapest order. It also makes higher books out of two lower ones when the plan says so.
 - A grindstone wipes junk gear that the plan wants to reuse. A smithing table turns diamond gear into netherite.
 - If the anvil breaks, place a new one and open it.
 
