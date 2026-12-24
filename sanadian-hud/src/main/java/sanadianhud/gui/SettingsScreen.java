@@ -101,7 +101,7 @@ public final class SettingsScreen extends WindowScreen {
 			modules("Screen", "World", "compass", "target", "keys"),
 			modules("Extras", "Inventory", "sorting", "locks", "refill", "finder", "preview", "facts"),
 			modules("Extras", "Mining", "saver", "besttool", "light"),
-			modules("Extras", "View", "zoom", "outline", "bright", "fire"),
+			modules("Extras", "View", "zoom", "sky", "outline", "bright", "fire", "totem", "screenshots"),
 			modules("Extras", "Travel", "places", "reconnect"));
 	private final String version = FabricLoader.getInstance().getModContainer("sanadianhud").map(mod -> "HUD v" + mod.getMetadata().getVersion().getFriendlyString().replaceFirst("\\+.*", "")).orElse("");
 	private Page page;

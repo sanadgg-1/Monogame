@@ -2,9 +2,15 @@ package sanadianhud.feature;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.IntPredicate;
+import java.util.function.Supplier;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 /** Everything that makes playing easier. */
@@ -24,7 +30,10 @@ public final class Features {
 	public final Bright bright = new Bright();
 	public final BlockFrame blockFrame = new BlockFrame();
 	public final LowFire lowFire = new LowFire();
+	public final TotemPop totemPop = new TotemPop();
+	public final Sky sky = new Sky();
 	public final Places places;
+	public final Screenshots screenshots = new Screenshots();
 	public final Reconnect reconnect = new Reconnect();
 
 	public Features(KeyMapping.Category category) {
@@ -40,13 +49,17 @@ public final class Features {
 	}
 
 	public List<Feature> all() {
-		return List.of(locks, finder, sorting, refill, preview, facts, saver, bestTool, lightLevels, zoom, bright, blockFrame, lowFire, places, reconnect);
+		return List.of(locks, finder, sorting, refill, preview, facts, saver, bestTool, lightLevels, zoom, bright, blockFrame, lowFire, totemPop, sky, places, screenshots, reconnect);
 	}
 
 	/** The slot lock comes first, so its clicks do not reach the rest. */
 	public void register() {
 		Containers.register();
 		all().forEach(Feature::register);
+		// For other mods, such as Grind Worker.
+		FabricLoader.getInstance().getObjectShare().put("sanadianhud:locked", (IntPredicate) locks::isLocked);
+		FabricLoader.getInstance().getObjectShare().put("sanadianhud:places", (Supplier<Map<String, BlockPos>>) places::byName);
+		FabricLoader.getInstance().getObjectShare().put("sanadianhud:save_place", (Consumer<String>) places::add);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (brightKey.consumeClick()) {
 				if (client.player == null) continue;

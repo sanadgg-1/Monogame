@@ -7,7 +7,7 @@ A client-side Fabric mod for Minecraft 26.3 that gives the whole screen one look
 1. Install Fabric Loader for 26.3.
 2. Put [`sanadian-hud-26.3.jar`](download/sanadian-hud-26.3.jar) and Fabric API for 26.3 in your `mods` folder.
 
-The server does not need the mod. It works next to Stick Trader, Kit Tracker, Kit Autopilot and Auto Replant.
+The server does not need the mod. It works next to Stick Trader, Kit Tracker, Kit Autopilot, Auto Replant, Grind Worker and Grind Brain.
 
 ## Use
 
@@ -48,7 +48,8 @@ You can change the keys in Controls. There is also one for full brightness, with
 
 - Every container in dark, also with a texture pack.
 - Buttons, sliders, text fields and tooltips in the same look.
-- Chat with heads, stacked repeats, a mark and sound when someone writes your name, and 2000 lines of memory.
+- Chat with heads, stacked repeats, a mark and sound when someone writes your name, and 2000 lines of memory. Right-click a message to copy it.
+- A new screenshot has buttons in chat: copy the picture, open the folder, delete it.
 - The same lettering in chat, menus and tooltips. Signs and names in the world stay the way they are.
 
 **Inventory**
@@ -66,6 +67,8 @@ You can change the keys in Controls. There is also one for full brightness, with
 - Best tool takes the fastest tool in your hotbar. Off at first.
 - `F7` marks where monsters can appear: red for always, yellow for only at night.
 - Full brightness, a frame in your colour around the block you look at, and a low fire overlay.
+- Your own time of day and weather, only on your screen. Off at first. Beds, mobs and crops still follow the server.
+- A smaller totem and fewer sparks when a totem saves you, so you keep seeing the fight.
 
 **Travel**
 
@@ -83,6 +86,7 @@ You can change the keys in Controls. There is also one for full brightness, with
 - A shop or menu that a server shows as a chest is never sorted.
 - With `F3` open, the panels at the top hide so you can read it.
 - On a small window or a large GUI scale, the panels on the right get smaller, and the last ones hide when there is no room.
+- Copying a screenshot uses a program of your system: PowerShell on Windows, osascript on a Mac, wl-copy or xclip on Linux. If that fails, the mod says so and you can click the file name.
 - If another mod changes the same part of the screen and one of the panels fails, that panel switches itself off and the game goes on.
 
 Everything is saved in `config/sanadianhud.json`, and waypoints in `config/sanadianhud-places.json`. The lettering is [Rubik](https://github.com/googlefonts/rubik), under the SIL Open Font License.

@@ -5,7 +5,7 @@
 	"name": "Sanadian HUD tests",
 	"environment": "client",
 	"entrypoints": {
-		"fabric-client-gametest": ["sanadianhud.test.LooksClientTest", "sanadianhud.test.MenusClientTest", "sanadianhud.test.ExtrasClientTest", "sanadianhud.test.WorldClientTest"]
+		"fabric-client-gametest": ["sanadianhud.test.LooksClientTest", "sanadianhud.test.MenusClientTest", "sanadianhud.test.ExtrasClientTest", "sanadianhud.test.WorldClientTest", "sanadianhud.test.SkyClientTest"]
 	},
 	"depends": {
 		"sanadianhud": "*"

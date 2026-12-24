@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -88,6 +89,13 @@ public final class Places extends Feature {
 	/** The spots of this world, the newest first. */
 	public List<Place> here() {
 		return worlds.computeIfAbsent(world, name -> new ArrayList<>());
+	}
+
+	/** The spots of this dimension for other mods, the newest first. */
+	Map<String, BlockPos> byName() {
+		Map<String, BlockPos> spots = new LinkedHashMap<>();
+		if (on && client.level != null) for (Place place : here()) if (place.dimension.equals(dimension())) spots.putIfAbsent(place.name, new BlockPos(place.x, place.y, place.z));
+		return spots;
 	}
 
 	public String dimension() {

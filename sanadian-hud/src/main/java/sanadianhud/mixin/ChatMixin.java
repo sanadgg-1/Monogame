@@ -22,10 +22,11 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import sanadianhud.Chat;
+import sanadianhud.ChatLines;
 import sanadianhud.SanadianHud;
 
 @Mixin(ChatComponent.class)
-abstract class ChatMixin {
+abstract class ChatMixin implements ChatLines {
 	@Shadow
 	@Final
 	private List<GuiMessage> allMessages;
@@ -33,10 +34,34 @@ abstract class ChatMixin {
 	@Final
 	private List<GuiMessage.Line> trimmedMessages;
 	@Unique
+	private static final int CHAT_BOTTOM = 40;
+	@Unique
 	private Component sanadianhud$original;
 
 	@Shadow
+	private int chatScrollbarPos;
+
+	@Shadow
 	protected abstract int getLineHeight();
+
+	@Shadow
+	protected abstract double getScale();
+
+	@Shadow
+	protected abstract int getWidth();
+
+	@Shadow
+	public abstract int getLinesPerPage();
+
+	/** The same places that the game draws the lines at. */
+	@Override
+	public GuiMessage sanadianhud$at(double x, double y, int screenHeight) {
+		double scale = getScale();
+		int line = (int) Math.floor((Math.floor((screenHeight - CHAT_BOTTOM) / scale) - y / scale) / getLineHeight());
+		int index = line + chatScrollbarPos;
+		boolean inside = line >= 0 && line < getLinesPerPage() && index < trimmedMessages.size() && x >= 0 && x <= getWidth() + 12 * scale;
+		return inside ? trimmedMessages.get(index).parent() : null;
+	}
 
 	@WrapMethod(method = "addMessage")
 	private void sanadianhud$receive(Component contents, MessageSignature signature, GuiMessageSource source, GuiMessageTag tag, Operation<Void> original) {

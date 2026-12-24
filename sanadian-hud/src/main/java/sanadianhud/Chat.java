@@ -1,5 +1,6 @@
 package sanadianhud;
 
+import com.google.common.collect.MapMaker;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
@@ -9,6 +10,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.multiplayer.chat.GuiMessageTag;
@@ -18,6 +20,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.chat.contents.objects.PlayerSprite;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Util;
 import net.minecraft.world.item.component.ResolvableProfile;
 
 /** Small additions to the game's own chat. */
@@ -29,6 +32,8 @@ public final class Chat extends Group {
 	private static final String WHISPER = "commands.message.display.incoming";
 	private static final int VANILLA_MEMORY = 100;
 	private static final int LONG_MEMORY = 2000;
+	private static final String COPIED = "Copied";
+	private static final int COPIED_MILLIS = 1200;
 
 	private final Option.Toggle heads = toggle("heads", "Player heads", "The face of the player in front of the message", true);
 	private final Option.Toggle times = toggle("times", "Time", "When the message came, such as 18:42", false);
@@ -36,7 +41,13 @@ public final class Chat extends Group {
 	private final Option.Toggle mentions = toggle("mentions", "Mentions", "A coloured mark and a soft sound when someone writes your name or whispers to you", true);
 	private final Option.Toggle memory = toggle("memory", "Long memory", "Scroll back through 2000 lines instead of 100", true);
 	private final Option.Toggle slide = toggle("slide", "Smooth chat", "New messages slide in", true);
+	private final Option.Toggle copy = toggle("copy", "Copy with right-click", "Right-click a message to copy it, without the time and face in front", true);
 
+	/** What a message said before anything was added. */
+	private final Map<Component, String> originals = new MapMaker().weakKeys().makeMap();
+	private long copiedAt;
+	private double copiedX;
+	private double copiedY;
 	private String lastText = "";
 	private Component lastShown;
 	private int lastCount;
@@ -72,6 +83,7 @@ public final class Chat extends Group {
 		}
 		lastText = text;
 		lastShown = content;
+		originals.put(content, ChatFormatting.stripFormatting(text));
 
 		if (mentions.on() && mentionsMe(message, text, sender)) {
 			tag = new GuiMessageTag(SanadianHud.style().accent(0.4F) & 0xFFFFFF, null, Component.literal("This is about you"), "Mention");
@@ -101,6 +113,30 @@ public final class Chat extends Group {
 		String own = client.player.getScoreboardName();
 		int said = text.indexOf(sender.getProfile().name()) + sender.getProfile().name().length();
 		return Pattern.compile("(?<![A-Za-z0-9_])" + Pattern.quote(own) + "(?![A-Za-z0-9_])", Pattern.CASE_INSENSITIVE).matcher(text).find(said);
+	}
+
+	/** Copies the message at a place on the screen. @return whether there was one */
+	public boolean copy(double x, double y) {
+		Minecraft client = Minecraft.getInstance();
+		if (!copy.on() || !((Object) client.gui.hud.getChat() instanceof ChatLines lines)) return false;
+		GuiMessage message = lines.sanadianhud$at(x, y, client.getWindow().getGuiScaledHeight());
+		if (message == null) return false;
+		client.keyboardHandler.setClipboard(originals.getOrDefault(message.content(), message.content().getString()));
+		copiedAt = Util.getMillis();
+		copiedX = x;
+		copiedY = y;
+		return true;
+	}
+
+	/** A short note where the message was copied. */
+	public void drawCopied(GuiGraphicsExtractor graphics) {
+		float left = 1 - (Util.getMillis() - copiedAt) / (float) COPIED_MILLIS;
+		if (left <= 0) return;
+		Canvas canvas = new Canvas(graphics);
+		canvas.push((float) copiedX + 6, (float) copiedY - 16, 1);
+		canvas.panel(0, 0, canvas.width(Canvas.Type.SMALL, COPIED) + 10, 14);
+		canvas.text(Canvas.Type.SMALL, COPIED, 5, 7, 0xFFFFFFFF);
+		canvas.pop();
 	}
 
 	public int memory() {
