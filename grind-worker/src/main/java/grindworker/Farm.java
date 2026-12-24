@@ -17,11 +17,14 @@ import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /** Harvests what is ripe around, plants it again and picks everything up. */
 public final class Farm extends Job {
 	private static final int HEIGHT = 4;
 	private static final int SCAN_TICKS = 20;
+	private static final int ROLLS = 3;
 	private static final Set<Item> CROPS = Set.of(Items.WHEAT, Items.WHEAT_SEEDS, Items.CARROT, Items.POTATO, Items.POISONOUS_POTATO, Items.BEETROOT, Items.BEETROOT_SEEDS, Items.NETHER_WART, Items.MELON_SLICE, Items.MELON, Items.PUMPKIN,
 			Items.SUGAR_CANE, Items.TORCHFLOWER, Items.TORCHFLOWER_SEEDS);
 
@@ -34,6 +37,8 @@ public final class Farm extends Job {
 	/** What can't be planted from the place where the player stands. */
 	private final Map<BlockPos, BlockPos> hopeless = new HashMap<>();
 	private Pickup pickup;
+	/** Around everything that was harvested. */
+	private AABB field;
 	private BlockPos harvesting;
 	private BlockPos target;
 	private Goal goal;
@@ -102,12 +107,21 @@ public final class Farm extends Job {
 			finish("your bag is full");
 			return;
 		}
-		if (plant() || harvest() || pickup.collect(feet(), 7, stack -> CROPS.contains(stack.getItem())) || walk()) {
+		if (plant() || harvest() || pickup.collect(feet(), 7, Farm::isCrop) || walk() || sweep()) {
 			waiting = false;
 			return;
 		}
 		if (!keepsGoing) finish("");
 		else waiting = true;
+	}
+
+	/** What dropped late or rolled away when the player was already further on. */
+	private boolean sweep() {
+		return field != null && pickup.collect(BlockPos.containing(field.getCenter()), new Vec3(field.getXsize() / 2 + ROLLS, HEIGHT, field.getZsize() / 2 + ROLLS), Farm::isCrop);
+	}
+
+	private static boolean isCrop(ItemStack stack) {
+		return CROPS.contains(stack.getItem());
 	}
 
 	private void finish(String why) {
@@ -161,6 +175,9 @@ public final class Farm extends Job {
 		if (result == Miner.State.MINING) return true;
 		if (result == Miner.State.DONE) {
 			harvested++;
+			AABB spot = new AABB(harvesting);
+			field = field == null ? spot : field.minmax(spot);
+			pickup.expect();
 			if (plants) toPlant.put(harvesting, seed);
 		}
 		ripe.remove(harvesting);

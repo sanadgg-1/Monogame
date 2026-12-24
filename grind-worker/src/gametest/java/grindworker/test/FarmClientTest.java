@@ -51,6 +51,9 @@ public final class FarmClientTest extends WorkerTest {
 		command("fill 1 99 -5 11 99 5 minecraft:stone");
 		give(new ItemStack(Items.STICK), new ItemStack(Items.WHEAT_SEEDS, 1));
 		start(() -> new Farm(false));
+		// A server that lags drops things when the player is already at the other end.
+		for (int i = 0; i < 2000 && isBusy() && server.computeOnServer(s -> player().getX() < 7.5); i++) context.waitTick();
+		command("summon minecraft:item 2.5 101 4.8 {Item:{id:\"minecraft:torchflower_seeds\",count:1}}");
 		await("harvesting a field of 80 plants", 4000);
 		check("everything ripe is harvested", () -> server.computeOnServer(s -> {
 			for (BlockPos pos : BlockPos.betweenClosed(FROM, TO)) if (level().getBlockState(pos).getBlock() instanceof CropBlock crop && crop.isMaxAge(level().getBlockState(pos))) return false;
@@ -62,6 +65,7 @@ public final class FarmClientTest extends WorkerTest {
 			return planted >= 79;
 		}));
 		check("the harvest is in the bag", () -> carried(Items.WHEAT) >= 17 && carried(Items.CARROT) > 17 && carried(Items.POTATO) > 17 && carried(Items.BEETROOT) >= 20 && server.computeOnServer(s -> dropped() <= 3));
+		check("what dropped late is fetched too", () -> carried(Items.TORCHFLOWER_SEEDS) == 1);
 		check("the plant that was not ripe is left alone", () -> isBlock(new BlockPos(10, 101, 4), Blocks.BEETROOTS));
 	}
 

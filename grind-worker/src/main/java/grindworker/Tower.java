@@ -67,7 +67,7 @@ final class Tower {
 		return state;
 	}
 
-	/** One block higher. @param inTheWay what may be broken above the head */
+	/** One block higher. @param inTheWay what may be broken above the head and at the feet */
 	State up(Predicate<ItemStack> block, Predicate<BlockState> inTheWay) {
 		LocalPlayer player = client.player;
 		if (!begin()) return State.WORKING;
@@ -84,11 +84,18 @@ final class Tower {
 			};
 		}
 		if (player.onGround() && !walker.center(from, CENTERED)) return State.WORKING;
+		BlockState below = client.level.getBlockState(from);
+		// Nothing can be put where a flower or a sapling stands.
+		if (player.onGround() && !below.isAir() && !below.canBeReplaced() && inTheWay.test(below)) {
+			return switch (miner.mine(from, inTheWay)) {
+				case MINING, DONE -> State.WORKING;
+				default -> end(State.FAILED);
+			};
+		}
 		body.look(new Vec3(player.getX(), player.getY() - 1, player.getZ()));
 		int index = hands.find(block);
 		if (index < 0) return end(State.FAILED);
 		if (!hands.hold(index) || player.getXRot() < 85) return State.WORKING;
-		BlockState below = client.level.getBlockState(from);
 		if (below.isAir() || below.canBeReplaced()) {
 			body.jump();
 			BlockHitResult hit = Sight.crosshair();

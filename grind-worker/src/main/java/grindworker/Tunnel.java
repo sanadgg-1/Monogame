@@ -149,6 +149,7 @@ public final class Tunnel extends Job {
 			if (result == Miner.State.DONE) {
 				mined++;
 				tookOres = true;
+				pickup.expect();
 				lookAround(ore);
 			}
 			return true;

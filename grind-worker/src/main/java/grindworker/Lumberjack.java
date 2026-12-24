@@ -31,6 +31,10 @@ public final class Lumberjack extends Job {
 	/** Houses have logs too, but not with leaves that would wither. */
 	private static final int FEWEST_LEAVES = 4;
 	private static final int REPLANT_TICKS = 60;
+	/** Read by Auto Replant: no saplings until this {@link System#nanoTime()}. */
+	private static final String HOLD = "autoreplant:hold_until";
+	/** Longer than a meal, during which the job stands still. */
+	private static final long HOLD_NANOS = 10_000_000_000L;
 	private static final int MOST_PLANTING_PLACES = 3;
 	private static final int SQUARE = 4;
 	private static final int HIGHEST = 48;
@@ -112,6 +116,8 @@ public final class Lumberjack extends Job {
 
 	@Override
 	protected void tick() {
+		// The trunk is the best place to climb, so the saplings have to wait until the player is down again.
+		hold(phase == Phase.REPLANT ? 0 : HOLD_NANOS);
 		switch (phase) {
 			case FIND -> {
 				if (felled >= wanted) done(progress());
@@ -132,6 +138,15 @@ public final class Lumberjack extends Job {
 			}
 			case REPLANT -> replant();
 		}
+	}
+
+	@Override
+	protected void end() {
+		hold(0);
+	}
+
+	private static void hold(long nanos) {
+		FabricLoader.getInstance().getObjectShare().put(HOLD, System.nanoTime() + nanos);
 	}
 
 	/** Logs that landed on the leaves fall down when the leaves below them are gone. */
@@ -336,7 +351,7 @@ public final class Lumberjack extends Job {
 			phase = Phase.DOWN;
 			return;
 		}
-		switch (tower.up(this::isClimbable, this::isInTheWay)) {
+		switch (tower.up(this::isClimbable, state -> isInTheWay(state) || state.is(BlockTags.SAPLINGS) || state.is(BlockTags.FLOWERS))) {
 			case WORKING -> {}
 			case DONE -> slips = 0;
 			case FAILED -> {
@@ -353,6 +368,8 @@ public final class Lumberjack extends Job {
 
 	private void down() {
 		if (height() > 0 || tower.isBusy()) {
+			// From up here it gets to logs on the leaves that are out of reach from the ground.
+			if (!tower.isBusy() && hands.freeSlots() > 0 && shakeDown()) return;
 			if (tower.down() == Tower.State.FAILED) fail("I can't get down safely from here, " + progress());
 			return;
 		}
@@ -375,6 +392,7 @@ public final class Lumberjack extends Job {
 		all = 0;
 		left.clear();
 		phase = Phase.COLLECT;
+		pickup.expect();
 	}
 
 	// Planting
