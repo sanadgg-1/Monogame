@@ -1,5 +1,6 @@
 package autoreplant.test;
 
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -22,6 +23,8 @@ public final class AutoReplantClientTest extends TreeTest {
 			thickTrunk("a thick spruce trunk gets four saplings from the backpack");
 			growsBack();
 			heldDown();
+			onlySquares();
+			touchingTrees();
 			oneTree();
 			otherTrees();
 			missingSaplings();
@@ -58,6 +61,31 @@ public final class AutoReplantClientTest extends TreeTest {
 		mine(BASE.get(0), 25);
 		mine(BASE.get(1), 25);
 		eventuallyOnServer(60, "chopping straight through also gets four saplings", () -> count(BASE, Blocks.SPRUCE_SAPLING) == 4 && has(Items.SPRUCE_SAPLING) == 16);
+	}
+
+	/** One spruce sapling alone would become a thin tree. */
+	private void onlySquares() {
+		context.waitTicks(50);
+		for (int logs = 1; logs < 4; logs++) {
+			List<BlockPos> spots = BASE.subList(0, logs);
+			plant(Blocks.SPRUCE_LOG, spots, 4);
+			giveSaplings(1, new ItemStack(Items.SPRUCE_SAPLING, 20));
+			stand(0.9, 3.4);
+			spots.forEach(this::mine);
+			context.waitTicks(30);
+			eventuallyOnServer(1, "a spruce trunk of " + logs + " gets no sapling", () -> count(BASE, Blocks.SPRUCE_SAPLING) == 0 && has(Items.SPRUCE_SAPLING) == 20);
+		}
+	}
+
+	/** Two big trees side by side, starting with a log in the middle of them. */
+	private void touchingTrees() {
+		List<BlockPos> both = new ArrayList<>(BASE);
+		BASE.forEach(pos -> both.add(pos.offset(-2, 0, 0)));
+		plant(Blocks.SPRUCE_LOG, both, 3);
+		giveSaplings(1, new ItemStack(Items.SPRUCE_SAPLING, 20));
+		stand(0, 3.4);
+		for (int row = 0; row < 2; row++) for (int x : new int[] {-1, 0, -2, 1}) mine(TREE.offset(x, 0, row));
+		eventuallyOnServer(60, "two big trees side by side get eight saplings", () -> count(both, Blocks.SPRUCE_SAPLING) == 8 && has(Items.SPRUCE_SAPLING) == 12);
 	}
 
 	private void growsBack() {
@@ -113,41 +141,49 @@ public final class AutoReplantClientTest extends TreeTest {
 		giveSaplings(3, new ItemStack(Items.SPRUCE_SAPLING), new ItemStack(Items.SPRUCE_SAPLING));
 		stand(0.9, 3.4);
 		BASE.forEach(this::mine);
-		eventuallyOnServer(40, "plants what there is", () -> count(BASE, Blocks.SPRUCE_SAPLING) == 2 && has(Items.SPRUCE_SAPLING) == 0);
+		context.waitTicks(40);
+		eventuallyOnServer(1, "two saplings are not enough for a big spruce", () -> count(BASE, Blocks.SPRUCE_SAPLING) == 0 && has(Items.SPRUCE_SAPLING) == 2);
 		context.takeScreenshot("missing-saplings");
 		onServer(() -> player().getInventory().add(new ItemStack(Items.SPRUCE_SAPLING, 5)));
-		eventuallyOnServer(40, "plants the rest once the player picks some up", () -> count(BASE, Blocks.SPRUCE_SAPLING) == 4 && has(Items.SPRUCE_SAPLING) == 3);
+		eventuallyOnServer(40, "plants all four once the player picks some up", () -> count(BASE, Blocks.SPRUCE_SAPLING) == 4 && has(Items.SPRUCE_SAPLING) == 3);
+
+		plant(Blocks.JUNGLE_LOG, BASE, 2);
+		giveSaplings(3, new ItemStack(Items.JUNGLE_SAPLING), new ItemStack(Items.JUNGLE_SAPLING));
+		BASE.forEach(this::mine);
+		eventuallyOnServer(40, "other thick trunks get what there is", () -> count(BASE, Blocks.JUNGLE_SAPLING) == 2 && has(Items.JUNGLE_SAPLING) == 0);
+		onServer(() -> player().getInventory().add(new ItemStack(Items.JUNGLE_SAPLING, 5)));
+		eventuallyOnServer(40, "and the rest once the player picks some up", () -> count(BASE, Blocks.JUNGLE_SAPLING) == 4 && has(Items.JUNGLE_SAPLING) == 3);
 	}
 
 	private void leftAlone() {
 		context.waitTicks(50);
-		giveSaplings(1, new ItemStack(Items.SPRUCE_SAPLING, 64));
+		giveSaplings(1, new ItemStack(Items.OAK_SAPLING, 64));
 		stand(0.5, 3.8);
 
-		plant(Blocks.SPRUCE_LOG, List.of(TREE), 1);
+		plant(Blocks.OAK_LOG, List.of(TREE), 1);
 		onServer(() -> level().setBlockAndUpdate(TREE.below(), Blocks.STONE.defaultBlockState()));
 		mine(TREE);
 		context.waitTicks(30);
 		eventuallyOnServer(1, "nothing on stone", () -> level().getBlockState(TREE).isAir());
 
-		plant(Blocks.STRIPPED_SPRUCE_LOG, List.of(TREE), 1);
+		plant(Blocks.STRIPPED_OAK_LOG, List.of(TREE), 1);
 		mine(TREE);
 		context.waitTicks(30);
 		eventuallyOnServer(1, "nothing for stripped logs", () -> level().getBlockState(TREE).isAir());
 
-		plant(Blocks.SPRUCE_LOG, List.of(TREE), 0);
-		onServer(() -> level().setBlockAndUpdate(TREE, Blocks.SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X)));
+		plant(Blocks.OAK_LOG, List.of(TREE), 0);
+		onServer(() -> level().setBlockAndUpdate(TREE, Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X)));
 		mine(TREE);
 		context.waitTicks(30);
 		eventuallyOnServer(1, "nothing for logs on their side", () -> level().getBlockState(TREE).isAir());
 
-		plant(Blocks.SPRUCE_LOG, List.of(TREE), 1);
+		plant(Blocks.OAK_LOG, List.of(TREE), 1);
 		context.getInput().holdKey(options -> options.keyShift);
 		context.waitTicks(3);
 		mine(TREE);
 		context.getInput().releaseKey(options -> options.keyShift);
 		context.waitTicks(30);
-		eventuallyOnServer(1, "nothing while sneaking", () -> level().getBlockState(TREE).isAir() && has(Items.SPRUCE_SAPLING) == 64);
+		eventuallyOnServer(1, "nothing while sneaking", () -> level().getBlockState(TREE).isAir() && has(Items.OAK_SAPLING) == 64);
 	}
 
 	/** A plugin takes the whole tree away when one log in the middle breaks. */
@@ -163,23 +199,29 @@ public final class AutoReplantClientTest extends TreeTest {
 	}
 
 	private void walkingOff() {
-		plant(Blocks.SPRUCE_LOG, BASE, 4);
-		giveSaplings(1, new ItemStack(Items.SPRUCE_SAPLING, 64));
+		halfChopped(Blocks.DARK_OAK_LOG, Items.DARK_OAK_SAPLING);
+		eventuallyOnServer(1, "plants the free half when the player walks off", () -> count(BASE, Blocks.DARK_OAK_SAPLING) == 2 && count(BASE, Blocks.DARK_OAK_LOG) == 2);
+		halfChopped(Blocks.SPRUCE_LOG, Items.SPRUCE_SAPLING);
+		eventuallyOnServer(1, "half a big spruce gets nothing", () -> count(BASE, Blocks.SPRUCE_SAPLING) == 0 && count(BASE, Blocks.SPRUCE_LOG) == 2 && has(Items.SPRUCE_SAPLING) == 64);
+	}
+
+	private void halfChopped(Block log, Item sapling) {
+		plant(log, BASE, 4);
+		giveSaplings(1, new ItemStack(sapling, 64));
 		stand(0.9, 3.8);
 		mine(BASE.get(0));
 		mine(BASE.get(1));
-		eventuallyOnServer(1, "waits for the other half while the player stays", () -> count(BASE, Blocks.SPRUCE_SAPLING) == 0);
+		eventuallyOnServer(1, "waits for the other half while the player stays", () -> count(BASE, Block.byItem(sapling)) == 0);
 		context.runOnClient(client -> client.player.setYRot(180));
 		context.getInput().holdKey(options -> options.keyUp);
 		context.waitTicks(30);
 		context.getInput().releaseKey(options -> options.keyUp);
-		eventuallyOnServer(1, "plants the free half when the player walks off", () -> count(BASE, Blocks.SPRUCE_SAPLING) == 2 && count(BASE, Blocks.SPRUCE_LOG) == 2);
 	}
 
 	private void toggle() {
 		press("key.autoreplant.toggle");
-		plant(Blocks.SPRUCE_LOG, List.of(TREE), 1);
-		giveSaplings(1, new ItemStack(Items.SPRUCE_SAPLING, 64));
+		plant(Blocks.OAK_LOG, List.of(TREE), 1);
+		giveSaplings(1, new ItemStack(Items.OAK_SAPLING, 64));
 		stand(0.5, 3.8);
 		mine(TREE);
 		context.waitTicks(30);

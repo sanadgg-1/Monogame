@@ -2,10 +2,12 @@ package autoreplant;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -20,6 +22,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** The bottom logs of one tree: a single one, or up to four for a thick trunk. They are planted together. */
 final class Trunk {
+	static final int SQUARE = 4;
 	private static final int MAX_LOGS = 2048;
 	private static final int LONG_AGO = 1000;
 	/** Logs further away than this belong to some other tree. */
@@ -30,6 +33,8 @@ final class Trunk {
 	final Block log;
 	final Item sapling;
 	final List<BlockPos> spots;
+	/** Whether it is only planted as a whole square, because one sapling alone would become a thin tree. */
+	final boolean onlySquare;
 	final long started;
 	int tries;
 	long lastTry;
@@ -41,6 +46,7 @@ final class Trunk {
 		this.log = log;
 		this.sapling = sapling;
 		this.spots = spots;
+		this.onlySquare = onlySquare(sapling);
 		this.started = started;
 		this.lastTry = started - LONG_AGO;
 	}
@@ -59,6 +65,16 @@ final class Trunk {
 			}
 		}
 		return null;
+	}
+
+	/** Spruce is only worth it as a big tree. */
+	private static boolean onlySquare(Item sapling) {
+		return sapling == Items.SPRUCE_SAPLING;
+	}
+
+	/** Whether a spot of a square was lost, so that it can't become a big tree any more. */
+	boolean isBroken() {
+		return onlySquare && spots.size() < SQUARE;
 	}
 
 	/** Whether a sapling can stand here, going by the block below. */
@@ -81,6 +97,10 @@ final class Trunk {
 			if (trunk && !known.test(pos) && canGrow(sapling, level, pos)) bottom.add(pos);
 		}
 		List<Trunk> trunks = new ArrayList<>();
+		if (onlySquare(sapling)) {
+			for (List<BlockPos> square : squares(bottom)) trunks.add(new Trunk(log.getBlock(), sapling, square, now));
+			return trunks;
+		}
 		// The broken log first, so it decides which logs go together.
 		if (bottom.contains(broken)) trunks.add(new Trunk(log.getBlock(), sapling, takeSquare(bottom, broken), now));
 		while (!bottom.isEmpty()) trunks.add(new Trunk(log.getBlock(), sapling, takeSquare(bottom, bottom.iterator().next()), now));
@@ -104,13 +124,34 @@ final class Trunk {
 		return found;
 	}
 
+	/** Every full 2x2, also when big trees stand right next to each other. */
+	private static List<List<BlockPos>> squares(Set<BlockPos> bottom) {
+		// The first log of a row can only be the corner of its square, so nothing has to be guessed.
+		TreeSet<BlockPos> left = new TreeSet<>(Comparator.<BlockPos>comparingInt(BlockPos::getY).thenComparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ));
+		left.addAll(bottom);
+		List<List<BlockPos>> squares = new ArrayList<>();
+		while (!left.isEmpty()) {
+			List<BlockPos> square = square(left.first());
+			if (left.containsAll(square)) {
+				square.forEach(left::remove);
+				squares.add(new ArrayList<>(square));
+			} else {
+				left.pollFirst();
+			}
+		}
+		return squares;
+	}
+
+	private static List<BlockPos> square(BlockPos corner) {
+		return List.of(corner, corner.offset(1, 0, 0), corner.offset(0, 0, 1), corner.offset(1, 0, 1));
+	}
+
 	/** Removes the fullest 2x2 around this log, so four logs that make one thick trunk stay together. */
 	private static List<BlockPos> takeSquare(Set<BlockPos> bottom, BlockPos log) {
 		List<BlockPos> best = List.of(log);
 		for (int x = -1; x <= 0; x++) {
 			for (int z = -1; z <= 0; z++) {
-				BlockPos corner = log.offset(x, 0, z);
-				List<BlockPos> square = List.of(corner, corner.offset(1, 0, 0), corner.offset(0, 0, 1), corner.offset(1, 0, 1)).stream().filter(bottom::contains).toList();
+				List<BlockPos> square = square(log.offset(x, 0, z)).stream().filter(bottom::contains).toList();
 				if (square.size() > best.size()) best = square;
 			}
 		}

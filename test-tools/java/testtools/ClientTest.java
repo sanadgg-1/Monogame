@@ -303,7 +303,7 @@ public abstract class ClientTest implements FabricClientGameTest {
 	}
 
 	protected void check(String test, Supplier<Boolean> condition) {
-		connection.waitForServerboundPackets();
+		if (connection != null) connection.waitForServerboundPackets();
 		context.waitTicks(2);
 		context.runOnClient(client -> {
 			client.gui.toastManager().clear();

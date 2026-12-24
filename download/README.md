@@ -7,7 +7,7 @@
 | [Stick Trader](../stick-trader) | Turns logs into sticks and sells them to every fletcher you walk past | `H` on or off, `I` walk-past |
 | [Kit Tracker](../kit-tracker) | Counts what your kits still need, and where everything is | `J` |
 | [Kit Autopilot](../kit-autopilot) | Buys, crafts, smelts, brews, enchants and packs for the plan. Needs Kit Tracker | Kit Tracker, `K` roll a librarian, `B` pack |
-| [Auto Replant](../auto-replant) | Puts saplings back where a tree stood | `N` on or off, `]` bone meal |
+| [Auto Replant](../auto-replant) | Puts saplings back where a tree stood, spruce only as a full 2x2 | `N` on or off, `]` bone meal |
 | [Sanadian HUD](../sanadian-hud) | The look of the whole screen, sorting, zoom, waypoints | `U` settings |
 | [Grind Worker](../grind-worker) | Builds schematics, tunnels, fells trees, farms, mends, fishes | `X` jobs, `[` put away |
 | [Grind Brain](../grind-brain) | Type what you want in plain words | `;` |

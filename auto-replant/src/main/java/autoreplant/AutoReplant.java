@@ -41,6 +41,7 @@ public final class AutoReplant implements ClientModInitializer {
 	static final Logger LOGGER = LoggerFactory.getLogger("Auto Replant");
 
 	private static final int MAX_TRUNKS = 128;
+	private static final double EDGE = 0.1;
 	private static final int FORGET_AFTER = 10 * 60 * 20;
 	private static final int FORGET_DISTANCE = 64;
 	/** How far ahead to look for a player walking out of reach. */
@@ -85,10 +86,8 @@ public final class AutoReplant implements ClientModInitializer {
 		enter(level);
 		Trunk known = trunks.stream().filter(trunk -> trunk.spots.contains(pos)).findFirst().orElse(null);
 		// Breaking a new sapling, or sneaking, means the player wants the spot empty.
-		if (player.isShiftKeyDown() || known != null && !state.is(known.log)) {
-			if (known != null) known.spots.remove(pos);
-			return;
-		}
+		if (known != null && (player.isShiftKeyDown() || !state.is(known.log))) known.spots.remove(pos);
+		if (player.isShiftKeyDown() || known != null && state.is(Block.byItem(known.sapling))) return;
 		for (Trunk trunk : Trunk.of(level, pos.immutable(), state, spot -> trunks.stream().anyMatch(any -> any.spots.contains(spot)), now)) trunks.add(trunk);
 		while (trunks.size() > MAX_TRUNKS) trunks.removeFirst();
 	}
@@ -169,6 +168,7 @@ public final class AutoReplant implements ClientModInitializer {
 		if (!trunk.spots.getFirst().closerToCenterThan(player.position(), FORGET_DISTANCE)) return true;
 		// Something else is there now, so leave it alone.
 		trunk.spots.removeIf(spot -> !isLog(trunk, spot) && !isSapling(trunk, spot) && !isFree(spot));
+		if (trunk.isBroken()) return true;
 		if (trunk.boneMeal > 0 && trunk.spots.stream().allMatch(spot -> isLog(trunk, spot))) {
 			say(player, "the tree grew with " + trunk.boneMeal + " bone meal, " + count(player, Items.BONE_MEAL) + " left");
 			return true;
@@ -192,6 +192,7 @@ public final class AutoReplant implements ClientModInitializer {
 	private void replant(Minecraft client, LocalPlayer player, Trunk trunk) {
 		List<BlockPos> free = new ArrayList<>(trunk.spots.stream().filter(this::isFree).filter(spot -> Trunk.canGrow(trunk.sapling, level, spot) && inReach(player, spot)).toList());
 		if (free.isEmpty()) return;
+		if (trunk.onlySquare && !isWholeSquare(player, trunk, free.size())) return;
 		boolean leaving = free.stream().anyMatch(spot -> isLeaving(player, spot));
 		// A sapling in front of the logs that are left would be in the way.
 		if (!leaving && trunk.spots.stream().anyMatch(spot -> isLog(trunk, spot))) return;
@@ -215,14 +216,26 @@ public final class AutoReplant implements ClientModInitializer {
 		}
 	}
 
+	/** Whether the free spots can all be planted now and make a full square together with what already grows there. */
+	private boolean isWholeSquare(LocalPlayer player, Trunk trunk, int free) {
+		if (free + trunk.spots.stream().filter(spot -> isSapling(trunk, spot)).count() < Trunk.SQUARE) return false;
+		int carried = count(player, trunk.sapling);
+		if (carried >= free) return true;
+		if (!trunk.saidMissing) {
+			trunk.saidMissing = true;
+			say(player, "a 2x2 needs " + free + " " + new ItemStack(trunk.sapling).getHoverName().getString() + ", you have " + carried);
+		}
+		return false;
+	}
+
 	private static boolean inReach(LocalPlayer player, BlockPos spot) {
-		return ground(spot).distanceTo(player.getEyePosition()) <= player.blockInteractionRange();
+		return distance(player.getEyePosition(), spot) <= player.blockInteractionRange();
 	}
 
 	/** Whether the player is walking off and this spot is the last chance. Climbing up the trunk does not count. */
 	private static boolean isLeaving(LocalPlayer player, BlockPos spot) {
 		Vec3 step = new Vec3(player.getX() - player.xo, 0, player.getZ() - player.zo);
-		return Math.abs(player.getY() - spot.getY()) < 2 && ground(spot).distanceTo(player.getEyePosition().add(step.scale(LEAVING_TICKS))) > player.blockInteractionRange();
+		return Math.abs(player.getY() - spot.getY()) < 2 && distance(player.getEyePosition().add(step.scale(LEAVING_TICKS)), spot) > player.blockInteractionRange();
 	}
 
 	private static boolean isAimedAt(LocalPlayer player, BlockPos spot) {
@@ -230,9 +243,13 @@ public final class AutoReplant implements ClientModInitializer {
 		return new AABB(spot).clip(eyes, eyes.add(player.getViewVector(1).scale(player.blockInteractionRange()))).isPresent();
 	}
 
-	/** The middle of the top of the block a sapling stands on. */
-	private static Vec3 ground(BlockPos spot) {
-		return Vec3.atBottomCenterOf(spot);
+	/** The nearest point on top of the block that a sapling stands on, so that four next to each other are in reach more often. */
+	private static Vec3 ground(Vec3 eyes, BlockPos spot) {
+		return new Vec3(Math.clamp(eyes.x, spot.getX() + EDGE, spot.getX() + 1 - EDGE), spot.getY(), Math.clamp(eyes.z, spot.getZ() + EDGE, spot.getZ() + 1 - EDGE));
+	}
+
+	private static double distance(Vec3 eyes, BlockPos spot) {
+		return ground(eyes, spot).distanceTo(eyes);
 	}
 
 	private static int count(LocalPlayer player, Item sapling) {
@@ -280,7 +297,7 @@ public final class AutoReplant implements ClientModInitializer {
 		while (!spots.isEmpty() && player.getItemInHand(hand).is(item)) {
 			BlockPos spot = spots.removeFirst();
 			ItemStack held = player.getItemInHand(hand);
-			BlockHitResult hit = onPlant ? new BlockHitResult(Vec3.atCenterOf(spot), Direction.UP, spot, false) : new BlockHitResult(ground(spot), Direction.UP, spot.below(), false);
+			BlockHitResult hit = onPlant ? new BlockHitResult(Vec3.atCenterOf(spot), Direction.UP, spot, false) : new BlockHitResult(ground(player.getEyePosition(), spot), Direction.UP, spot.below(), false);
 			InteractionResult result = client.gameMode.useItemOn(player, hand, hit);
 			// Only the server knows whether a sapling takes bone meal. It nearly always does, so take one off here too.
 			if (onPlant && !player.hasInfiniteMaterials()) held.shrink(1);
