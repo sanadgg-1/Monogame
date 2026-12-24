@@ -10,7 +10,11 @@
 			"kitautopilot.test.WorkshopClientTest",
 			"kitautopilot.test.PackerClientTest",
 			"kitautopilot.test.BrewerClientTest",
-			"kitautopilot.test.RollerClientTest"
+			"kitautopilot.test.RollerClientTest",
+			"kitautopilot.test.CrafterClientTest",
+			"kitautopilot.test.SmelterClientTest",
+			"kitautopilot.test.EnchanterClientTest",
+			"kitautopilot.test.WalkClientTest"
 		]
 	},
 	"depends": {

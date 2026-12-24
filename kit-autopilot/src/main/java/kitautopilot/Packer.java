@@ -104,7 +104,7 @@ final class Packer {
 
 	/** Servers build their shops out of chests too, and clicking around in those could sell things. */
 	private boolean available() {
-		return KitTracker.isContainer(buttonsFor) && !KitAutopilot.tracker().kit().lines.isEmpty();
+		return KitAutopilot.isOn() && KitTracker.isContainer(buttonsFor) && !KitAutopilot.tracker().kit().lines.isEmpty();
 	}
 
 	private void start(Mode mode) {

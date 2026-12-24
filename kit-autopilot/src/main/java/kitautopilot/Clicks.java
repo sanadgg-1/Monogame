@@ -1,6 +1,7 @@
 package kitautopilot;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.HashedStack;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
@@ -84,6 +85,18 @@ public final class Clicks {
 			rightClick(from, rest);
 			leftClick(to);
 		}
+	}
+
+	/** Splits the held stack evenly between these slots, like dragging with the left button held. */
+	void drag(List<Slot> slots) {
+		if (slots.size() == 1) {
+			leftClick(slots.getFirst());
+			return;
+		}
+		int type = AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE;
+		click(AbstractContainerMenu.SLOT_CLICKED_OUTSIDE, AbstractContainerMenu.getQuickcraftMask(AbstractContainerMenu.QUICKCRAFT_HEADER_START, type), ContainerInput.QUICK_CRAFT);
+		for (Slot slot : slots) click(slot.index, AbstractContainerMenu.getQuickcraftMask(AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE, type), ContainerInput.QUICK_CRAFT);
+		click(AbstractContainerMenu.SLOT_CLICKED_OUTSIDE, AbstractContainerMenu.getQuickcraftMask(AbstractContainerMenu.QUICKCRAFT_HEADER_END, type), ContainerInput.QUICK_CRAFT);
 	}
 
 	/** Waits for the server to answer everything so far and to send what is really in the container. */

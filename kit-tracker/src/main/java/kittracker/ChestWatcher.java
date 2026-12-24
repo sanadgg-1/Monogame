@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -56,7 +55,7 @@ final class ChestWatcher {
 			if (world.isClientSide()) click(world, hit.getBlockPos());
 			return InteractionResult.PASS;
 		});
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		KitTracker.beforeOthers(this::tick);
 	}
 
 	/** Whether the open menu is a real container in the world, and not a server's menu made of items. */

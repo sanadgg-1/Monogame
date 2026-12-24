@@ -3,7 +3,7 @@
 	"id": "kitautopilot",
 	"version": "${version}",
 	"name": "Kit Autopilot",
-	"description": "Does the clicking for your Kit Tracker plan: buying, anvils, packing, brewing and rolling librarians.",
+	"description": "Does the clicking for your Kit Tracker plan: buying, crafting, smelting, brewing, enchanting, anvils, packing and rolling librarians.",
 	"license": "All-Rights-Reserved",
 	"environment": "client",
 	"accessWidener": "kitautopilot.accesswidener",
@@ -16,6 +16,6 @@
 		"minecraft": "~26.3",
 		"java": ">=25",
 		"fabric-api": "*",
-		"kittracker": ">=1.1.0"
+		"kittracker": ">=1.2.0"
 	}
 }

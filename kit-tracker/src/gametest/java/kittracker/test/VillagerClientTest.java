@@ -64,7 +64,7 @@ public class VillagerClientTest extends ClientTest {
 		check("knows what the plan wants", () -> trader(librarian).offers.stream().filter(offer -> tracker().timesWanted(offer) > 0).count() == 3
 				&& tracker().timesWanted(trader(librarian).offers.get(1)) == 8 && tracker().timesWanted(trader(fletcher).offers.getFirst()) > 20
 				&& tracker().timesWanted(trader(armorer).offers.getFirst()) == 2);
-		check("sold out", () -> trader(armorer).soldOut(trader(armorer).offers.get(1)) && !trader(armorer).soldOut(trader(armorer).offers.getFirst()));
+		check("sold out", () -> context.computeOnClient(client -> trader(armorer).soldOut(trader(armorer).offers.get(1)) && !trader(armorer).soldOut(trader(armorer).offers.getFirst())));
 	}
 
 	private void labelsThem() {

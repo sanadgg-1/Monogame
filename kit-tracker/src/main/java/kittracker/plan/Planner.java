@@ -210,7 +210,10 @@ public final class Planner {
 	}
 
 	private List<String> options(String choice) {
-		return fixedMember.containsKey(choice) ? List.of(fixedMember.get(choice)) : methods.members(choice);
+		if (fixedMember.containsKey(choice)) return List.of(fixedMember.get(choice));
+		// Such as dyed shulker boxes, which nobody goes looking for when a plain one can be crafted.
+		List<String> known = methods.members(choice).stream().filter(member -> !methods.of(member).isEmpty()).toList();
+		return known.isEmpty() ? methods.members(choice) : known;
 	}
 
 	/** Keeps switching to cheaper methods until nothing changes, like finding shortest paths. */

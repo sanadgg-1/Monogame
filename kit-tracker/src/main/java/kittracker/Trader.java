@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import kittracker.plan.Restock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -14,8 +15,6 @@ import net.minecraft.world.item.ItemStack;
 
 /** A villager the player has traded with, and what it offered the last time. */
 public final class Trader {
-	/** Villagers restock at most twice a day, which is every ten minutes. */
-	private static final long RESTOCK_MILLIS = 10 * 60_000;
 	private static final List<String> LEVELS = List.of("Novice", "Apprentice", "Journeyman", "Expert", "Master");
 
 	public final UUID id;
@@ -25,9 +24,10 @@ public final class Trader {
 	public final List<Offer> offers;
 	/** When its trades were last open, in milliseconds since 1970. */
 	public final long seen;
+	final Restock restock;
 	public BlockPos pos;
 
-	Trader(UUID id, String dimension, BlockPos pos, String profession, int level, List<Offer> offers, long seen) {
+	Trader(UUID id, String dimension, BlockPos pos, String profession, int level, List<Offer> offers, long seen, Restock restock) {
 		this.id = id;
 		this.dimension = dimension;
 		this.pos = pos;
@@ -35,6 +35,7 @@ public final class Trader {
 		this.level = level;
 		this.offers = offers;
 		this.seen = seen;
+		this.restock = restock;
 	}
 
 	/** Such as "Master Librarian". */
@@ -45,7 +46,12 @@ public final class Trader {
 
 	/** Whether a trade was used up and has probably not restocked yet. */
 	public boolean soldOut(Offer offer) {
-		return offer.soldOut() && System.currentTimeMillis() - seen < RESTOCK_MILLIS;
+		return offer.soldOut() && restocksIn() > 0;
+	}
+
+	/** Ticks until used up trades have probably restocked, or 0. */
+	public int restocksIn() {
+		return restock.ticksLeft(GameTime.now());
 	}
 
 	JsonObject save(HolderLookup.Provider registries) {
@@ -58,6 +64,10 @@ public final class Trader {
 		json.addProperty("profession", profession);
 		json.addProperty("level", level);
 		json.addProperty("seen", seen);
+		json.addProperty("soldOutAt", restock.soldOutAt());
+		json.addProperty("day", restock.day());
+		json.addProperty("dayTick", restock.dayTick());
+		json.addProperty("restocks", restock.times());
 		JsonArray saved = new JsonArray();
 		for (Offer offer : offers) {
 			JsonElement cost = SaveFiles.encode(offer.cost(), registries);
@@ -84,8 +94,9 @@ public final class Trader {
 			ItemStack extra = trade.has("extra") ? SaveFiles.decode(trade.get("extra"), registries) : ItemStack.EMPTY;
 			if (!cost.isEmpty() && !gives.isEmpty()) offers.add(new Offer(cost, extra, gives, trade.get("uses").getAsInt(), trade.get("maxUses").getAsInt()));
 		}
+		Restock restock = json.has("soldOutAt") ? new Restock(json.get("soldOutAt").getAsLong(), json.get("day").getAsLong(), json.get("dayTick").getAsInt(), json.get("restocks").getAsInt()) : new Restock(0, 0, 0, 0);
 		return new Trader(UUID.fromString(json.get("id").getAsString()), json.get("dimension").getAsString(),
 				new BlockPos(json.get("x").getAsInt(), json.get("y").getAsInt(), json.get("z").getAsInt()),
-				json.get("profession").getAsString(), json.get("level").getAsInt(), offers, json.get("seen").getAsLong());
+				json.get("profession").getAsString(), json.get("level").getAsInt(), offers, json.get("seen").getAsLong(), restock);
 	}
 }

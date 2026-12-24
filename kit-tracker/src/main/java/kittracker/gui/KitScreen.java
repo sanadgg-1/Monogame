@@ -79,7 +79,7 @@ public final class KitScreen extends TrackerScreen {
 		heldShulker.active = Things.inside(minecraft.player.getMainHandItem()).findAny().isPresent();
 		footer(button(0, 0, 0, "Add items", "Search for anything, or add a god set", () -> minecraft.gui.setScreen(new PickItemScreen())),
 				button(0, 0, 0, "Copy my inventory", "Add everything you carry and wear to this kit", () -> copy(carried())),
-				heldShulker);
+				heldShulker, button(0, 0, 0, "Share", "Send this kit as a code, add a friend's kit, or add a schematic", () -> minecraft.gui.setScreen(new ShareScreen())));
 	}
 
 	private int step() {

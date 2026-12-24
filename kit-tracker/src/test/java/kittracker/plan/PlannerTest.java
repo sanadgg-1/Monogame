@@ -185,4 +185,30 @@ class PlannerTest {
 		}
 		return Math.max(0, needed);
 	}
+
+	@Test
+	void craftsShulkerBoxes() {
+		List<Step> steps = plan(Map.of(Keys.SHULKER_BOX, 3.0), Map.of("minecraft:shulker_shell", 7.0, "minecraft:oak_log", 6.0));
+		print("3 shulker boxes", steps);
+		assertEquals("minecraft:shulker_box", steps.getLast().output());
+		assertEquals(Kind.CRAFT, steps.getLast().method().kind());
+	}
+
+	@Test
+	void knowsWhatGoesWhereInTheGrid() {
+		Step apple = step(plan(Map.of("minecraft:golden_apple", 1.0), Map.of()), "minecraft:golden_apple");
+		String gold = "minecraft:gold_ingot";
+		assertEquals(List.of(gold, gold, gold, gold, "minecraft:apple", gold, gold, gold, gold), cured.grid(apple.method()));
+		Step ladder = step(plan(Map.of("minecraft:ladder", 1.0), Map.of()), "minecraft:ladder");
+		String stick = "minecraft:stick";
+		assertEquals(List.of(stick, "", stick, stick, stick, stick, stick, "", stick), cured.grid(ladder.method()));
+		for (String output : cured.outputs()) {
+			for (Method method : cured.of(output)) {
+				List<String> grid = cured.grid(method);
+				if (method.kind() != Kind.CRAFT) continue;
+				assertNotNull(grid, output);
+				method.inputs().forEach((input, count) -> assertEquals(count, (double) grid.stream().filter(input::equals).count(), output));
+			}
+		}
+	}
 }

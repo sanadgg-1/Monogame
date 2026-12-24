@@ -9,6 +9,7 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -37,6 +38,8 @@ public final class Methods {
 	private final Set<Method> onlyIfChosen = new HashSet<>();
 	private final Map<String, String> usual = new HashMap<>();
 	private final List<Method> brews = new ArrayList<>();
+	/** What goes in each cell of a 3x3 crafting grid, row by row, with empty strings for empty cells. */
+	private final Map<Method, List<String>> grids = new HashMap<>();
 	private final GameData data;
 	private final int reputation;
 
@@ -80,6 +83,17 @@ public final class Methods {
 						|| Keys.isChoice(input.getKey()) && members(input.getKey()).contains(ingredient)))).findFirst().orElse(null);
 	}
 
+	/** What goes in each cell of a crafting table, row by row, with empty strings for empty cells. Null if it is not crafted. */
+	public List<String> grid(Method method) {
+		return grids.get(method);
+	}
+
+	private void addGrid(Method method, List<String> cells) {
+		List<String> grid = new ArrayList<>(cells);
+		while (grid.size() < 9) grid.add("");
+		grids.put(method, List.copyOf(grid));
+	}
+
 	private void add(Method method) {
 		if (method.kind() == Kind.BREW) brews.add(method);
 		byOutput.computeIfAbsent(method.output(), key -> new ArrayList<>()).add(method);
@@ -91,19 +105,18 @@ public final class Methods {
 		String type = recipe.get("type").getAsString().substring("minecraft:".length());
 		switch (type) {
 			case "crafting_shaped" -> {
-				Map<String, Double> inputs = new LinkedHashMap<>();
+				List<String> cells = new ArrayList<>();
 				JsonObject key = recipe.getAsJsonObject("key");
 				for (JsonElement row : recipe.getAsJsonArray("pattern")) {
-					for (char symbol : row.getAsString().toCharArray()) {
-						if (symbol != ' ') inputs.merge(GameData.ingredient(key.get(String.valueOf(symbol))), 1.0, Double::sum);
-					}
+					for (char symbol : row.getAsString().toCharArray()) cells.add(symbol == ' ' ? "" : GameData.ingredient(key.get(String.valueOf(symbol))));
+					while (cells.size() % 3 != 0) cells.add("");
 				}
-				addCraft(recipe, inputs, Kind.CRAFT, "Craft", SECONDS_PER_CRAFT);
+				addCraftingRecipe(recipe, cells);
 			}
 			case "crafting_shapeless" -> {
-				Map<String, Double> inputs = new LinkedHashMap<>();
-				for (JsonElement ingredient : recipe.getAsJsonArray("ingredients")) inputs.merge(GameData.ingredient(ingredient), 1.0, Double::sum);
-				addCraft(recipe, inputs, Kind.CRAFT, "Craft", SECONDS_PER_CRAFT);
+				List<String> cells = new ArrayList<>();
+				for (JsonElement ingredient : recipe.getAsJsonArray("ingredients")) cells.add(GameData.ingredient(ingredient));
+				addCraftingRecipe(recipe, cells);
 			}
 			case "smelting" -> {
 				Map<String, Double> inputs = new LinkedHashMap<>();
@@ -122,9 +135,17 @@ public final class Methods {
 		}
 	}
 
-	private void addCraft(JsonObject recipe, Map<String, Double> inputs, Kind kind, String how, double seconds) {
+	private void addCraftingRecipe(JsonObject recipe, List<String> cells) {
+		Map<String, Double> inputs = new LinkedHashMap<>();
+		cells.stream().filter(cell -> !cell.isEmpty()).forEach(cell -> inputs.merge(cell, 1.0, Double::sum));
+		Method method = addCraft(recipe, inputs, Kind.CRAFT, "Craft", SECONDS_PER_CRAFT);
+		if (method != null) addGrid(method, cells);
+	}
+
+	/** @return the new method, or null if this recipe is no use to a plan */
+	private Method addCraft(JsonObject recipe, Map<String, Double> inputs, Kind kind, String how, double seconds) {
 		JsonObject result = recipe.getAsJsonObject("result");
-		if (result.has("components")) return;
+		if (result.has("components")) return null;
 		String output = result.get("id").getAsString();
 		double count = result.has("count") ? result.get("count").getAsDouble() : 1;
 		// Copying a smithing template takes one and gives two, so it really makes one.
@@ -133,7 +154,10 @@ public final class Methods {
 			count -= putBack;
 			how = "Copy one you have";
 		}
-		if (count > 0) add(new Method(kind, output, count, inputs, seconds, how, 0));
+		if (count <= 0) return null;
+		Method method = new Method(kind, output, count, inputs, seconds, how, 0);
+		add(method);
+		return method;
 	}
 
 	private void addBrew(JsonObject recipe) {
@@ -160,8 +184,14 @@ public final class Methods {
 				.filter(output -> output.get("id").getAsString().equals(source))
 				.map(output -> output.getAsJsonObject("components").getAsJsonObject("minecraft:potion_contents").get("potion").getAsString())
 				.distinct()
-				.forEach(potion -> add(new Method(Kind.CRAFT, Keys.potion(result.get("id").getAsString(), potion), result.get("count").getAsDouble(),
-						Map.of(recipe.get("material").getAsString(), 8.0, Keys.potion(source, potion), 1.0), SECONDS_PER_CRAFT, "Craft", 0)));
+				.forEach(potion -> {
+					String arrow = recipe.get("material").getAsString();
+					String filling = Keys.potion(source, potion);
+					Method method = new Method(Kind.CRAFT, Keys.potion(result.get("id").getAsString(), potion), result.get("count").getAsDouble(),
+							Map.of(arrow, 8.0, filling, 1.0), SECONDS_PER_CRAFT, "Craft", 0);
+					add(method);
+					addGrid(method, List.of(arrow, arrow, arrow, arrow, filling, arrow, arrow, arrow, arrow));
+				});
 	}
 
 	// Trades
@@ -235,8 +265,12 @@ public final class Methods {
 	/** The recipe files only list the shortest flight. */
 	private void addRockets() {
 		for (int flight = 2; flight <= 3; flight++) {
-			add(new Method(Kind.CRAFT, "minecraft:firework_rocket{" + flight + "}", 3, Map.of("minecraft:paper", 1.0, "minecraft:gunpowder", (double) flight),
-					SECONDS_PER_CRAFT, "Craft", 0));
+			Method method = new Method(Kind.CRAFT, "minecraft:firework_rocket{" + flight + "}", 3, Map.of("minecraft:paper", 1.0, "minecraft:gunpowder", (double) flight),
+					SECONDS_PER_CRAFT, "Craft", 0);
+			add(method);
+			List<String> cells = new ArrayList<>(Collections.nCopies(flight, "minecraft:gunpowder"));
+			cells.add("minecraft:paper");
+			addGrid(method, cells);
 		}
 	}
 

@@ -61,6 +61,17 @@ abstract class AutopilotTest extends ClientTest {
 		context.waitTicks(3);
 	}
 
+	/** Uses a block while sneaking. That only works with nothing in hand. */
+	void useSneaking() {
+		context.getInput().pressKey(options -> options.keyHotbarSlots[8]);
+		context.getInput().holdKey(options -> options.keyShift);
+		context.waitTicks(3);
+		use();
+		context.waitTicks(20);
+		context.getInput().releaseKey(options -> options.keyShift);
+		context.getInput().pressKey(options -> options.keyHotbarSlots[0]);
+	}
+
 	@Override
 	protected void beforeCheck(Minecraft client) {
 		if (tracker().storage() != null) tracker().refresh();

@@ -1,25 +1,43 @@
 # Kit Autopilot
 
-A client-side Fabric mod for Minecraft 26.3. It does the clicking for your [Kit Tracker](../kit-tracker) plan: buying, enchanting, brewing, packing and rolling librarians.
+A client-side Fabric mod for Minecraft 26.3. It does the clicking for your [Kit Tracker](../kit-tracker) plan: buying, crafting, smelting, brewing, enchanting, packing and rolling librarians.
 
 ## Install
 
 1. Install Fabric Loader for 26.3.
-2. Put [`kit-autopilot-26.3.jar`](download/kit-autopilot-26.3.jar), [`kit-tracker-26.3.jar`](../kit-tracker/download/kit-tracker-26.3.jar) (1.1 or newer) and Fabric API for 26.3 in your `mods` folder.
+2. Put [`kit-autopilot-26.3.jar`](download/kit-autopilot-26.3.jar), [`kit-tracker-26.3.jar`](../kit-tracker/download/kit-tracker-26.3.jar) (1.2 or newer) and Fabric API for 26.3 in your `mods` folder.
 
 The server does not need the mod, but it clicks for you, and some servers do not allow that. Check the rules first. To play without it, take this one jar out. Kit Tracker works alone.
 
 ## Use
 
-Set up your kit in Kit Tracker (`J`) first. The **Autopilot** tab there switches each part on and off.
+Set up your kit in Kit Tracker (`J`) first. The **Autopilot** tab there switches each part on and off. **On this server** at the top switches all of it off for the server you are on. On DonutSMP it starts switched off, because their rules ban macros. The mod can't know the rules of other servers.
 
-Sneak while you click a villager or a block to use it yourself.
+Sneak while you click a villager to trade yourself. Blocks need an empty hand for that, because Minecraft places what you hold when you sneak.
 
 **Kit Buyer**
 
 - Click a villager. It buys what your plan still needs, sells what the plan wants sold, and closes the trades.
 - It never buys more than you need, and leaves trades alone that cost more than the highest price you set.
 - Out of emeralds with emerald blocks on you? It breaks up as many as it needs and goes back to the villager.
+
+- Switch on **Buy while walking past** and it opens every villager in reach that has a trade for your plan. It looks at villagers it does not know yet once, so Kit Tracker learns them too.
+
+**Auto Crafter**
+
+- Carry the materials and open a crafting table. It crafts what your kits still need, from planks to shulker boxes, and never more than that.
+- It leaves the sticks that you sell to Stick Trader.
+
+**Auto Smelter**
+
+- Carry what has to be smelted plus coal or charcoal, then open a furnace, blast furnace or smoker. It shares the work between all of them in reach.
+- Stay in reach. Sneak to stop.
+
+**Auto Enchanter**
+
+- Carry clean diamond or netherite gear and lapis, then open an enchanting table with 15 bookshelves. It takes the level 30 offer for one piece after the other, until your level drops under 30.
+- The table shows one enchantment of every offer. With different pieces on you, it first looks for one whose hint your kit wants.
+- **Enchant books too** also uses the plain books you carry.
 
 **Auto Anvil**
 

@@ -128,7 +128,7 @@ public final class VillagersScreen extends TrackerScreen {
 		text.add(Component.literal(trader.displayName()));
 		for (Offer offer : trader.offers) {
 			boolean soldOut = trader.soldOut(offer);
-			text.add(Text.colored(TradeRow.text(offer) + (soldOut ? " (sold out)" : ""), soldOut ? ChatFormatting.RED : tracker.timesWanted(offer) > 0 ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+			text.add(Text.colored(TradeRow.text(offer) + (soldOut ? " (back in about " + Text.clock(trader.restocksIn()) + ")" : ""), soldOut ? ChatFormatting.RED : tracker.timesWanted(offer) > 0 ? ChatFormatting.GREEN : ChatFormatting.GRAY));
 		}
 		text.add(Text.grey("Seen " + Text.ago(trader.seen)));
 		text.add(Text.colored("Click to light it up", ChatFormatting.YELLOW));

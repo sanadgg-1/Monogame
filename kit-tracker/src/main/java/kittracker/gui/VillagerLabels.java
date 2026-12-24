@@ -79,20 +79,21 @@ public final class VillagerLabels {
 			graphics.pose().pushMatrix();
 			graphics.pose().translate((float) at.x(), (float) at.y());
 			graphics.pose().scale(scale, scale);
-			drawAboveHead(client, graphics, label.rows());
+			drawAboveHead(client, graphics, label);
 			graphics.pose().popMatrix();
 		}
 		if (looked != null && client.gui.screen() == null) drawAll(client, graphics, looked);
 	}
 
 	/** One icon with a small name and price under it. */
-	private static void drawAboveHead(Minecraft client, GuiGraphicsExtractor graphics, List<Row> rows) {
+	private static void drawAboveHead(Minecraft client, GuiGraphicsExtractor graphics, Label label) {
+		List<Row> rows = label.rows();
 		Row row = rows.getFirst();
 		Offer offer = row.offer();
 		boolean buying = !offer.paysEmeralds();
 		List<String> lines = new ArrayList<>();
 		if (offer.gives().is(Items.ENCHANTED_BOOK)) lines.add(TradeRow.name(offer.gives()));
-		lines.add(row.soldOut() ? "sold out" : buying ? offer.cost().getCount() + " " + offer.cost().getHoverName().getString().toLowerCase(Locale.ROOT) : "wants " + offer.cost().getCount());
+		lines.add(row.soldOut() ? "back in " + Text.clock(label.trader().restocksIn()) : buying ? offer.cost().getCount() + " " + offer.cost().getHoverName().getString().toLowerCase(Locale.ROOT) : "wants " + offer.cost().getCount());
 		long more = rows.stream().filter(other -> other != row && other.wanted() && !other.soldOut()).count();
 		if (more > 0) lines.add("+" + more + " more");
 
@@ -114,7 +115,8 @@ public final class VillagerLabels {
 	private void drawAll(Minecraft client, GuiGraphicsExtractor graphics, Label label) {
 		Trader trader = label.trader();
 		List<Row> rows = trader.offers.stream().map(offer -> label.rows().stream().filter(row -> row.offer() == offer).findFirst().orElseThrow()).toList();
-		String hint = label.villager().getVillagerData().level() > trader.level ? "Open it to see its new trades" : "";
+		String hint = label.villager().getVillagerData().level() > trader.level ? "Open it to see its new trades"
+				: rows.stream().anyMatch(Row::soldOut) ? "Restocks in about " + Text.clock(trader.restocksIn()) : "";
 		int width = Math.max(client.font.width(trader.displayName()), client.font.width(hint));
 		for (Row row : rows) width = Math.max(width, TradeRow.width(row.offer(), true));
 		int height = 14 + rows.size() * TradeRow.HEIGHT + (hint.isEmpty() ? 0 : 11);

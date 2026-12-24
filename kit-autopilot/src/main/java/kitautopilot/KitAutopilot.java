@@ -39,11 +39,22 @@ public final class KitAutopilot implements ClientModInitializer {
 	private static String lastMessage = "";
 	private static long saidAt;
 	private static AbstractContainerMenu saidIn;
+	/** The server that the player is on, or null in the menus. */
+	private static String server;
 	static KeyMapping rollKey;
 	static KeyMapping packKey;
 
 	static Config config() {
 		return config;
+	}
+
+	/** Null in the menus. */
+	static String server() {
+		return server;
+	}
+
+	static boolean isOn() {
+		return server != null && config.isOn(server);
 	}
 
 	@Override
@@ -60,6 +71,9 @@ public final class KitAutopilot implements ClientModInitializer {
 		Workshop workshop = new Workshop(config, clicks);
 		Brewer brewer = new Brewer(config, clicks);
 		Packer packer = new Packer(config, clicks);
+		Crafter crafter = new Crafter(config, clicks);
+		Smelter smelter = new Smelter(config, clicks);
+		Enchanter enchanter = new Enchanter(config, clicks);
 
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof AbstractContainerScreen<?> container) ScreenEvents.afterForeground(screen).register((drawn, graphics, mouseX, mouseY, delta) -> drawMessage(container, graphics));
@@ -72,18 +86,28 @@ public final class KitAutopilot implements ClientModInitializer {
 			if (level.isClientSide()) {
 				workshop.clicked(hit.getBlockPos(), player.isShiftKeyDown());
 				brewer.clicked(hit.getBlockPos(), player.isShiftKeyDown());
+				crafter.clicked(player.isShiftKeyDown());
+				smelter.clicked(hit.getBlockPos(), player.isShiftKeyDown());
+				enchanter.clicked(player.isShiftKeyDown());
 			}
 			return InteractionResult.PASS;
 		});
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			LocalPlayer player = client.player;
-			if (player == null || tracker().storage() == null || player.isSpectator() || !player.isAlive()) {
+			if (player == null) server = null;
+			else if (server == null) joined(client, player);
+			if (player == null || tracker().storage() == null || player.isSpectator() || !player.isAlive() || !isOn()) {
+				while (rollKey.consumeClick()) if (player != null && !isOn()) say("Kit Autopilot", "off on this server. Switch it on in Kit Tracker, tab Autopilot");
 				clicks.reset();
 				buyer.stop();
 				workshop.stop();
 				brewer.stop();
 				packer.stop();
 				roller.stop();
+				crafter.stop();
+				smelter.stop();
+				enchanter.stop();
+				FabricLoader.getInstance().getObjectShare().put(PAUSE_STICK_TRADER, false);
 				return;
 			}
 			clicks.tick();
@@ -93,8 +117,19 @@ public final class KitAutopilot implements ClientModInitializer {
 			workshop.tick(client, player);
 			packer.tick(player);
 			brewer.tick(client, player);
-			FabricLoader.getInstance().getObjectShare().put(PAUSE_STICK_TRADER, buyer.isCrafting() || roller.isRolling() || brewer.isActive());
+			smelter.tick(client, player);
+			crafter.tick(player);
+			enchanter.tick(player);
+			if (!roller.isRolling() && !brewer.isActive() && !smelter.isActive()) buyer.walkPast(client, player);
+			FabricLoader.getInstance().getObjectShare().put(PAUSE_STICK_TRADER, buyer.isBusy() || roller.isRolling() || brewer.isActive() || smelter.isActive());
 		});
+	}
+
+	private static void joined(Minecraft client, LocalPlayer player) {
+		server = client.getCurrentServer() == null ? "singleplayer" : Config.host(client.getCurrentServer().ip);
+		if (Config.isStrict(server) && !isOn()) {
+			player.sendSystemMessage(Component.literal("Kit Autopilot is off here, because " + server + " does not allow mods that click for you."));
+		}
 	}
 
 	static Tracker tracker() {

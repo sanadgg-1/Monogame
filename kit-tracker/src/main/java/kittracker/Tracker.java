@@ -47,6 +47,7 @@ public final class Tracker {
 	private Traders traders;
 	private final Highlights highlights = new Highlights(this);
 	private final TraderWatcher traderWatcher = new TraderWatcher(this);
+	private final Schematics schematics = new Schematics(this);
 
 	private KitPlan plan;
 	/** Boxes in storage that hold a whole kit. */
@@ -102,6 +103,10 @@ public final class Tracker {
 
 	public Highlights highlights() {
 		return highlights;
+	}
+
+	public Schematics schematics() {
+		return schematics;
 	}
 
 	/** Call before opening a villager with code, because only real clicks are noticed otherwise. */

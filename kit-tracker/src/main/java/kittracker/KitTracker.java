@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
@@ -23,6 +24,7 @@ import org.slf4j.LoggerFactory;
 /** Plans kits, tracks progress towards them, and remembers what is in every container. */
 public final class KitTracker implements ClientModInitializer {
 	static final Logger LOGGER = LoggerFactory.getLogger("Kit Tracker");
+	private static final Identifier FIRST = Identifier.fromNamespaceAndPath("kittracker", "first");
 	private static Tracker tracker;
 	private static ChestWatcher watcher;
 	private static KeyMapping openKey;
@@ -40,8 +42,14 @@ public final class KitTracker implements ClientModInitializer {
 		return openKey.matches(event);
 	}
 
+	/** Runs at the end of every tick before other mods, which may close a menu as soon as it opens. */
+	static void beforeOthers(ClientTickEvents.EndTick action) {
+		ClientTickEvents.END_CLIENT_TICK.register(FIRST, action);
+	}
+
 	@Override
 	public void onInitializeClient() {
+		ClientTickEvents.END_CLIENT_TICK.addPhaseOrdering(FIRST, Event.DEFAULT_PHASE);
 		tracker = new Tracker();
 		watcher = new ChestWatcher(tracker);
 		openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.kittracker.open", InputConstants.KEY_J,
@@ -66,6 +74,7 @@ public final class KitTracker implements ClientModInitializer {
 			hud.tick(client);
 			labels.tick(client);
 			tracker.highlights().tick();
+			tracker.schematics().tick();
 		});
 
 		ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> tracker.join(listener.registryAccess()));

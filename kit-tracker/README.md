@@ -17,6 +17,7 @@ Press `J` to open it. You can change the key in Controls.
 
 - Fill a kit by copying what you carry and wear, copying a packed shulker box in your hand, searching for items, or adding a diamond or netherite god set.
 - Click a piece of gear to change its enchantments.
+- "Share" copies a kit as a short code that a friend with this mod can add. It can also add the schematic you placed in Litematica as a goal, so the plan covers the building materials.
 - Set how many kits you want. The bars show how far along you are, and pointing at an item shows where yours are.
 
 **Plan**
@@ -41,6 +42,7 @@ Press `J` to open it. You can change the key in Controls.
 
 - Open a villager's trades once and the mod remembers them, with the price and whether it is sold out.
 - Every villager shows its best trade above its head. Point at one to see all its trades.
+- Sold-out villagers show a clock that counts down to when they restock, above their head and in the tab. It knows that they restock at most twice a day and need their workstation.
 - Trades your plan asks for are marked and listed first.
 - The tab lists every trade you have seen. Search it, and right-click a trade to light up that villager.
 

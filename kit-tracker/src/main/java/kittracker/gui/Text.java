@@ -33,6 +33,12 @@ public final class Text {
 		return seconds < 90 ? String.format(Locale.ROOT, "%.0f s each", seconds) : time(seconds) + " each";
 	}
 
+	/** Ticks as minutes and seconds, such as "1:45". */
+	public static String clock(int ticks) {
+		int seconds = Math.ceilDiv(ticks, 20);
+		return seconds / 60 + String.format(Locale.ROOT, ":%02d", seconds % 60);
+	}
+
 	public static String ago(long millis) {
 		long minutes = Math.max(0, System.currentTimeMillis() - millis) / 60_000;
 		if (minutes < 1) return "just now";
