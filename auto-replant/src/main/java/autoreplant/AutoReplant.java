@@ -2,12 +2,16 @@ package autoreplant;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -20,10 +24,13 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -40,6 +47,8 @@ import org.slf4j.LoggerFactory;
 public final class AutoReplant implements ClientModInitializer {
 	static final Logger LOGGER = LoggerFactory.getLogger("Auto Replant");
 
+	/** Other mods put a {@link System#nanoTime()} here until which nothing is planted. */
+	private static final String HOLD = "autoreplant:hold_until";
 	private static final int MAX_TRUNKS = 128;
 	private static final double EDGE = 0.1;
 	private static final int FORGET_AFTER = 10 * 60 * 20;
@@ -58,6 +67,7 @@ public final class AutoReplant implements ClientModInitializer {
 	private static final int MAX_BONE_MEAL = 30;
 	private static final int ROOM_ABOVE = 4;
 	private static final int SETTLE_TICKS = 20;
+	private static final int PLACED_TICKS = 40;
 
 	private final KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("autoreplant", "main"));
 	private final KeyMapping toggleKey = new KeyMapping("key.autoreplant.toggle", InputConstants.KEY_N, category);
@@ -70,6 +80,8 @@ public final class AutoReplant implements ClientModInitializer {
 	private long lastBoneMeal;
 	private long lastSwap = -SETTLE_TICKS;
 	private final List<Trunk> trunks = new ArrayList<>();
+	/** Logs that the player put there, for a house or to climb on. They are no trees. */
+	private final Set<BlockPos> placed = new HashSet<>();
 
 	@Override
 	public void onInitializeClient() {
@@ -78,22 +90,38 @@ public final class AutoReplant implements ClientModInitializer {
 		KeyMappingHelper.registerKeyMapping(boneMealKey);
 		ClientPlayerBlockBreakEvents.AFTER.register(this::broke);
 		AttackBlockCallback.EVENT.register((player, world, hand, pos, side) -> world.isClientSide() && isProtected(pos) ? InteractionResult.FAIL : InteractionResult.PASS);
+		UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+			if (world.isClientSide()) places((ClientLevel) world, player, hand, hit);
+			return InteractionResult.PASS;
+		});
 		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+	}
+
+	private void places(ClientLevel level, Player player, InteractionHand hand, BlockHitResult hit) {
+		ItemStack held = player.getItemInHand(hand);
+		if (!(held.getItem() instanceof BlockItem item) || !item.getBlock().defaultBlockState().is(BlockTags.LOGS)) return;
+		enter(level);
+		BlockPlaceContext context = new BlockPlaceContext(player, hand, held, hit);
+		if (context.canPlace()) placed.add(context.getClickedPos().immutable());
 	}
 
 	private void broke(ClientLevel level, LocalPlayer player, BlockPos pos, BlockState state) {
 		if (server == null || !config.isOn(server)) return;
 		enter(level);
+		if (placed.remove(pos)) return;
 		Trunk known = trunks.stream().filter(trunk -> trunk.spots.contains(pos)).findFirst().orElse(null);
 		// Breaking a new sapling, or sneaking, means the player wants the spot empty.
 		if (known != null && (player.isShiftKeyDown() || !state.is(known.log))) known.spots.remove(pos);
 		if (player.isShiftKeyDown() || known != null && state.is(Block.byItem(known.sapling))) return;
-		for (Trunk trunk : Trunk.of(level, pos.immutable(), state, spot -> trunks.stream().anyMatch(any -> any.spots.contains(spot)), now)) trunks.add(trunk);
+		for (Trunk trunk : Trunk.of(level, pos.immutable(), state, spot -> placed.contains(spot) || trunks.stream().anyMatch(any -> any.spots.contains(spot)), now)) trunks.add(trunk);
 		while (trunks.size() > MAX_TRUNKS) trunks.removeFirst();
 	}
 
 	private void enter(ClientLevel level) {
-		if (this.level != level) trunks.clear();
+		if (this.level != level) {
+			trunks.clear();
+			placed.clear();
+		}
 		this.level = level;
 	}
 
@@ -105,6 +133,7 @@ public final class AutoReplant implements ClientModInitializer {
 		LocalPlayer player = client.player;
 		if (player == null) {
 			trunks.clear();
+			placed.clear();
 			level = null;
 			server = null;
 			return;
@@ -112,6 +141,8 @@ public final class AutoReplant implements ClientModInitializer {
 		if (server == null) joined(client, player);
 		enter(client.level);
 		now++;
+		// Once something else stands there, or nothing, a tree can grow there again.
+		if (now % PLACED_TICKS == 0) placed.removeIf(pos -> level.isLoaded(pos) && !level.getBlockState(pos).is(BlockTags.LOGS));
 		while (toggleKey.consumeClick()) {
 			boolean enable = !config.isOn(server);
 			config.servers.put(server, enable);
@@ -126,7 +157,7 @@ public final class AutoReplant implements ClientModInitializer {
 		}
 		if (!config.isOn(server) || !player.isAlive() || !player.mayBuild()) return;
 		trunks.removeIf(trunk -> finished(trunk, player));
-		for (Trunk trunk : trunks) if (now - trunk.lastTry >= RETRY_TICKS) replant(client, player, trunk);
+		if (!isHeld()) for (Trunk trunk : trunks) if (now - trunk.lastTry >= RETRY_TICKS) replant(client, player, trunk);
 		if (config.boneMeal && now - lastBoneMeal >= BONE_MEAL_TICKS) trunks.stream().filter(trunk -> wantsBoneMeal(player, trunk)).findFirst().ifPresent(trunk -> grow(client, player, trunk));
 	}
 
@@ -136,6 +167,11 @@ public final class AutoReplant implements ClientModInitializer {
 			player.sendSystemMessage(Component.literal("Auto Replant is off here, because " + server + " does not allow mods that place blocks for you. "
 					+ toggleKey.getTranslatedKeyMessage().getString() + " switches it on anyway."));
 		}
+	}
+
+	/** Whether another mod, such as Grind Worker, still climbs where the saplings go. */
+	private static boolean isHeld() {
+		return FabricLoader.getInstance().getObjectShare().get(HOLD) instanceof Long until && until - System.nanoTime() > 0;
 	}
 
 	private boolean allPlanted(Trunk trunk) {

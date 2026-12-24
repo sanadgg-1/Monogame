@@ -129,7 +129,11 @@ final class Buyer {
 		if (known == null || villager.getVillagerData().level() > known.level) return true;
 		List<Slot> carried = Slots.carried(player.inventoryMenu);
 		return known.offers.stream().anyMatch(offer -> KitAutopilot.tracker().timesWanted(offer) > 0 && !known.soldOut(offer) && canPay(carried, offer)
-				&& (offer.paysEmeralds() ? !STICK_TRADER || !offer.cost().is(Items.STICK) : (double) offer.cost().getCount() / offer.gives().getCount() <= config.maxPrice));
+				&& (offer.paysEmeralds() ? !STICK_TRADER || !offer.cost().is(Items.STICK) : !isTooDear(offer)));
+	}
+
+	private boolean isTooDear(Offer offer) {
+		return Config.isTooDear((double) offer.cost().getCount() / offer.gives().getCount(), config.buyLimit);
 	}
 
 	private static boolean canPay(List<Slot> carried, Offer offer) {
@@ -189,8 +193,8 @@ final class Buyer {
 			if (times == 0 || offer.paysEmeralds() && STICK_TRADER && offer.cost().is(Items.STICK)) continue;
 			String key = Offer.key(offer.paysEmeralds() ? offer.cost() : offer.gives());
 			if (!seen.add(key)) continue;
-			if (!offer.paysEmeralds() && (double) offer.cost().getCount() / offer.gives().getCount() > config.maxPrice) {
-				problems.add(KitAutopilot.name(key) + " costs " + offer.cost().getCount() + ", over your limit of " + config.maxPrice);
+			if (!offer.paysEmeralds() && isTooDear(offer)) {
+				problems.add(KitAutopilot.name(key) + " costs " + offer.cost().getCount() + ", over your limit of " + config.buyLimit);
 				continue;
 			}
 			// Selling first pays for the rest.

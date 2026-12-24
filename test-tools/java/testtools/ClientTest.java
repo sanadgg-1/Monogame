@@ -53,6 +53,9 @@ import net.minecraft.world.phys.Vec3;
 public abstract class ClientTest implements FabricClientGameTest {
 	protected ClientGameTestContext context;
 	protected TestDedicatedServerContext server;
+	/** Set to milliseconds to play every test on a slow connection. */
+	private static final String LAG = System.getenv("LAG");
+
 	protected TestDedicatedServerConnection connection;
 	protected RegistryAccess registries;
 	private final List<String> failures = new ArrayList<>();
@@ -94,6 +97,7 @@ public abstract class ClientTest implements FabricClientGameTest {
 		try (TestDedicatedServerConnection connection = server.connect()) {
 			this.connection = connection;
 			connection.waitForChunksDownload();
+			if (LAG != null) addLag(Integer.parseInt(LAG));
 			server.runOnServer(s -> player().setGameMode(GameType.SURVIVAL));
 			server.runCommand("fill -12 100 -12 30 100 12 minecraft:stone");
 			registries = server.computeOnServer(s -> s.registryAccess());

@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -13,6 +14,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.SaplingBlock;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** Saplings back where every kind of tree stood. */
 @SuppressWarnings("UnstableApiUsage")
@@ -29,6 +32,7 @@ public final class AutoReplantClientTest extends TreeTest {
 			otherTrees();
 			missingSaplings();
 			leftAlone();
+			ownPillar();
 			fellingPlugin();
 			walkingOff();
 			toggle();
@@ -184,6 +188,37 @@ public final class AutoReplantClientTest extends TreeTest {
 		context.getInput().releaseKey(options -> options.keyShift);
 		context.waitTicks(30);
 		eventuallyOnServer(1, "nothing while sneaking", () -> level().getBlockState(TREE).isAir() && has(Items.OAK_SAPLING) == 64);
+	}
+
+	/** Logs to climb on beside a tree, and after them a real tree on the same spot. */
+	private void ownPillar() {
+		BlockPos beside = TREE.offset(1, 0, 0);
+		plant(Blocks.OAK_LOG, List.of(TREE), 4);
+		giveSaplings(2, new ItemStack(Items.OAK_SAPLING, 64), new ItemStack(Items.OAK_LOG, 8));
+		stand(0.9, 3.4);
+		onServer(() -> player().getInventory().setItem(5, new ItemStack(Items.OAK_LOG, 8)));
+		context.waitTicks(5);
+		for (int up = 0; up < 2; up++) {
+			BlockPos below = beside.above(up - 1);
+			context.runOnClient(client -> {
+				int selected = client.player.getInventory().getSelectedSlot();
+				client.player.getInventory().setSelectedSlot(5);
+				client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atBottomCenterOf(below.above()), Direction.UP, below, false));
+				client.player.getInventory().setSelectedSlot(selected);
+			});
+		}
+		eventuallyOnServer(20, "the player puts two logs beside a tree", () -> count(List.of(beside, beside.above()), Blocks.OAK_LOG) == 2);
+		context.waitTicks(60);
+		mine(beside.above());
+		mine(beside);
+		context.waitTicks(30);
+		eventuallyOnServer(1, "logs that the player placed get no sapling", () -> level().getBlockState(beside).isAir() && has(Items.OAK_SAPLING) == 64);
+		mine(TREE);
+		eventuallyOnServer(40, "the tree beside them still gets one", () -> count(List.of(TREE), Blocks.OAK_SAPLING) == 1 && level().getBlockState(beside).isAir());
+		context.waitTicks(60);
+		plant(Blocks.OAK_LOG, List.of(beside), 1);
+		mine(beside);
+		eventuallyOnServer(40, "a tree that grew there later counts again", () -> count(List.of(beside), Blocks.OAK_SAPLING) == 1);
 	}
 
 	/** A plugin takes the whole tree away when one log in the middle breaks. */

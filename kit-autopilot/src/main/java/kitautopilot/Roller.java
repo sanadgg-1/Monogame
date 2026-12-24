@@ -140,7 +140,7 @@ public final class Roller {
 	/** Whether another known villager sells this book for a price the player accepts. */
 	private boolean alreadySold(String book, UUID exceptBy) {
 		return KitAutopilot.tracker().traders().all().stream().filter(trader -> !trader.id.equals(exceptBy)).flatMap(trader -> trader.offers.stream())
-				.anyMatch(offer -> offer.cost().is(Items.EMERALD) && offer.cost().getCount() <= config.maxRollPrice && Offer.key(offer.gives()).equals(book));
+				.anyMatch(offer -> offer.cost().is(Items.EMERALD) && !Config.isTooDear(offer.cost().getCount(), config.maxRollPrice) && Offer.key(offer.gives()).equals(book));
 	}
 
 	void tick(Minecraft client, LocalPlayer player) {
@@ -211,7 +211,7 @@ public final class Roller {
 			String key = Offer.key(offer.gives());
 			int price = offer.cost().getCount();
 			boolean wanted = config.rollFor.isEmpty() ? tracker.timesWanted(offer) > 0 && !alreadySold(key, villager.getUUID()) : key.equals(config.rollFor);
-			if (wanted && price <= config.maxRollPrice) {
+			if (wanted && !Config.isTooDear(price, config.maxRollPrice)) {
 				player.playSound(SoundEvents.PLAYER_LEVELUP, 1, 1);
 				stop(player, KitAutopilot.name(key) + " for " + price + " emeralds after " + count() + ". Buy one so the librarian keeps it");
 				return;

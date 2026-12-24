@@ -88,14 +88,63 @@ public final class BuyerClientTest extends AutopilotTest {
 		close();
 	}
 
+	/** Clicks on the highest price in the settings: its middle, or left and right of it on minus and plus. */
+	private void clickLimit(int aside) {
+		double middle = context.computeOnClient(client -> {
+			int width = client.gui.screen().width;
+			return (width + Math.min(width - 16, 420)) / 2.0 - 12 - 36;
+		});
+		clickAt(middle + aside * 30, 34 + 3 * 34 + 16);
+	}
+
+	private int limit() {
+		return context.computeOnClient(client -> {
+			try {
+				var config = Class.forName("kitautopilot.KitAutopilot").getDeclaredMethod("config");
+				config.setAccessible(true);
+				var field = config.getReturnType().getDeclaredField("buyLimit");
+				field.setAccessible(true);
+				return field.getInt(config.invoke(null));
+			} catch (ReflectiveOperationException e) {
+				throw new AssertionError(e);
+			}
+		});
+	}
+
 	private void leavesAlone() {
+		check("there is no price limit at first", () -> limit() == 0);
 		Villager librarian = librarian(sells(64, book(Enchantments.MENDING, 1), 12));
 		kit(1, sword());
 		give(new ItemStack(Items.EMERALD, 64), new ItemStack(Items.BOOK, 10));
 		click(librarian);
+		eventuallyOnServer(60, "without a limit it pays any price", () -> has(Items.EMERALD) == 0 && has(book(Enchantments.MENDING, 1)) == 1);
+		context.waitTicks(5);
+		close();
+
+		openScreen("key.kittracker.open");
+		clickButton("Autopilot");
+		context.waitTicks(3);
+		context.takeScreenshot("no-limit");
+		clickLimit(-1);
+		check("minus goes from no limit to 64", () -> limit() == 64);
+		clickLimit(1);
+		check("and plus back to no limit", () -> limit() == 0);
+		clickLimit(0);
+		clickLimit(1);
+		context.takeScreenshot("limit-41");
+		check("a click on it starts at 40", () -> limit() == 41);
+		close();
+		give(new ItemStack(Items.EMERALD, 64), new ItemStack(Items.BOOK, 10));
+		click(librarian);
 		context.waitTicks(20);
 		context.takeScreenshot("too-expensive");
-		eventuallyOnServer(1, "leaves bad prices alone", () -> has(Items.EMERALD) == 64);
+		eventuallyOnServer(1, "with a limit it leaves bad prices alone", () -> has(Items.EMERALD) == 64);
+		close();
+		openScreen("key.kittracker.open");
+		clickButton("Autopilot");
+		context.waitTicks(3);
+		clickLimit(0);
+		check("another click takes the limit away again", () -> limit() == 0);
 		close();
 
 		librarian = librarian(sells(10, book(Enchantments.MENDING, 1), 12));

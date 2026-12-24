@@ -20,7 +20,7 @@ Sneak while you click a villager to trade yourself. Blocks need an empty hand fo
 **Kit Buyer**
 
 - Click a villager. It buys what your plan still needs, sells what the plan wants sold, and closes the trades.
-- It never buys more than you need, and leaves trades alone that cost more than the highest price you set.
+- It never buys more than you need. There is no price limit unless you set one: **Highest price** in the Autopilot tab leaves trades alone that cost more emeralds per item. Use - and +, or click the number to switch the limit off and on.
 - Out of emeralds with emerald blocks on you? It breaks up as many as it needs and goes back to the villager.
 
 - Switch on **Buy while walking past** and it opens every villager in reach that has a trade for your plan. It looks at villagers it does not know yet once, so Kit Tracker learns them too.
@@ -63,7 +63,7 @@ Sneak while you click a villager to trade yourself. Blocks need an empty hand fo
 **Librarian Roller**
 
 - Look at a new librarian's lectern and press `K`. It breaks and places the lectern until the librarian sells a book your plan needs at a good price, then stops with the trades open. Press `K` again to stop.
-- Or pick one book to roll for in the Autopilot tab, and the highest price you accept.
+- Or pick one book to roll for in the Autopilot tab, and the highest price you accept (30 at first, or no limit).
 - Carry an axe and a few spare lecterns, and close the villager in so it stays beside the lectern.
 - It does not roll a librarian you have traded with, because its trades cannot change any more.
 

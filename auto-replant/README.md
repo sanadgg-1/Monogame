@@ -24,7 +24,7 @@ The server does not need the mod.
 - Press `N` to turn the mod on or off. It remembers this for each server. You can change both keys in Controls.
 - The mod places blocks for you, and some servers ban that. On DonutSMP it starts switched off. The mod can't know the rules of other servers, so check them first.
 
-It replants any upright log that stood on ground where its sapling can grow, so log walls on grass count too. Sneak or turn the mod off before you take those down. Stripped logs, logs on their side and mangroves on roots are left alone.
+It replants any upright log that stood on ground where its sapling can grow, so old log walls on grass count too. Sneak or turn the mod off before you take those down. Logs you placed yourself since you joined, such as a pillar to climb a tree, are left alone. Stripped logs, logs on their side and mangroves on roots are left alone.
 
 To hide the messages above the hotbar, set `messages` to `false` in `config/autoreplant.json` and restart the game.
 

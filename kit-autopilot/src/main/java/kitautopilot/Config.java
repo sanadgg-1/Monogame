@@ -34,12 +34,20 @@ final class Config {
 	boolean packer = true;
 	boolean brewer = true;
 	boolean roller = true;
+	static final int NO_LIMIT = 0;
+	static final int MOST = 64;
+
 	/** Trades that cost more emeralds per item are left alone. */
-	int maxPrice = 40;
+	int buyLimit = NO_LIMIT;
 	/** Book to roll for, such as {@code minecraft:enchanted_book{minecraft:mending/1}}, or empty for any the plan needs. */
 	String rollFor = "";
+	/** Books that cost more emeralds are rolled away. */
 	int maxRollPrice = 30;
 	int packetsPerSecond = 25;
+
+	static boolean isTooDear(double price, int limit) {
+		return limit != NO_LIMIT && price > limit;
+	}
 
 	/** The name of a server without the port. */
 	static String host(String address) {
@@ -63,6 +71,8 @@ final class Config {
 				Config config = GSON.fromJson(Files.readString(FILE), Config.class);
 				if (config != null) {
 					config.packetsPerSecond = Math.clamp(config.packetsPerSecond, 5, 200);
+					config.buyLimit = Math.clamp(config.buyLimit, NO_LIMIT, MOST);
+					config.maxRollPrice = Math.clamp(config.maxRollPrice, NO_LIMIT, MOST);
 					if (config.rollFor == null) config.rollFor = "";
 					if (config.servers == null) config.servers = new TreeMap<>();
 					return config;
