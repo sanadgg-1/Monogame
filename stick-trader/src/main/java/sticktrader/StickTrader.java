@@ -205,26 +205,36 @@ public final class StickTrader implements ClientModInitializer {
 		int price = offer.getCostA().getCount();
 		if (villager != null) prices.put(villager.getUUID(), price);
 		int soldBefore = soldHere;
+		if (!menu.getSlot(PAYMENT_SLOT).hasItem() && wants(offer)) {
+			int trades = Math.min(tradeLimit(offer) - offer.getUses(), count(player, Kind.STICK) / price);
+			if (trades > 0 && !CraftPlanner.hasRoom(slots(player), trades, price)) {
+				skip(player, menu, "no room for emeralds, empty a slot");
+				return;
+			}
+		}
 		while (wants(offer) && plainSticks(menu.getSlot(PAYMENT_SLOT).getItem()) + count(player, Kind.STICK) >= price) {
 			if (!budget.ready()) return;
 			int usesBefore = offer.getUses();
-			menu.setSelectionHint(index);
-			menu.tryMoveItems(index);
-			player.connection.send(new ServerboundSelectTradePacket(index));
-			budget.spend();
+			if (canTakeBack(player, menu)) {
+				menu.setSelectionHint(index);
+				menu.tryMoveItems(index);
+				player.connection.send(new ServerboundSelectTradePacket(index));
+				budget.spend();
+			} else {
+				topUp(client, player, menu);
+			}
 			// Repeats the trade for as long as the 64 sticks in the payment slot last.
 			click(client, player, menu, TRADE_RESULT_SLOT, LEFT_CLICK, ContainerInput.QUICK_MOVE);
 			int sold = offer.getUses() - usesBefore;
 			if (sold == 0) {
-				skip(player, menu, "no room for emeralds");
+				takeBack(client, player, menu);
+				skip(player, menu, "no room for emeralds, empty a slot");
 				return;
 			}
 			soldHere += sold;
 			soldTotal += sold;
 		}
-		if (menu.getSlot(PAYMENT_SLOT).hasItem()) {
-			click(client, player, menu, PAYMENT_SLOT, LEFT_CLICK, ContainerInput.QUICK_MOVE);
-		}
+		takeBack(client, player, menu);
 
 		boolean canCraftMore = CraftPlanner.next(slots(player)) != null;
 		boolean hasWood = canCraftMore || count(player, Kind.LOG) > 0;
@@ -247,6 +257,28 @@ public final class StickTrader implements ClientModInitializer {
 			say(player, offer.isOutOfStock() ? "sold out" : "skipped at " + price + " sticks");
 		}
 		player.closeContainer();
+	}
+
+	private void takeBack(Minecraft client, LocalPlayer player, MerchantMenu menu) {
+		if (menu.getSlot(PAYMENT_SLOT).hasItem()) click(client, player, menu, PAYMENT_SLOT, LEFT_CLICK, ContainerInput.QUICK_MOVE);
+	}
+
+	/** Whether what is left in the payment slot has a place in the bag. The first emerald may have taken the last one. */
+	private static boolean canTakeBack(LocalPlayer player, MerchantMenu menu) {
+		int left = menu.getSlot(PAYMENT_SLOT).getItem().getCount();
+		if (left == 0 || player.getInventory().getFreeSlot() >= 0) return true;
+		return slots(player).stream().filter(slot -> slot.kind() == Kind.STICK).mapToInt(slot -> CraftPlanner.STACK - slot.count()).sum() >= left;
+	}
+
+	/** Fills the payment slot up from another stack, which makes room for what is left over in the end. */
+	private void topUp(Minecraft client, LocalPlayer player, MerchantMenu menu) {
+		for (int slot = TRADE_RESULT_SLOT + 1; slot < menu.slots.size(); slot++) {
+			if (plainSticks(menu.getSlot(slot).getItem()) == 0) continue;
+			click(client, player, menu, slot, LEFT_CLICK, ContainerInput.PICKUP);
+			click(client, player, menu, PAYMENT_SLOT, LEFT_CLICK, ContainerInput.PICKUP);
+			if (!menu.getCarried().isEmpty()) click(client, player, menu, slot, LEFT_CLICK, ContainerInput.PICKUP);
+			return;
+		}
 	}
 
 	private static int stickOffer(MerchantOffers offers) {
@@ -459,6 +491,7 @@ public final class StickTrader implements ClientModInitializer {
 		if (!stack.getComponentsPatch().isEmpty()) return Kind.OTHER;
 		if (stack.is(ItemTags.LOGS)) return Kind.LOG;
 		if (stack.is(ItemTags.PLANKS)) return Kind.PLANK;
+		if (stack.is(Items.EMERALD)) return Kind.EMERALD;
 		return stack.is(Items.STICK) ? Kind.STICK : Kind.OTHER;
 	}
 

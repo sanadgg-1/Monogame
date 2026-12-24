@@ -1,6 +1,7 @@
 package sticktrader;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,6 +20,10 @@ class CraftPlannerTest {
 		for (int i = 0; i < logStacks; i++) slots.set(i, new Slot(Kind.LOG, 64));
 		for (int i = 0; i < emptySlots; i++) slots.set(logStacks + i, Slot.EMPTY);
 		return slots;
+	}
+
+	private static int empty(List<Slot> slots) {
+		return (int) slots.stream().filter(s -> s.kind() == Kind.EMPTY).count();
 	}
 
 	private static int total(List<Slot> slots, Kind kind) {
@@ -78,13 +83,45 @@ class CraftPlannerTest {
 	}
 
 	@Test
-	void fillsEveryFreeSlotAndKeepsTheRestAsLogs() {
+	void leavesOneSlotForEmeraldsAndKeepsTheRestAsLogs() {
 		List<Slot> slots = inventory(27, 9);
 		run(slots);
-		assertEquals(0, total(slots, Kind.EMPTY));
+		assertEquals(1, empty(slots));
 		assertEquals(0, total(slots, Kind.PLANK));
 		assertEquals(27 * 64 * 8, total(slots, Kind.LOG) * 8 + total(slots, Kind.STICK));
-		assertTrue(total(slots, Kind.STICK) >= 9 * 64);
+		assertTrue(total(slots, Kind.STICK) >= 8 * 64);
+	}
+
+	@Test
+	void fillsEverySlotWhenEmeraldsHaveAPlace() {
+		List<Slot> slots = inventory(27, 9);
+		slots.set(27, new Slot(Kind.EMERALD, 48));
+		run(slots);
+		assertEquals(0, empty(slots));
+		assertTrue(total(slots, Kind.STICK) >= 8 * 64);
+		slots = inventory(27, 9);
+		slots.set(27, new Slot(Kind.EMERALD, 49));
+		run(slots);
+		assertEquals(1, empty(slots));
+	}
+
+	@Test
+	void usesTheOnlyFreeSlotForSticks() {
+		List<Slot> slots = inventory(35, 1);
+		run(slots);
+		assertEquals(64, total(slots, Kind.STICK));
+	}
+
+	@Test
+	void knowsWhenSellingLeavesTooMuch() {
+		List<Slot> sticks = new ArrayList<>(Collections.nCopies(36, new Slot(Kind.STICK, 64)));
+		// 56 of 64 are sold, so eight sticks and two emeralds would share a slot.
+		assertFalse(CraftPlanner.hasRoom(sticks, 2, 28));
+		assertTrue(CraftPlanner.hasRoom(sticks, 2, 32));
+		assertTrue(CraftPlanner.hasRoom(sticks, 16, 28));
+		sticks.set(0, new Slot(Kind.EMERALD, 62));
+		assertTrue(CraftPlanner.hasRoom(sticks, 2, 28));
+		assertFalse(CraftPlanner.hasRoom(sticks, 3, 20));
 	}
 
 	@Test
@@ -115,7 +152,7 @@ class CraftPlannerTest {
 			assertEquals(before, total(slots, Kind.LOG) * 8 + total(slots, Kind.PLANK) * 2 + total(slots, Kind.STICK));
 			// Finished means out of wood or out of room, never stuck in between.
 			boolean outOfWood = total(slots, Kind.LOG) == 0 && total(slots, Kind.PLANK) < 2;
-			assertTrue(outOfWood || slots.stream().noneMatch(s -> s.kind() == Kind.EMPTY), slots.toString());
+			assertTrue(outOfWood || empty(slots) <= 1, slots.toString());
 		}
 	}
 }

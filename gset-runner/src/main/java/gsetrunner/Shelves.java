@@ -93,7 +93,11 @@ final class Shelves extends Job {
 						pickup.expect();
 						phase = Phase.COLLECT;
 					}
-					case HIDDEN, NO_TOOL, REFUSED -> fail("I can't break the bookshelf at " + places.peek().toShortString());
+					case HIDDEN, NO_TOOL, REFUSED -> {
+						BlockPos stays = places.poll();
+						if (++refused >= MOST_REFUSALS) fail("I can't break the bookshelf at " + stays.toShortString());
+						phase = Phase.PLACE;
+					}
 				}
 			}
 			case COLLECT -> {

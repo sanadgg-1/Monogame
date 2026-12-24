@@ -32,8 +32,12 @@ public final class PartsClientTest extends RunTest {
 	@Override
 	protected void run() {
 		joined(() -> {
-			chests();
+			// The quick ones can be played alone.
+			boolean all = !"shelves".equals(System.getenv("SAMPLES"));
+			if (all) chests();
 			shelves();
+			cramped();
+			if (!all) return;
 			anvil();
 			fenced();
 			farm();
@@ -77,6 +81,23 @@ public final class PartsClientTest extends RunTest {
 		give(enchant(new ItemStack(Items.DIAMOND_AXE), Enchantments.SILK_TOUCH, 1), new ItemStack(Items.IRON_AXE), new ItemStack(Items.BOOKSHELF, 5));
 		part("breaking bookshelves", 900, () -> PartHelp.shelves(5));
 		check("gets three books from each", () -> carried(Items.BOOK) == 15 && carried(Items.BOOKSHELF) == 0 && dropped(stack -> true) == 0);
+	}
+
+	/** Books fly onto the anvil, behind the chest and into the corners. */
+	private void cramped() {
+		fresh();
+		command("fill -2 101 -3 3 103 -3 minecraft:stone_bricks");
+		command("fill -2 101 3 3 103 3 minecraft:stone_bricks");
+		command("fill -2 101 -3 -2 103 3 minecraft:stone_bricks");
+		command("fill 3 101 -3 3 103 3 minecraft:stone_bricks");
+		set(new BlockPos(2, 101, 1), Blocks.ANVIL);
+		set(new BlockPos(2, 101, 2), Blocks.CRAFTING_TABLE);
+		set(new BlockPos(-1, 101, 2), Blocks.GRINDSTONE);
+		set(new BlockPos(0, 101, 2), Blocks.CHEST);
+		set(new BlockPos(2, 101, -1), Blocks.BREWING_STAND);
+		give(new ItemStack(Items.IRON_AXE), new ItemStack(Items.BOOKSHELF, 40));
+		part("breaking bookshelves in a cramped room", 4000, () -> PartHelp.shelves(40));
+		check("gets every book there too", () -> carried(Items.BOOK) == 120 && dropped(stack -> true) == 0);
 	}
 
 	private void anvil() {

@@ -18,6 +18,6 @@
 		"grindworker": ">=1.1.0",
 		"kittracker": ">=1.3.0",
 		"kitautopilot": ">=1.3.0",
-		"sticktrader": ">=1.1.1"
+		"sticktrader": ">=1.1.2"
 	}
 }

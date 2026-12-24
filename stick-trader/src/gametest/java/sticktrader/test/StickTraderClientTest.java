@@ -75,6 +75,7 @@ public class StickTraderClientTest implements FabricClientGameTest {
 			crampedInventoryStillSellsOut();
 			curedPriceLosesNothing();
 			demandPriceLosesNothing();
+			fullBagOfSticksLosesNothing();
 			fullInventoryIsLeftAlone();
 			namedStickIsNeverSold();
 			sneakingKeepsTheTradesOpen();
@@ -134,6 +135,34 @@ public class StickTraderClientTest implements FabricClientGameTest {
 		fill(Items.BIRCH_LOG, 1);
 		clickFletcher(0, 16);
 		check("cured price", () -> emeralds() == 16 && wood() == 512 - 16 * 26);
+	}
+
+	/** The first emerald takes the last slot, and 64 sticks are no multiple of the price. */
+	private void fullBagOfSticksLosesNothing() {
+		reset(1);
+		server.runOnServer(s -> level().getEntities(EntityTypes.VILLAGER, v -> true)
+				.forEach(villager -> villager.onReputationEventFrom(ReputationEventType.ZOMBIE_VILLAGER_CURED, player())));
+		fill(Items.STICK, 36);
+		clickFletcher(0, 16);
+		check("full bag of sticks", () -> !tradesOpen() && emeralds() == 16 && wood() == 36 * 64 - 16 * 26);
+		// With only two trades left there is no place for the rest.
+		reset(1, 0, 14);
+		server.runOnServer(s -> level().getEntities(EntityTypes.VILLAGER, v -> true)
+				.forEach(villager -> villager.onReputationEventFrom(ReputationEventType.ZOMBIE_VILLAGER_CURED, player())));
+		fill(Items.STICK, 36);
+		context.waitTicks(5);
+		click(0);
+		context.waitTicks(20);
+		check("full bag and too few trades", () -> emeralds() == 0 && wood() == 36 * 64);
+		// Logs first become sticks, which leaves a slot.
+		reset(1, 0, 14);
+		server.runOnServer(s -> level().getEntities(EntityTypes.VILLAGER, v -> true)
+				.forEach(villager -> villager.onReputationEventFrom(ReputationEventType.ZOMBIE_VILLAGER_CURED, player())));
+		fill(Items.OAK_LOG, 20);
+		waitForItem(Items.STICK, 64 * 8);
+		context.waitTicks(80);
+		clickFletcher(0, 2);
+		check("crafted full and two trades", () -> !tradesOpen() && emeralds() == 2 && wood() == 20 * 512 - 2 * 26);
 	}
 
 	private void demandPriceLosesNothing() {
@@ -355,6 +384,10 @@ public class StickTraderClientTest implements FabricClientGameTest {
 	}
 
 	private void reset(int fletchers, int demand) {
+		reset(fletchers, demand, 0);
+	}
+
+	private void reset(int fletchers, int demand, int uses) {
 		context.runOnClient(client -> {
 			if (client.gui.screen() != null) client.player.closeContainer();
 		});
@@ -368,7 +401,7 @@ public class StickTraderClientTest implements FabricClientGameTest {
 		});
 		for (int i = 0; i < fletchers; i++) {
 			MerchantOffer arrows = new MerchantOffer(new ItemCost(Items.EMERALD), new ItemStack(Items.ARROW, 16), 12, 1, 0.05F);
-			MerchantOffer sticks = new MerchantOffer(new ItemCost(Items.STICK, 32), Optional.empty(), new ItemStack(Items.EMERALD), 0, 16, 2, 0.05F, demand);
+			MerchantOffer sticks = new MerchantOffer(new ItemCost(Items.STICK, 32), Optional.empty(), new ItemStack(Items.EMERALD), uses, 16, 2, 0.05F, demand);
 			spawn(i, VillagerProfession.FLETCHER, arrows, sticks);
 		}
 		context.waitTicks(10);

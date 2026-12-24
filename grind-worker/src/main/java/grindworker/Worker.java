@@ -47,7 +47,7 @@ public final class Worker {
 		clicks = new Clicks(config);
 		hands = new Hands(config, clicks);
 		miner = new Miner(body, hands);
-		placer = new Placer(body, hands);
+		placer = new Placer(body, hands, miner);
 		clicker = new Clicker(body);
 		walker = new Walker(config, body);
 		chests = new Chests(clicker, clicks);

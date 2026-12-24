@@ -18,7 +18,7 @@ The server does not need the mod.
 - Right-click a fletcher once. If your sticks run out, it crafts more and opens the same fletcher again until they are sold out.
 - Press `I` to sell while you walk past. It then opens every fletcher in reach by itself, sells and goes on to the next. Press `I` again to go back to clicking.
 - It remembers who is sold out and skips them for 2 minutes, which is the soonest a villager can restock.
-- Keep about 9 slots empty. One stack of logs makes 8 stacks of sticks, which is one full fletcher.
+- Keep about 9 slots empty. One stack of logs makes 8 stacks of sticks, which is one full fletcher. It leaves the last free slot for the emeralds, so nothing falls on the floor.
 - Sneak and right-click to use the trades yourself.
 - Press `H` to turn the mod on or off. It remembers this for each server. You can change both keys in Controls.
 - It never sells while you carry a named or custom stick, because the fletcher would take that too.

@@ -7,7 +7,7 @@ A client-side Fabric mod for Minecraft 26.3. One key works through your whole go
 1. Install Fabric Loader for 26.3.
 2. Put these jars and Fabric API for 26.3 in your `mods` folder. It needs all of them:
    - [`gset-runner-26.3.jar`](download/gset-runner-26.3.jar)
-   - [`stick-trader-26.3.jar`](../stick-trader/download/stick-trader-26.3.jar) (1.1.1 or newer) makes and sells the sticks
+   - [`stick-trader-26.3.jar`](../stick-trader/download/stick-trader-26.3.jar) (1.1.2 or newer) makes and sells the sticks
    - [`kit-tracker-26.3.jar`](../kit-tracker/download/kit-tracker-26.3.jar) (1.3 or newer) makes the plan
    - [`kit-autopilot-26.3.jar`](../kit-autopilot/download/kit-autopilot-26.3.jar) (1.3 or newer) buys, crafts and combines
    - [`grind-worker-26.3.jar`](../grind-worker/download/grind-worker-26.3.jar) (1.1 or newer) walks, chops and carries

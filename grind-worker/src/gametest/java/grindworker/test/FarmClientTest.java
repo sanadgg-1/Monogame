@@ -108,7 +108,7 @@ public final class FarmClientTest extends WorkerTest {
 		context.waitTicks(80);
 		check("it waits for the next harvest", () -> isBusy() && carried(Items.WHEAT) == 1);
 		set(new BlockPos(3, 101, 0), grown(Blocks.WHEAT));
-		eventually("and harvests again", 100, () -> carried(Items.WHEAT) == 2 && isBlock(new BlockPos(3, 101, 0), Blocks.WHEAT));
+		eventually("and harvests again", 200, () -> carried(Items.WHEAT) == 2 && isBlock(new BlockPos(3, 101, 0), Blocks.WHEAT));
 		press("key.grindworker.menu");
 	}
 

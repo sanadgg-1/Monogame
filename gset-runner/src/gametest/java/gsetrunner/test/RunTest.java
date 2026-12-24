@@ -165,6 +165,6 @@ abstract class RunTest extends ClientTest {
 	@Override
 	protected String describeState() {
 		String client = context.computeOnClient(c -> "screen " + c.gui.screen() + ", plan " + tracker().plan().steps().stream().map(step -> step.output() + " x" + step.missing()).toList() + " jobs " + tracker().plan().jobs().size());
-		return server.computeOnServer(s -> player().getInventory().getNonEquipmentItems().stream().filter(stack -> !stack.isEmpty()).map(stack -> stack + (Things.enchants(stack).isEmpty() ? "" : Things.enchants(stack).toString())).toList() + ", level " + player().experienceLevel) + " at " + server.computeOnServer(s -> player().position()) + " " + client;
+		return server.computeOnServer(s -> player().getInventory().getNonEquipmentItems().stream().filter(stack -> !stack.isEmpty()).map(stack -> stack + (Things.enchants(stack).isEmpty() ? "" : Things.enchants(stack).toString())).toList() + ", level " + player().experienceLevel) + " at " + server.computeOnServer(s -> player().position()) + ", dropped " + server.computeOnServer(s -> level().getEntitiesOfClass(ItemEntity.class, AREA, any -> true).stream().map(any -> any.getItem() + " at " + any.position()).toList()) + " " + client;
 	}
 }

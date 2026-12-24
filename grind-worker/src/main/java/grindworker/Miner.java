@@ -66,6 +66,11 @@ public final class Miner {
 		return broken.containsKey(pos) && broken.get(pos).refusals() >= MOST_REFUSALS;
 	}
 
+	/** The player put a new block there, so it did not come back by itself. */
+	void expectNew(BlockPos pos) {
+		broken.remove(pos);
+	}
+
 	/** Call every tick until it is no longer mining. */
 	public State mine(BlockPos pos) {
 		return mine(pos, state -> false);

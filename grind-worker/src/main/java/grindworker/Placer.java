@@ -51,8 +51,10 @@ public final class Placer {
 	private int ticks;
 	/** Spots that looked right but were not when the view was there. */
 	private final Set<Vec3> refused = new HashSet<>();
+	private final Miner miner;
 
-	Placer(Body body, Hands hands) {
+	Placer(Body body, Hands hands, Miner miner) {
+		this.miner = miner;
 		this.body = body;
 		this.hands = hands;
 	}
@@ -149,7 +151,9 @@ public final class Placer {
 		}
 		if (body.steadyFor() < STEADY_FOR_FACING && hasFacing(result)) return State.PLACING;
 		reset();
-		return Walker.use(client, hit) ? State.DONE : State.CANT;
+		if (!Walker.use(client, hit)) return State.CANT;
+		miner.expectNew(pos);
+		return State.DONE;
 	}
 
 	private static boolean hasFacing(BlockState state) {
