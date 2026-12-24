@@ -44,6 +44,8 @@ public final class Placer {
 	private final Minecraft client = Minecraft.getInstance();
 	private final Body body;
 	private final Hands hands;
+	/** The place it works on. Every new one gets the full time. */
+	private BlockPos target;
 	private Aim aim;
 	private int aimedFor;
 	private int ticks;
@@ -56,6 +58,7 @@ public final class Placer {
 	}
 
 	void reset() {
+		target = null;
 		aim = null;
 		ticks = 0;
 		refused.clear();
@@ -120,6 +123,10 @@ public final class Placer {
 		int index = hands.find(item);
 		if (index < 0) return State.NO_ITEM;
 		LocalPlayer player = player();
+		if (!pos.equals(target)) {
+			reset();
+			target = pos.immutable();
+		}
 		if (++ticks > MOST_TICKS) return State.CANT;
 		if (aim == null || !aim.pos().equals(pos) || ++aimedFor > 30) {
 			aim = find(Stance.now(player), pos, hands.get(index), good);
@@ -141,7 +148,7 @@ public final class Placer {
 			return State.PLACING;
 		}
 		if (body.steadyFor() < STEADY_FOR_FACING && hasFacing(result)) return State.PLACING;
-		aim = null;
+		reset();
 		return Walker.use(client, hit) ? State.DONE : State.CANT;
 	}
 

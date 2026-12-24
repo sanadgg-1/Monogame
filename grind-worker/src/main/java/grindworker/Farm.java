@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.Item;
@@ -30,6 +31,8 @@ public final class Farm extends Job {
 	/** Harvested spots, and what grew there. */
 	private final Map<BlockPos, Item> toPlant = new HashMap<>();
 	private final Set<BlockPos> unreachable = new HashSet<>();
+	/** What can't be planted from the place where the player stands. */
+	private final Map<BlockPos, BlockPos> hopeless = new HashMap<>();
 	private Pickup pickup;
 	private BlockPos harvesting;
 	private BlockPos target;
@@ -114,7 +117,8 @@ public final class Farm extends Job {
 	/** @return whether it is busy with that */
 	private boolean plant() {
 		toPlant.entrySet().removeIf(spot -> !state(spot.getKey()).isAir() || !isSoil(spot.getKey(), spot.getValue()));
-		BlockPos spot = nearest(toPlant.keySet());
+		hopeless.values().removeIf(from -> !from.equals(feet()));
+		BlockPos spot = nearest(toPlant.keySet().stream().filter(pos -> !hopeless.containsKey(pos)).collect(Collectors.toSet()));
 		if (spot == null || harvesting != null) return false;
 		Item seed = toPlant.get(spot);
 		return switch (placer.place(spot, stack -> stack.is(seed), state -> true)) {
@@ -125,7 +129,11 @@ public final class Farm extends Job {
 				yield true;
 			}
 			// The seeds may still lie on the ground.
-			case NO_ITEM, CANT -> false;
+			case NO_ITEM -> false;
+			case CANT -> {
+				hopeless.put(spot, feet());
+				yield false;
+			}
 		};
 	}
 

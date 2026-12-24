@@ -31,6 +31,8 @@ public final class Lumberjack extends Job {
 	/** Houses have logs too, but not with leaves that would wither. */
 	private static final int FEWEST_LEAVES = 4;
 	private static final int REPLANT_TICKS = 60;
+	private static final int MOST_PLANTING_PLACES = 3;
+	private static final int SQUARE = 4;
 	private static final int HIGHEST = 48;
 	/** Things up to here are picked up from the ground. */
 	private static final int LOW = 2;
@@ -55,6 +57,9 @@ public final class Lumberjack extends Job {
 	private final Set<BlockPos> left = new HashSet<>();
 	private final Set<BlockPos> given = new HashSet<>();
 	private final Set<BlockPos> done = new HashSet<>();
+	/** Spots that could not be planted from here, and where that was tried from. */
+	private final Set<BlockPos> unplanted = new HashSet<>();
+	private final Set<BlockPos> triedFrom = new HashSet<>();
 	private BlockPos cutting;
 	private Pickup pickup;
 	private Goal goal;
@@ -119,6 +124,8 @@ public final class Lumberjack extends Job {
 			case COLLECT -> {
 				if (hands.freeSlots() == 0 || !pickup.collect(base.getFirst().above(LOW), new Vec3(COLLECT_RANGE, LOW + 1, COLLECT_RANGE), this::isFromTree) && !shakeDown()) {
 					phase = Phase.REPLANT;
+					triedFrom.clear();
+					unplanted.clear();
 					ticks = 0;
 					goal = null;
 				}
@@ -382,14 +389,27 @@ public final class Lumberjack extends Job {
 	private void replant() {
 		Item sapling = sapling();
 		List<BlockPos> open = base.stream().filter(pos -> state(pos).isAir() && state(pos.below()).is(BlockTags.SUPPORTS_VEGETATION)).toList();
-		if (open.isEmpty() || sapling == Items.AIR || !hands.has(stack -> stack.is(sapling)) || ++ticks > REPLANT_TICKS * 3) {
+		// One spruce sapling alone becomes a thin tree that is not worth it.
+		boolean thin = sapling == Items.SPRUCE_SAPLING && (base.size() < SQUARE || ticks == 0 && hands.count(stack -> stack.is(sapling)) < open.size());
+		if (open.isEmpty() || thin || sapling == Items.AIR || !hands.has(stack -> stack.is(sapling)) || ++ticks > REPLANT_TICKS * 3) {
 			phase = Phase.FIND;
 			return;
 		}
-		if (goal == null) goal = Goal.where(base.getFirst(), 4, feet -> !base.contains(feet) && open.stream().allMatch(pos -> feet.distSqr(pos) <= 12));
+		if (goal == null) goal = Goal.where(base.getFirst(), 4, feet -> !base.contains(feet) && !triedFrom.contains(feet) && open.stream().allMatch(pos -> feet.distSqr(pos) <= 12));
 		if (walker.go(goal) == Walker.State.WALKING) return;
 		// Auto Replant does it by itself.
 		if (FabricLoader.getInstance().isModLoaded("autoreplant") && ticks < REPLANT_TICKS) return;
-		if (placer.place(open.getFirst(), stack -> stack.is(sapling), state -> true) == Placer.State.CANT) phase = Phase.FIND;
+		// The furthest first, because a sapling hides what is behind it.
+		BlockPos next = open.stream().filter(pos -> !unplanted.contains(pos)).max(Comparator.comparingDouble(pos -> pos.distToCenterSqr(player().getEyePosition()))).orElse(null);
+		if (next == null) {
+			// Another place to stand may do.
+			triedFrom.add(feet());
+			unplanted.clear();
+			goal = null;
+			walker.reset();
+			if (triedFrom.size() > MOST_PLANTING_PLACES) phase = Phase.FIND;
+		} else if (placer.place(next, stack -> stack.is(sapling), state -> true) == Placer.State.CANT) {
+			unplanted.add(next);
+		}
 	}
 }

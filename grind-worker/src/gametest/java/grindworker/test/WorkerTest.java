@@ -130,6 +130,6 @@ abstract class WorkerTest extends ClientTest {
 		Worker worker = context.computeOnClient(client -> GrindWorker.worker());
 		String now = context.computeOnClient(client -> worker.status() + " | " + worker.lastResult());
 		return now + " | " + server.computeOnServer(s -> player().position() + " looks " + player().getYRot() + " " + player().getXRot() + ", health " + player().getHealth() + ", food " + player().getFoodData().getFoodLevel() + ", "
-				+ IntStream.range(0, player().getInventory().getContainerSize()).mapToObj(player().getInventory()::getItem).filter(stack -> !stack.isEmpty()).map(ItemStack::toString).collect(Collectors.joining(", ")) + ", dropped " + dropped());
+				+ IntStream.range(0, player().getInventory().getContainerSize()).mapToObj(player().getInventory()::getItem).filter(stack -> !stack.isEmpty()).map(ItemStack::toString).collect(Collectors.joining(", ")) + ", dropped " + dropped() + level().getEntitiesOfClass(ItemEntity.class, AREA).stream().limit(12).map(item -> " " + item.getItem() + " " + item.blockPosition().toShortString()).toList());
 	}
 }

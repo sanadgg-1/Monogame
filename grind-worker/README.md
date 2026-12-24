@@ -44,7 +44,7 @@ While you look into a chest or your inventory, the job waits. The chat does not 
 **Lumberjack**
 
 - Fells whole trees around you, also big spruces and jungle trees. It climbs on the logs it just cut and digs itself down again.
-- Picks everything up and plants the same saplings again. Works together with Auto Replant.
+- Picks everything up and plants the same saplings again. Spruce is only planted as a full 2x2, never as a single sapling. Works together with Auto Replant.
 - Leaves houses alone, because only trees with real leaves count.
 
 **Farm**
