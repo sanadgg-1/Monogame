@@ -17,7 +17,8 @@ The server does not need the mod.
 - If you run out, the mod remembers the empty spots for ten minutes. Pick up more saplings and walk past to fill them.
 - It also works when a tree felling plugin takes the whole tree at once.
 - Sneak while chopping to leave a spot empty.
-- Press `N` to turn the mod on or off. You can change the key in Controls.
+- Press `]` to let it use the bone meal you carry on new saplings until the tree stands. It is off until you press it. Under a low roof it uses none.
+- Press `N` to turn the mod on or off. You can change both keys in Controls.
 
 It replants any upright log that stood on ground where its sapling can grow, so log walls on grass count too. Sneak or turn the mod off before you take those down. Stripped logs, logs on their side and mangroves on roots are left alone.
 

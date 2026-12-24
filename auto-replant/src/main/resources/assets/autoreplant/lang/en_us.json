@@ -1,4 +1,5 @@
 {
 	"key.category.autoreplant.main": "Auto Replant",
-	"key.autoreplant.toggle": "Turn replanting on or off"
+	"key.autoreplant.toggle": "Turn replanting on or off",
+	"key.autoreplant.bonemeal": "Use bone meal on new saplings"
 }

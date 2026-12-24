@@ -14,6 +14,8 @@ final class Config {
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("autoreplant.json");
 
 	boolean enabled = true;
+	/** Uses bone meal from the inventory on new saplings until the tree stands. */
+	boolean boneMeal = false;
 	/** Says above the hotbar how many were planted and how many are left. */
 	boolean messages = true;
 

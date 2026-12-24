@@ -1,7 +1,6 @@
 package autoreplant.test;
 
 import java.util.List;
-import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -9,23 +8,14 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.SaplingBlock;
-import testtools.ClientTest;
 
-/** Chops trees with the attack key held down, as a player does. */
+/** Saplings back where every kind of tree stood. */
 @SuppressWarnings("UnstableApiUsage")
-public final class AutoReplantClientTest extends ClientTest {
-	private static final BlockPos TREE = new BlockPos(0, 101, 6);
-	private static final List<BlockPos> BASE = square(TREE);
-
-	private static List<BlockPos> square(BlockPos corner) {
-		return List.of(corner, corner.offset(1, 0, 0), corner.offset(0, 0, 1), corner.offset(1, 0, 1));
-	}
-
+public final class AutoReplantClientTest extends TreeTest {
 	@Override
 	protected void run() {
 		joined(() -> {
@@ -195,65 +185,5 @@ public final class AutoReplantClientTest extends ClientTest {
 		context.waitTicks(30);
 		eventuallyOnServer(1, "does nothing when switched off", () -> level().getBlockState(TREE).isAir());
 		press("key.autoreplant.toggle");
-	}
-
-	// Helpers
-
-	/** Clears the area and stacks logs on grass. */
-	private void plant(Block log, List<BlockPos> base, int height) {
-		command("kill @e[type=item]");
-		command("fill -6 101 -2 8 125 12 minecraft:air");
-		command("fill -6 100 -2 8 100 12 minecraft:grass_block");
-		onServer(() -> {
-			for (int y = 0; y < height; y++) for (BlockPos pos : base) level().setBlockAndUpdate(pos.above(y), log.defaultBlockState());
-		});
-		context.waitTicks(5);
-	}
-
-	/** An axe in hand, and saplings from this inventory slot on. */
-	private void giveSaplings(int slot, ItemStack... saplings) {
-		give(enchant(new ItemStack(Items.DIAMOND_AXE), Enchantments.EFFICIENCY, 5));
-		onServer(() -> {
-			player().getInventory().setSelectedSlot(0);
-			for (int i = 0; i < saplings.length; i++) player().getInventory().setItem(slot + i, saplings[i].copy());
-		});
-		context.waitTicks(5);
-	}
-
-	private void stand(double x, double z) {
-		onServer(() -> player().teleportTo(x, 101, z));
-		context.waitTicks(10);
-	}
-
-	/** Holds the attack key until the block is gone. */
-	private void mine(BlockPos pos) {
-		mine(pos, 0);
-	}
-
-	private void mine(BlockPos pos, int holdOn) {
-		context.getInput().lookAt(pos);
-		context.waitTicks(2);
-		context.getInput().holdKey(options -> options.keyAttack);
-		for (int i = 0; i < 80 && !context.computeOnClient(client -> client.level.getBlockState(pos).isAir()); i++) context.waitTick();
-		context.waitTicks(holdOn);
-		context.getInput().releaseKey(options -> options.keyAttack);
-		context.waitTicks(4);
-	}
-
-	private void eventuallyOnServer(int ticks, String test, Supplier<Boolean> condition) {
-		eventually(test, ticks, () -> server.computeOnServer(s -> condition.get()));
-	}
-
-	private int has(Item item) {
-		return player().getInventory().countItem(item);
-	}
-
-	private int count(List<BlockPos> spots, Block block) {
-		return (int) spots.stream().filter(pos -> level().getBlockState(pos).is(block)).count();
-	}
-
-	@Override
-	protected String describeState() {
-		return server.computeOnServer(s -> BASE.stream().map(pos -> level().getBlockState(pos).toString()).toList() + " at " + player().position() + " holding " + player().getMainHandItem() + " with " + player().getInventory().getNonEquipmentItems().stream().filter(stack -> !stack.isEmpty()).toList());
 	}
 }

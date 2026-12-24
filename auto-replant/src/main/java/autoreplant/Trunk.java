@@ -34,6 +34,8 @@ final class Trunk {
 	int tries;
 	long lastTry;
 	boolean saidMissing;
+	/** How much bone meal went into it. */
+	int boneMeal;
 
 	private Trunk(Block log, Item sapling, List<BlockPos> spots, long started) {
 		this.log = log;

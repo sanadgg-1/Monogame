@@ -5,7 +5,7 @@
 	"name": "Auto Replant tests",
 	"environment": "client",
 	"entrypoints": {
-		"fabric-client-gametest": ["autoreplant.test.AutoReplantClientTest"]
+		"fabric-client-gametest": ["autoreplant.test.AutoReplantClientTest", "autoreplant.test.BoneMealClientTest"]
 	},
 	"depends": {
 		"autoreplant": "*"
