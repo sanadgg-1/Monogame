@@ -14,9 +14,11 @@ The server does not need the mod.
 - Any logs work. They turn into sticks when a fletcher is within 16 blocks, so logs stay logs elsewhere.
 - Planks in your inventory are turned into sticks too.
 - Right-click a fletcher once. If your sticks run out, it crafts more and opens the same fletcher again until they are sold out.
+- Press `I` to sell while you walk past. It then opens every fletcher in reach by itself, sells and goes on to the next. Press `I` again to go back to clicking.
+- It remembers who is sold out and skips them for 2 minutes, which is the soonest a villager can restock.
 - Keep about 9 slots empty. One stack of logs makes 8 stacks of sticks, which is one full fletcher.
 - Sneak and right-click to use the trades yourself.
-- Press `H` to turn the mod on or off. You can change the key in Controls.
+- Press `H` to turn the mod on or off. It remembers this for each server. You can change both keys in Controls.
 - It never sells while you carry a named or custom stick, because the fletcher would take that too.
 
 ## Settings
@@ -25,6 +27,7 @@ Edit `config/sticktrader.json`, then press `H` twice to load it.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
+| `walkPast` | false | The same as pressing `I` |
 | `convertRange` | 16 | How close a fletcher must be before logs become sticks. 0 means anywhere |
 | `maxTradesPerRestock` | 0 | Trades per fletcher per restock. 0 sells out, 8 keeps the price from climbing |
 | `maxSticksPerEmerald` | 64 | Skips fletchers that ask for more sticks than this |
@@ -32,7 +35,7 @@ Edit `config/sticktrader.json`, then press `H` twice to load it.
 
 ## Before you join a server
 
-The mod sends real clicks, only much faster than a person. Some servers ban that, and an anticheat may flag it, so check the rules first.
+The mod sends real clicks, only much faster than a person. Some servers ban that, and an anticheat may flag it, so check the rules first. On DonutSMP it starts switched off, because their rules ban macros. The mod can't know the rules of other servers.
 
 ## Build
 

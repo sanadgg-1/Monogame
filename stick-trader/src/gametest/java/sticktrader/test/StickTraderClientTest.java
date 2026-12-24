@@ -83,8 +83,10 @@ public class StickTraderClientTest implements FabricClientGameTest {
 			toggleKeyTurnsItOff();
 			tradeLimitKeepsThePriceDown();
 			openingScreensMidCraftLosesNothing();
+			walkingPastSellsToEveryFletcher();
 
 			addLag(50);
+			walkingPastSellsToEveryFletcher();
 			oneStackOfLogsSellsOutOneFletcher();
 			clicksThroughSeveralFletchers();
 			crampedInventoryStillSellsOut();
@@ -233,6 +235,39 @@ public class StickTraderClientTest implements FabricClientGameTest {
 			check((chest ? "chest" : "inventory") + " opened after " + delay + " ticks", () -> total(Items.STICK) == 3 * 512);
 		}
 		server.runCommand("setblock 0 101 -2 minecraft:air");
+	}
+
+	/** Walks along seven villagers without a click: a farmer, a sold-out fletcher, one behind a wall and four that buy. */
+	private void walkingPastSellsToEveryFletcher() {
+		reset(4);
+		spawn(-1, VillagerProfession.FARMER, new MerchantOffer(new ItemCost(Items.WHEAT, 20), new ItemStack(Items.EMERALD), 16, 2, 0.05F));
+		MerchantOffer soldOut = new MerchantOffer(new ItemCost(Items.STICK, 32), Optional.empty(), new ItemStack(Items.EMERALD), 16, 16, 2, 0.05F, 0);
+		spawn(4, VillagerProfession.FLETCHER, soldOut);
+		spawn(5, VillagerProfession.FLETCHER, new MerchantOffer(new ItemCost(Items.STICK, 32), Optional.empty(), new ItemStack(Items.EMERALD), 0, 16, 2, 0.05F, 0));
+		server.runCommand("fill 14 101 1 17 103 1 minecraft:stone");
+		context.getInput().pressKey(options -> KeyMapping.get("key.sticktrader.walk"));
+		server.runOnServer(s -> player().teleportTo(-5.5, Y, 0.5));
+		context.getInput().lookAt(-90, 0);
+		fill(Items.SPRUCE_LOG, 5);
+		waitForItem(Items.STICK, 512);
+		context.getInput().holdKey(options -> options.keyUp);
+		int[] opened = new int[1];
+		for (int i = 0; i < 300 && context.computeOnClient(client -> client.player.getX()) < 16; i++) {
+			context.waitTick();
+			if (tradesOpen()) opened[0]++;
+		}
+		context.getInput().releaseKey(options -> options.keyUp);
+		context.waitTicks(20);
+		check("walking past sells to every fletcher that buys", () -> !tradesOpen() && emeralds() == 64 && wood() == 5 * 512 - 4 * 512);
+		context.takeScreenshot("walked-past" + lag.replace(' ', '-'));
+		context.waitTicks(40);
+		check("it leaves sold out villagers and walls alone", () -> !tradesOpen() && emeralds() == 64);
+		context.getInput().pressKey(options -> KeyMapping.get("key.sticktrader.walk"));
+		server.runCommand("fill 14 101 1 17 103 1 minecraft:air");
+		context.waitTicks(2);
+		server.runOnServer(s -> player().teleportTo(15.5, Y, 0.5));
+		context.waitTicks(20);
+		check("switched off it waits for a click again", () -> !tradesOpen() && emeralds() == 64);
 	}
 
 	// Helpers

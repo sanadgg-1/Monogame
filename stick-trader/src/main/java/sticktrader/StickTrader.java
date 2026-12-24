@@ -1,7 +1,11 @@
 package sticktrader;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -38,13 +42,16 @@ import sticktrader.CraftPlanner.Step;
 /**
  * Crafts logs into sticks in the 2x2 grid while no screen is open, then sells them the moment a
  * fletcher's trades open. If the wood outlasts the free slots, it closes the trades, crafts another
- * load and opens the same fletcher again until they are sold out.
+ * load and opens the same fletcher again until they are sold out. It can also open every fletcher
+ * that the player walks past.
  */
 public final class StickTrader implements ClientModInitializer {
 	static final Logger LOGGER = LoggerFactory.getLogger("sticktrader");
 
 	/** Other mods can set this in Fabric's object share to stop the crafting for a moment. */
 	private static final String PAUSE_KEY = "sticktrader:pause";
+	/** True while a craft or a villager is on its way, so other mods can wait before they open anything. */
+	private static final String BUSY_KEY = "sticktrader:busy";
 
 	private static final int PAYMENT_SLOT = 0;
 	private static final int TRADE_RESULT_SLOT = 2;
@@ -59,10 +66,21 @@ public final class StickTrader implements ClientModInitializer {
 	private static final int FIRST_RETRY_TICKS = 5;
 	private static final int RETRY_TICKS = 100;
 
+	/** A villager restocks at most twice a day, with at least this long in between. */
+	private static final int RESTOCK_TICKS = 2400;
+	/** How long to leave a villager alone that did not open its trades, because it sleeps or trades with someone else. */
+	private static final int BUSY_TICKS = 100;
+	private static final int USUAL_PRICE = 32;
+	/** Enough sticks for one fletcher at the usual price. */
+	private static final int FULL_LOAD = 512;
+
 	private final PacketBudget budget = new PacketBudget();
-	private final KeyMapping toggleKey = new KeyMapping("key.sticktrader.toggle", InputConstants.KEY_H,
-			KeyMapping.Category.register(Identifier.fromNamespaceAndPath("sticktrader", "main")));
+	private final KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("sticktrader", "main"));
+	private final KeyMapping toggleKey = new KeyMapping("key.sticktrader.toggle", InputConstants.KEY_H, category);
+	private final KeyMapping walkKey = new KeyMapping("key.sticktrader.walk", InputConstants.KEY_I, category);
 	private Config config;
+	/** The server that the player is on, or null in the menus. */
+	private String server;
 
 	/** A craft already sent to the server, finished once {@code output} reaches {@code target}. */
 	private record PendingCraft(Kind output, int target) {}
@@ -79,6 +97,12 @@ public final class StickTrader implements ClientModInitializer {
 	private boolean reopenVillager;
 	private int sticksToReopen;
 
+	/** This visit was started by walking past, so the trades close again whatever happens. */
+	private boolean passing;
+	/** Until when to leave a villager alone while walking past, in game time. */
+	private final Map<UUID, Long> resting = new HashMap<>();
+	private final Map<UUID, Integer> prices = new HashMap<>();
+
 	private int soldHere;
 	private int soldTotal;
 
@@ -86,6 +110,7 @@ public final class StickTrader implements ClientModInitializer {
 	public void onInitializeClient() {
 		config = Config.load();
 		KeyMappingHelper.registerKeyMapping(toggleKey);
+		KeyMappingHelper.registerKeyMapping(walkKey);
 		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 		UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
 			// In singleplayer this also fires on the server thread.
@@ -98,6 +123,7 @@ public final class StickTrader implements ClientModInitializer {
 		soldHere = 0;
 		villager = entity;
 		sneakClicked = sneaking;
+		passing = false;
 		reopenVillager = false;
 		// Once the server opens the trades it ignores clicks in the crafting grid.
 		if (entity instanceof AbstractVillager) craftPause = OPEN_TIMEOUT_TICKS;
@@ -111,25 +137,49 @@ public final class StickTrader implements ClientModInitializer {
 			skippedMenu = null;
 			reopenVillager = false;
 			soldTotal = 0;
+			server = null;
+			resting.clear();
+			prices.clear();
 			return;
 		}
+		if (server == null) joined(client, player);
 		while (toggleKey.consumeClick()) toggle(player);
+		while (walkKey.consumeClick()) toggleWalkPast(player);
 		budget.refill(Math.max(1, config.packetsPerSecond));
-		if (!config.enabled || player.isSpectator() || !player.isAlive()) return;
+		if (!config.isOn(server) || player.isSpectator() || !player.isAlive()) {
+			FabricLoader.getInstance().getObjectShare().put(BUSY_KEY, false);
+			return;
+		}
 
 		if (player.containerMenu instanceof MerchantMenu menu) {
 			trade(client, player, menu);
 		} else if (client.gui.screen() == null && player.containerMenu == player.inventoryMenu) {
 			craft(client, player);
 		}
+		FabricLoader.getInstance().getObjectShare().put(BUSY_KEY, pending != null || craftPause > 0 || reopenVillager);
+	}
+
+	private void joined(Minecraft client, LocalPlayer player) {
+		server = client.getCurrentServer() == null ? "singleplayer" : Config.host(client.getCurrentServer().ip);
+		if (Config.isStrict(server) && !config.isOn(server)) {
+			player.sendSystemMessage(Component.literal("Stick Trader is off here, because " + server + " does not allow mods that click for you. "
+					+ toggleKey.getTranslatedKeyMessage().getString() + " switches it on anyway."));
+		}
 	}
 
 	private void toggle(LocalPlayer player) {
-		boolean enable = !config.enabled;
+		boolean enable = !config.isOn(server);
 		config = Config.load();
-		config.enabled = enable;
+		config.servers.put(server, enable);
 		config.save();
 		say(player, enable ? "on" : "off");
+	}
+
+	private void toggleWalkPast(LocalPlayer player) {
+		config.walkPast = !config.walkPast;
+		config.save();
+		resting.clear();
+		say(player, !config.walkPast ? "click a fletcher to sell" : config.isOn(server) ? "sells to every fletcher you walk past" : "walk-past is on, but the mod is off here");
 	}
 
 	// Trading
@@ -143,7 +193,7 @@ public final class StickTrader implements ClientModInitializer {
 		if (menu == skippedMenu || offers.isEmpty()) return;
 		int index = stickOffer(offers);
 		if (index < 0 || sneakClicked) {
-			skippedMenu = menu;
+			leave(player, menu, RESTOCK_TICKS);
 			return;
 		}
 		if (hasSpecialStick(player)) {
@@ -153,6 +203,7 @@ public final class StickTrader implements ClientModInitializer {
 
 		MerchantOffer offer = offers.get(index);
 		int price = offer.getCostA().getCount();
+		if (villager != null) prices.put(villager.getUUID(), price);
 		int soldBefore = soldHere;
 		while (wants(offer) && plainSticks(menu.getSlot(PAYMENT_SLOT).getItem()) + count(player, Kind.STICK) >= price) {
 			if (!budget.ready()) return;
@@ -179,7 +230,7 @@ public final class StickTrader implements ClientModInitializer {
 		boolean hasWood = canCraftMore || count(player, Kind.LOG) > 0;
 		if (soldHere == soldBefore && !hasWood && count(player, Kind.STICK) < price) {
 			// Nothing to sell, so this is an ordinary visit.
-			skippedMenu = menu;
+			leave(player, menu, RESTOCK_TICKS);
 			return;
 		}
 		if (wants(offer) && !canCraftMore && hasWood && soldHere == soldBefore) {
@@ -187,6 +238,7 @@ public final class StickTrader implements ClientModInitializer {
 			return;
 		}
 
+		if (!wants(offer)) rest(player, RESTOCK_TICKS);
 		reopenVillager = wants(offer) && canCraftMore;
 		sticksToReopen = (tradeLimit(offer) - offer.getUses()) * price;
 		if (soldHere > 0) {
@@ -215,8 +267,31 @@ public final class StickTrader implements ClientModInitializer {
 	}
 
 	private void skip(LocalPlayer player, MerchantMenu menu, String reason) {
-		skippedMenu = menu;
+		leave(player, menu, BUSY_TICKS);
 		say(player, reason);
+	}
+
+	/** Leaves the trades to the player, or closes them if nobody asked for them. */
+	private void leave(LocalPlayer player, MerchantMenu menu, int restTicks) {
+		skippedMenu = menu;
+		if (!passing) return;
+		rest(player, restTicks);
+		player.closeContainer();
+	}
+
+	private void rest(LocalPlayer player, int ticks) {
+		if (villager != null) resting.put(villager.getUUID(), player.level().getGameTime() + ticks);
+	}
+
+	/** The nearest fletcher in reach that may still buy, or null. */
+	private Villager passedFletcher(LocalPlayer player) {
+		long now = player.level().getGameTime();
+		int sticks = count(player, Kind.STICK);
+		return player.level().getEntitiesOfClass(Villager.class, player.getBoundingBox().inflate(player.entityInteractionRange()), near ->
+				near.isAlive() && !near.isBaby() && !near.isSleeping() && near.getVillagerData().profession().is(VillagerProfession.FLETCHER)
+						&& resting.getOrDefault(near.getUUID(), 0L) <= now && sticks >= prices.getOrDefault(near.getUUID(), USUAL_PRICE)
+						&& player.isWithinEntityInteractionRange(near, 0) && player.hasLineOfSight(near))
+				.stream().min(Comparator.comparingDouble(player::distanceToSqr)).orElse(null);
 	}
 
 	// Crafting
@@ -250,6 +325,16 @@ public final class StickTrader implements ClientModInitializer {
 		if (reopenVillager && (step == null || count(player, Kind.STICK) >= sticksToReopen)) {
 			reopen(client, player);
 			return;
+		}
+		if (config.walkPast && !reopenVillager && !hasSpecialStick(player) && (step == null || count(player, Kind.STICK) >= FULL_LOAD)) {
+			Villager passed = passedFletcher(player);
+			if (passed != null) {
+				interact(client, player, passed);
+				passing = true;
+				// Until the trades open. If they do not, it goes on to the next one.
+				rest(player, BUSY_TICKS);
+				return;
+			}
 		}
 		if (step != null && (reopenVillager || nearFletcher(player))) run(client, player, menu, step);
 	}
@@ -317,11 +402,18 @@ public final class StickTrader implements ClientModInitializer {
 		reopenVillager = false;
 		if (villager == null || !villager.isAlive() || !player.isWithinEntityInteractionRange(villager, 0)) return;
 		int soldSoFar = soldHere;
-		client.gameMode.interact(player, villager, new EntityHitResult(villager), InteractionHand.MAIN_HAND);
-		budget.spend();
-		// Fabric only reports the player's own clicks. This one continues the same visit.
-		onVillagerClicked(villager, false);
+		boolean wasPassing = passing;
+		interact(client, player, villager);
+		// This continues the same visit.
 		soldHere = soldSoFar;
+		passing = wasPassing;
+	}
+
+	private void interact(Minecraft client, LocalPlayer player, Entity entity) {
+		client.gameMode.interact(player, entity, new EntityHitResult(entity), InteractionHand.MAIN_HAND);
+		budget.spend();
+		// Fabric only reports the player's own clicks.
+		onVillagerClicked(entity, false);
 	}
 
 	private boolean nearFletcher(LocalPlayer player) {
