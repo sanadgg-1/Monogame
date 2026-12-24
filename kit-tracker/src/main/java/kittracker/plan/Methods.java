@@ -1,0 +1,262 @@
+package kittracker.plan;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.IntStream;
+import kittracker.plan.Method.Kind;
+
+/** Every known way to get every item: crafting, smelting, smithing, brewing, trading and gathering. */
+public final class Methods {
+	private static final double SECONDS_PER_CRAFT = 0.05;
+	private static final double SECONDS_PER_SMELT = 0.15;
+	private static final double SECONDS_PER_BREW = 3;
+	private static final double SECONDS_PER_SMITHING = 3;
+	private static final double SECONDS_PER_BUY = 1;
+	private static final double SECONDS_PER_SELL = 0.5;
+
+	/** What one cure plus regular trading is worth. */
+	private static final int CURED_REPUTATION = 150;
+	private static final List<String> LEVELS = List.of("novice", "apprentice", "journeyman", "expert", "master");
+	private static final int MAX_PRICE = 64;
+
+	private final Map<String, List<Method>> byOutput = new HashMap<>();
+	/** Farms, which only the player knows whether they have. */
+	private final Set<Method> onlyIfChosen = new HashSet<>();
+	private final Map<String, String> usual = new HashMap<>();
+	private final GameData data;
+	private final int reputation;
+
+	/** @param cured whether villagers sell at cured prices */
+	public Methods(GameData data, boolean cured) {
+		this.data = data;
+		this.reputation = cured ? CURED_REPUTATION : 0;
+		data.recipes.values().forEach(this::addRecipe);
+		data.trades.forEach(this::addTrade);
+		addBooks();
+		addRockets();
+		addSources();
+	}
+
+	/** All ways to get something, whether or not the plan would pick them itself. */
+	public List<Method> of(String key) {
+		return byOutput.getOrDefault(key, List.of());
+	}
+
+	boolean isFarm(Method method) {
+		return onlyIfChosen.contains(method);
+	}
+
+	/** Method ids to use unless the player picks something else. */
+	Map<String, String> usual() {
+		return usual;
+	}
+
+	Set<String> outputs() {
+		return byOutput.keySet();
+	}
+
+	public List<String> members(String choice) {
+		return data.members(choice);
+	}
+
+	private void add(Method method) {
+		byOutput.computeIfAbsent(method.output(), key -> new ArrayList<>()).add(method);
+	}
+
+	// Recipes
+
+	private void addRecipe(JsonObject recipe) {
+		String type = recipe.get("type").getAsString().substring("minecraft:".length());
+		switch (type) {
+			case "crafting_shaped" -> {
+				Map<String, Double> inputs = new LinkedHashMap<>();
+				JsonObject key = recipe.getAsJsonObject("key");
+				for (JsonElement row : recipe.getAsJsonArray("pattern")) {
+					for (char symbol : row.getAsString().toCharArray()) {
+						if (symbol != ' ') inputs.merge(GameData.ingredient(key.get(String.valueOf(symbol))), 1.0, Double::sum);
+					}
+				}
+				addCraft(recipe, inputs, Kind.CRAFT, "Craft", SECONDS_PER_CRAFT);
+			}
+			case "crafting_shapeless" -> {
+				Map<String, Double> inputs = new LinkedHashMap<>();
+				for (JsonElement ingredient : recipe.getAsJsonArray("ingredients")) inputs.merge(GameData.ingredient(ingredient), 1.0, Double::sum);
+				addCraft(recipe, inputs, Kind.CRAFT, "Craft", SECONDS_PER_CRAFT);
+			}
+			case "smelting" -> {
+				Map<String, Double> inputs = new LinkedHashMap<>();
+				inputs.put(GameData.ingredient(recipe.get("ingredient")), 1.0);
+				inputs.merge("minecraft:coal|minecraft:charcoal", 1 / 8.0, Double::sum);
+				addCraft(recipe, inputs, Kind.SMELT, "Smelt", SECONDS_PER_SMELT);
+			}
+			case "smithing_transform" -> {
+				Map<String, Double> inputs = new LinkedHashMap<>();
+				for (String part : List.of("base", "addition", "template")) inputs.merge(GameData.ingredient(recipe.get(part)), 1.0, Double::sum);
+				addCraft(recipe, inputs, Kind.SMITH, "Upgrade at a smithing table", SECONDS_PER_SMITHING);
+			}
+			case "brewing" -> addBrew(recipe);
+			case "crafting_imbue" -> addTippedArrows(recipe);
+			default -> { }
+		}
+	}
+
+	private void addCraft(JsonObject recipe, Map<String, Double> inputs, Kind kind, String how, double seconds) {
+		JsonObject result = recipe.getAsJsonObject("result");
+		if (result.has("components")) return;
+		String output = result.get("id").getAsString();
+		double count = result.has("count") ? result.get("count").getAsDouble() : 1;
+		// Copying a smithing template takes one and gives two, so it really makes one.
+		Double putBack = inputs.remove(output);
+		if (putBack != null) {
+			count -= putBack;
+			how = "Copy one you have";
+		}
+		if (count > 0) add(new Method(kind, output, count, inputs, seconds, how, 0));
+	}
+
+	private void addBrew(JsonObject recipe) {
+		JsonObject input = recipe.getAsJsonObject("input");
+		JsonObject output = recipe.getAsJsonObject("output");
+		if (!input.has("potion_contents")) return;
+		String from = Keys.potion(input.get("item").getAsString(), input.getAsJsonObject("potion_contents").get("potions").getAsString());
+		String to = Keys.potion(output.get("id").getAsString(),
+				output.getAsJsonObject("components").getAsJsonObject("minecraft:potion_contents").get("potion").getAsString());
+		Map<String, Double> inputs = new LinkedHashMap<>();
+		inputs.put(from, 3.0);
+		inputs.merge(GameData.ingredient(recipe.getAsJsonObject("reagent").get("item")), 1.0, Double::sum);
+		// One blaze powder fuels 20 brews.
+		inputs.merge("minecraft:blaze_powder", 1 / 20.0, Double::sum);
+		add(new Method(Kind.BREW, to, 3, inputs, SECONDS_PER_BREW, "Brew", 0));
+	}
+
+	private void addTippedArrows(JsonObject recipe) {
+		String source = recipe.get("source").getAsString();
+		JsonObject result = recipe.getAsJsonObject("result");
+		data.recipes.values().stream()
+				.filter(brew -> brew.get("type").getAsString().equals("minecraft:brewing"))
+				.map(brew -> brew.getAsJsonObject("output"))
+				.filter(output -> output.get("id").getAsString().equals(source))
+				.map(output -> output.getAsJsonObject("components").getAsJsonObject("minecraft:potion_contents").get("potion").getAsString())
+				.distinct()
+				.forEach(potion -> add(new Method(Kind.CRAFT, Keys.potion(result.get("id").getAsString(), potion), result.get("count").getAsDouble(),
+						Map.of(recipe.get("material").getAsString(), 8.0, Keys.potion(source, potion), 1.0), SECONDS_PER_CRAFT, "Craft", 0)));
+	}
+
+	// Trades
+
+	private void addTrade(String path, JsonObject trade) {
+		String[] parts = path.split("/");
+		if (parts.length != 3 || !parts[1].matches("[1-5]") || trade.has("additional_wants")) return;
+		JsonObject wants = trade.getAsJsonObject("wants");
+		JsonObject gives = trade.getAsJsonObject("gives");
+		int price = wants.has("count") ? wants.get("count").getAsInt() : 1;
+		double count = gives.has("count") ? gives.get("count").getAsDouble() : 1;
+		int perRestock = trade.has("max_uses") ? trade.get("max_uses").getAsInt() : 4;
+		// Curing fletchers barely moves the stick price, so assume nobody bothers.
+		int discount = parts[0].equals("fletcher") ? 0 : discount(trade);
+		String villager = parts[0].equals("smith") ? "an armorer, toolsmith or weaponsmith" : article(LEVELS.get(Integer.parseInt(parts[1]) - 1) + " " + parts[0]);
+		String item = wants.get("id").getAsString();
+		String output = gives.get("id").getAsString();
+
+		if (output.equals(Keys.EMERALD)) {
+			Method sell = new Method(Kind.SELL, output, count, Map.of(item, (double) Math.max(1, price - discount)), SECONDS_PER_SELL, "Sell to " + villager, perRestock);
+			add(sell);
+			// Sticks need no farm and no cured villagers, so they are what most trading halls run on.
+			if (item.equals("minecraft:stick")) usual.put(output, sell.id());
+		} else if (item.equals(Keys.EMERALD)) {
+			double cost = Math.max(1, price - discount);
+			if (trade.has("given_item_modifier")) {
+				JsonObject levels = enchantLevels(trade.get("given_item_modifier"));
+				if (levels == null) return;
+				// Enchanted gear costs one more emerald per enchanting level.
+				cost = IntStream.rangeClosed(levels.get("min").getAsInt(), levels.get("max").getAsInt())
+						.map(level -> Math.clamp(price + level - discount, 1, MAX_PRICE)).average().orElseThrow();
+			}
+			add(new Method(Kind.BUY, output, count, Map.of(Keys.EMERALD, cost), SECONDS_PER_BUY, "Buy from " + villager, perRestock));
+		}
+	}
+
+	private static JsonObject enchantLevels(JsonElement modifiers) {
+		if (!modifiers.isJsonArray()) return null;
+		for (JsonElement modifier : modifiers.getAsJsonArray()) {
+			if (modifier.getAsJsonObject().get("type").getAsString().equals("minecraft:enchant_with_levels")) {
+				return modifier.getAsJsonObject().getAsJsonObject("levels");
+			}
+		}
+		return null;
+	}
+
+	private int discount(JsonObject trade) {
+		return trade.has("reputation_discount") ? (int) Math.floor(trade.get("reputation_discount").getAsDouble() * reputation) : 0;
+	}
+
+	private static String article(String noun) {
+		return ("aeiou".indexOf(noun.charAt(0)) >= 0 ? "an " : "a ") + noun;
+	}
+
+	private void addBooks() {
+		JsonObject trade = data.trades.get("librarian/1/emerald_and_book_enchanted_book");
+		if (trade == null) return;
+		Set<String> doublePrice = data.enchantmentsIn("#minecraft:double_trade_price");
+		Set<String> curses = data.enchantmentsIn("#minecraft:curse");
+		for (String enchantment : data.enchantmentsIn("#minecraft:tradeable")) {
+			if (curses.contains(enchantment)) continue;
+			int maxLevel = data.enchantments.get(enchantment.substring("minecraft:".length())).get("max_level").getAsInt();
+			for (int level = 1; level <= maxLevel; level++) {
+				double price = bookPrice(level, doublePrice.contains(enchantment), discount(trade));
+				add(new Method(Kind.BUY, Keys.book(enchantment, level), 1, Map.of(Keys.EMERALD, price, "minecraft:book", 1.0), SECONDS_PER_BUY,
+						"Buy from a librarian", trade.get("max_uses").getAsInt()));
+			}
+		}
+	}
+
+	/** The recipe files only list the shortest flight. */
+	private void addRockets() {
+		for (int flight = 2; flight <= 3; flight++) {
+			add(new Method(Kind.CRAFT, "minecraft:firework_rocket{" + flight + "}", 3, Map.of("minecraft:paper", 1.0, "minecraft:gunpowder", (double) flight),
+					SECONDS_PER_CRAFT, "Craft", 0));
+		}
+	}
+
+	/** Average over the cheaper half of prices, because players reroll a librarian until it is decent. */
+	private static double bookPrice(int level, boolean doubled, int discount) {
+		int spread = 5 + level * 10;
+		return IntStream.range(0, spread / 2)
+				.map(roll -> Math.min(MAX_PRICE, (2 + roll + 3 * level) * (doubled ? 2 : 1)))
+				.map(price -> Math.max(1, price - discount)).average().orElseThrow();
+	}
+
+	// Gathering
+
+	private void addSources() {
+		try (InputStream file = Methods.class.getResourceAsStream("/kittracker/sources.json")) {
+			JsonObject json = JsonParser.parseReader(new InputStreamReader(file, StandardCharsets.UTF_8)).getAsJsonObject();
+			for (JsonElement element : json.getAsJsonArray("sources")) {
+				JsonObject source = element.getAsJsonObject();
+				Map<String, Double> inputs = new LinkedHashMap<>();
+				if (source.has("inputs")) source.getAsJsonObject("inputs").entrySet().forEach(input -> inputs.put(input.getKey(), input.getValue().getAsDouble()));
+				double count = source.has("count") ? source.get("count").getAsDouble() : 1;
+				for (String item : data.members(source.get("item").getAsString())) {
+					Method method = new Method(Kind.GATHER, item, count, inputs, source.get("seconds").getAsDouble(), source.get("how").getAsString(), 0);
+					add(method);
+					if (source.has("farm")) onlyIfChosen.add(method);
+				}
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+}

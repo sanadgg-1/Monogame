@@ -1,0 +1,18 @@
+{
+	"schemaVersion": 1,
+	"id": "kittracker",
+	"version": "${version}",
+	"name": "Kit Tracker",
+	"description": "Plan kits, see what you are missing and the quickest way to get it, and remember what is in every chest.",
+	"license": "All-Rights-Reserved",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["kittracker.KitTracker"]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.0",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

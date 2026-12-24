@@ -1,0 +1,52 @@
+package kittracker.gui;
+
+import java.util.Locale;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+
+/** Turns numbers into text. */
+final class Text {
+	private Text() {}
+
+	static String number(double value) {
+		return String.format(Locale.ROOT, "%,d", (long) Math.ceil(value - 1e-6));
+	}
+
+	/** A number with its noun, such as "1 item" or "3 items". */
+	static String count(int count, String noun) {
+		return number(count) + " " + noun + (count == 1 ? "" : "s");
+	}
+
+	/** A rough time, such as "3 h 20 min". */
+	static String time(double seconds) {
+		long minutes = Math.round(seconds / 60);
+		if (minutes < 1) return "under a minute";
+		if (minutes < 60) return minutes + " min";
+		long rest = minutes % 60;
+		return minutes / 60 + " h" + (rest == 0 ? "" : " " + rest + " min");
+	}
+
+	/** How long one item takes, or nothing when unknown. */
+	static String each(double seconds) {
+		if (seconds > 1e6) return "";
+		if (seconds < 0.95) return "under 1 s each";
+		return seconds < 90 ? String.format(Locale.ROOT, "%.0f s each", seconds) : time(seconds) + " each";
+	}
+
+	static String ago(long millis) {
+		long minutes = Math.max(0, System.currentTimeMillis() - millis) / 60_000;
+		if (minutes < 1) return "just now";
+		if (minutes < 60) return minutes + " min ago";
+		if (minutes < 60 * 24) return minutes / 60 + " h ago";
+		long days = minutes / (60 * 24);
+		return days == 1 ? "yesterday" : days + " days ago";
+	}
+
+	static Component grey(String text) {
+		return Component.literal(text).withStyle(ChatFormatting.GRAY);
+	}
+
+	static Component colored(String text, ChatFormatting color) {
+		return Component.literal(text).withStyle(color);
+	}
+}
