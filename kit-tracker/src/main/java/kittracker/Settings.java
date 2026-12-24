@@ -19,6 +19,8 @@ public final class Settings {
 	public int current;
 	/** Plan with the prices of cured villagers. */
 	public boolean cured = true;
+	/** Plan only with trades that known villagers really offer, at their price. */
+	public boolean realTrades;
 	/** Remember containers the first time they are opened. */
 	public boolean rememberNew = true;
 	/** Count what the player carries. Worn armor never counts. */
@@ -45,6 +47,7 @@ public final class Settings {
 				settings.rememberNew = json.get("rememberNew").getAsBoolean();
 				settings.countInventory = json.get("countInventory").getAsBoolean();
 				settings.pinned = json.get("pinned").getAsBoolean();
+				if (json.has("realTrades")) settings.realTrades = json.get("realTrades").getAsBoolean();
 				if (json.has("labels")) settings.labels = json.get("labels").getAsBoolean();
 				json.getAsJsonObject("methods").entrySet().forEach(entry -> settings.methods.put(entry.getKey(), entry.getValue().getAsString()));
 			} catch (RuntimeException e) {
@@ -63,6 +66,7 @@ public final class Settings {
 		json.add("kits", savedKits);
 		json.addProperty("current", current);
 		json.addProperty("cured", cured);
+		json.addProperty("realTrades", realTrades);
 		json.addProperty("rememberNew", rememberNew);
 		json.addProperty("countInventory", countInventory);
 		json.addProperty("pinned", pinned);

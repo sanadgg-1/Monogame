@@ -1,0 +1,804 @@
+package gsetrunner;
+
+import grindworker.Job;
+import grindworker.Lumberjack;
+import gsetrunner.Goods.Want;
+import gsetrunner.Sellers.Seller;
+import gsetrunner.Workbench.Station;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import kitautopilot.Autopilot;
+import kitautopilot.Autopilot.Part;
+import kittracker.KitTracker;
+import kittracker.Things;
+import kittracker.Trader;
+import kittracker.Tracker;
+import kittracker.plan.Anvil;
+import kittracker.plan.Gear;
+import kittracker.plan.GearPlanner;
+import kittracker.plan.Keys;
+import kittracker.plan.KitPlan;
+import kittracker.plan.Method;
+import kittracker.plan.Method.Kind;
+import kittracker.plan.Planner.Step;
+import kittracker.plan.Stock;
+import kittracker.plan.Thing;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * Works through the plan of Kit Tracker until the kits are done: wood, fletchers, librarians, bookshelves,
+ * crafting, and at the end the XP farm and the anvil. Before every step it looks at what is there now, so it
+ * can start and go on anywhere.
+ */
+final class Run extends Job {
+	static final String INFESTATION = Keys.potion("minecraft:splash_potion", "minecraft:infested");
+
+	private static final String STICK = "minecraft:stick";
+	private static final String BOOKSHELF = "minecraft:bookshelf";
+	private static final int STICKS_PER_LOG = 8;
+	private static final int STICKS_PER_PLANK = 2;
+	private static final int FEWEST_FREE = 12;
+	/** With fewer free slots than this it puts things away first. */
+	private static final int CROWDED = 4;
+	/** Slots that stay free when it takes things along. */
+	private static final int SPARE = 7;
+	/** Sticks need a lot of room. */
+	private static final int SPARE_FOR_STICKS = 11;
+	private static final int STACK = 64;
+	/** A few logs more, because the price goes up while the villagers buy. */
+	private static final double WOOD_MARGIN = 1.05;
+	private static final int TREE_TICKS = 20 * 60 * 8;
+	private static final int BLOCKED_TICKS = 20 * 60 * 5;
+	private static final int SLEEP_TICKS = 20 * 30;
+	/** How often it may do the same thing without getting anywhere. */
+	private static final int TRIES = 3;
+	private static final int LONGEST_REST = 20 * 60;
+	/** Two restocks are at most half a day apart, and a day has 20 minutes. */
+	private static final int LONGEST_WAIT = 20 * 60 * 45;
+	private static final int MOST_CHESTS = 24;
+	private static final int CHEST_RANGE = 6;
+	private static final double IN_SIGHT = 24;
+	private static final int INFESTATION_POTIONS = 3;
+	private static final int CALM_TICKS = 20 * 20;
+	private static final int BOTTLES = 3;
+	private static final double WALK_SPEED = 4.3;
+	/** Opening the anvil and turning around. */
+	private static final double TRIP_SECONDS = 4;
+	private static final double USUAL_XP_RATE = 10;
+	private static final int SETTLE_TICKS = 4;
+
+	private record Blocked(long until, String reason) {}
+
+	private final Config settings;
+	private final Map<Spot, Config.Place> places;
+	private final Tracker tracker = KitTracker.tracker();
+	private final Goods goods;
+	private final Workbench workbench;
+	private Sellers sellers;
+
+	private Job current;
+	private Consumer<Outcome> after;
+	private String stage = "";
+	private String doing = "gets ready";
+	private int settle;
+	private long ticks;
+
+	/** Things that did not work, with the reason. They are tried again later. */
+	private final Map<String, Blocked> blocked = new HashMap<>();
+	/** How often each thing was done since something last changed. */
+	private final Map<String, Integer> tries = new HashMap<>();
+	private Stock before;
+	private long changedAt;
+	private final Set<BlockPos> looked = new HashSet<>();
+	private boolean beenThere;
+	private long treesBackAt;
+	private double xpRate = USUAL_XP_RATE;
+	private final Set<Station> wanted = new LinkedHashSet<>();
+	private long calmAt;
+	private boolean wantsPotions;
+	private boolean askedForPotions;
+	/** Whether the gear and books for the anvil were brought since it was last used. */
+	private boolean broughtGear;
+	/** What the player has to do, from the last look at the plan. */
+	private final Set<String> needsYou = new LinkedHashSet<>();
+	/** The next time that waiting is worth it, and what for. */
+	private int waitTicks;
+	private String waitReason;
+
+	Run(Config settings, Map<Spot, Config.Place> places) {
+		this.settings = settings;
+		this.places = Map.copyOf(places);
+		goods = new Goods(tracker, places.values().stream().map(Config.Place::pos).toList());
+		List<BlockPos> benches = new ArrayList<>();
+		for (Spot spot : List.of(Spot.WORKSHOP, Spot.XP_FARM, Spot.STASH, Spot.VILLAGERS)) if (places.containsKey(spot)) benches.add(places.get(spot).pos());
+		workbench = new Workbench(benches);
+	}
+
+	@Override
+	public String name() {
+		return "Gset run";
+	}
+
+	@Override
+	public String progress() {
+		return current == null ? doing : stage.isEmpty() ? current.progress() : stage + ": " + current.progress();
+	}
+
+	List<String> needsYou() {
+		return List.copyOf(needsYou);
+	}
+
+	private BlockPos pos(Spot spot) {
+		return places.containsKey(spot) ? places.get(spot).pos() : null;
+	}
+
+	@Override
+	protected String begin() {
+		if (tracker.storage() == null) return "join a world first";
+		if (tracker.kit().contents().isEmpty()) return "put a kit together first, in the Kit tab";
+		if (!places.containsKey(Spot.VILLAGERS)) return "show me your villagers first: stand in the middle of them and click Set here in the Run tab";
+		if (!Autopilot.isOn()) return "Kit Autopilot is off on this server";
+		if (!Autopilot.isOn(Part.BUYER)) return "switch on Kit Buyer in the Autopilot tab first";
+		if (!tracker.settings().countInventory) {
+			tracker.settings().countInventory = true;
+			tracker.changed();
+			tell("What you carry counts for the plan from now on");
+		}
+		sellers = new Sellers(tracker, pos(Spot.VILLAGERS), settings.hallRange, id -> isBlocked("visit " + id));
+		sellers.tellPlan();
+		tracker.alsoNeed(Map.of());
+		Autopilot.onlyTrade(offer -> false);
+		Autopilot.holdSticks(true);
+		if (hands.freeSlots() < FEWEST_FREE && !places.containsKey(Spot.STASH) && !places.containsKey(Spot.WOOD)) return "empty your bag first, " + FEWEST_FREE + " slots have to be free";
+		return null;
+	}
+
+	/** A silverfish may still follow from the farm. */
+	@Override
+	protected boolean expectsDamage() {
+		return super.expectsDamage() || calmAt > ticks;
+	}
+
+	@Override
+	protected void end() {
+		tracker.tradeOnlyWith(null);
+		tracker.alsoNeed(Map.of());
+		Autopilot.onlyTrade(null);
+		Autopilot.holdSticks(false);
+	}
+
+	@Override
+	protected void tick() {
+		ticks++;
+		if (current != null) {
+			Outcome outcome = work(current);
+			if (outcome == null) return;
+			current = null;
+			settle = SETTLE_TICKS;
+			Autopilot.holdSticks(true);
+			after.accept(outcome);
+			return;
+		}
+		if (settle-- > 0) return;
+		tracker.refresh();
+		noteChanges();
+		decide();
+	}
+
+	// Trying things
+
+	private void noteChanges() {
+		if (tracker.stock().equals(before)) return;
+		before = tracker.stock();
+		changedAt = ticks;
+		tries.clear();
+	}
+
+	/** Does this next. What fails, or changes nothing a few times, is left alone for a while. */
+	private void start(String stage, String key, Job job, Consumer<Outcome> then) {
+		if (!stage.equals(this.stage)) {
+			this.stage = stage;
+			GsetRunner.LOGGER.info("Stage: {}", stage);
+		}
+		GsetRunner.LOGGER.info("{}: {}", key, job.progress());
+		current = job;
+		after = outcome -> {
+			GsetRunner.LOGGER.info("{}: {}", key, outcome.result());
+			if (!outcome.good()) block(key, outcome.result());
+			else if (tries.merge(key, 1, Integer::sum) >= TRIES) block(key, outcome.result() + " " + TRIES + " times, but nothing changed");
+			then.accept(outcome);
+		};
+	}
+
+	private void start(String stage, String key, Job job) {
+		start(stage, key, job, outcome -> {});
+	}
+
+	private void block(String key, String reason) {
+		blocked.put(key, new Blocked(ticks + (reason.endsWith(Visit.SLEEPS) ? SLEEP_TICKS : BLOCKED_TICKS), reason));
+	}
+
+	private boolean isBlockedNow(Blocked there) {
+		return there.until() > ticks;
+	}
+
+	private boolean isBlocked(String key) {
+		Blocked there = blocked.get(key);
+		if (there == null) return false;
+		if (isBlockedNow(there)) return true;
+		blocked.remove(key);
+		tries.remove(key);
+		return false;
+	}
+
+	/** Remembers something that comes back by itself. */
+	private void waitFor(int in, String reason) {
+		if (in <= 0 || waitReason != null && waitTicks <= in) return;
+		waitTicks = in;
+		waitReason = reason;
+	}
+
+	private void decide() {
+		needsYou.clear();
+		waitReason = null;
+		KitPlan plan = tracker.plan();
+		if (plan.complete() >= tracker.kit().wanted) {
+			finish();
+			return;
+		}
+		if (putAway(false) || survey() || wood(plan) || sell(plan) || buy(plan) || shelves(plan) || make(plan)) return;
+		blocked.values().stream().filter(there -> isBlockedNow(there) && there.reason().endsWith(Visit.SLEEPS)).forEach(there -> waitFor((int) (there.until() - ticks), "the villagers are awake"));
+		boolean waits = settings.waits && waitReason != null && ticks - changedAt < LONGEST_WAIT;
+		if ((!waits || settings.xpBeforeWaiting) && combine(plan)) return;
+		if (waits) {
+			// They only restock while somebody is around.
+			if (!pos(Spot.VILLAGERS).closerToCenterThan(player().position(), IN_SIGHT) && !isBlocked("go to villagers")) {
+				start("Villagers", "go to villagers", new Go(pos(Spot.VILLAGERS), 3, "your villagers"));
+				return;
+			}
+			stage = "";
+			current = new Rest(Math.clamp(waitTicks, 20, LONGEST_REST), waitTicks, waitReason);
+			after = outcome -> {};
+			return;
+		}
+		finish();
+	}
+
+	// Chests
+
+	private boolean fetch(String stage, List<Want> wants, int spare) {
+		List<Want> missing = wants.stream().filter(want -> goods.carried(want.item()) < want.count()).toList();
+		if (missing.isEmpty()) return false;
+		String key = "fetch " + missing.stream().map(Want::name).collect(Collectors.joining(", "));
+		if (isBlocked(key)) return false;
+		start(stage, key, new Fetch(goods, wants, spare));
+		return true;
+	}
+
+	/** Whether this is carried or lies in a chest that the player opened. */
+	private boolean isThere(Want want) {
+		return goods.carried(want.item()) + goods.stored(want.item()) >= want.count();
+	}
+
+	/** Whether everything for this can be brought together. Says what is in the way if not. */
+	private boolean canFetch(List<Want> wants) {
+		for (Want want : wants) {
+			if (goods.carried(want.item()) >= want.count()) continue;
+			if (!isThere(want)) {
+				needsYou.add(want.name() + " for the plan is in a shulker box, an ender chest or far away. Put it in a chest here and open that once");
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Makes room. @param all also when the bag is not full yet */
+	private boolean putAway(boolean all) {
+		int free = hands.freeSlots();
+		if (!all && free > CROWDED) return false;
+		boolean wood = goods.carried(Run::isWood) > 0;
+		Spot woodChest = places.containsKey(Spot.WOOD) ? Spot.WOOD : Spot.STASH;
+		if (wood && places.containsKey(woodChest) && store(woodChest, "wood", Run::isWood)) return true;
+		Spot stash = places.containsKey(Spot.STASH) ? Spot.STASH : Spot.WOOD;
+		if (places.containsKey(stash) && goods.carried(this::isForPlan) > 0 && store(stash, "goods", this::isForPlan)) return true;
+		if (!all && free <= 1) needsYou.add("Your bag is full. Empty it a little" + (places.containsKey(stash) ? "" : " or show me a stash chest"));
+		return false;
+	}
+
+	private boolean store(Spot spot, String what, Predicate<ItemStack> item) {
+		String key = "store " + what;
+		if (isBlocked(key)) return false;
+		start("Storage", key, new Store(pos(spot), spot.name, item));
+		return true;
+	}
+
+	static boolean isWood(ItemStack stack) {
+		return stack.is(ItemTags.LOGS) || stack.is(ItemTags.PLANKS);
+	}
+
+	/** Things the plan uses or makes. Tools and food of the player stay in the bag. */
+	private boolean isForPlan(ItemStack stack) {
+		if (stack.isDamaged()) return false;
+		if (isFinished(stack)) return true;
+		String key = Goods.key(stack);
+		if (key.isEmpty() || isWood(stack)) return false;
+		KitPlan plan = tracker.plan();
+		if (stack.is(Items.EMERALD) || stack.is(Items.BOOK) || stack.is(Items.STICK) || stack.is(Items.BOOKSHELF) || stack.is(Items.ENCHANTED_BOOK)) return true;
+		return plan.used(tracker.methods()).keySet().stream().anyMatch(used -> used.equals(key) || Keys.isChoice(used) && tracker.methods().members(used).contains(key));
+	}
+
+	/** Gear that is as the kit wants it. */
+	private boolean isFinished(ItemStack stack) {
+		return Things.of(stack) instanceof Gear gear && !gear.enchants().isEmpty() && tracker.plan().lines().keySet().stream().anyMatch(want -> want instanceof Gear wanted && !wanted.enchants().isEmpty() && gear.covers(wanted));
+	}
+
+	// Looking around
+
+	/** Looks into the chests and at every villager whose trades are not known. */
+	private boolean survey() {
+		for (Spot spot : List.of(Spot.WOOD, Spot.STASH)) {
+			if (!places.containsKey(spot)) continue;
+			BlockPos main = pos(spot);
+			if (lookInto(main, spot.name)) return true;
+			// What stands around it is only known up close.
+			if (!main.closerToCenterThan(player().position(), IN_SIGHT) || looked.size() >= MOST_CHESTS) continue;
+			for (BlockPos pos : BlockPos.betweenClosed(main.offset(-CHEST_RANGE, -2, -CHEST_RANGE), main.offset(CHEST_RANGE, 2, CHEST_RANGE))) {
+				if (grindworker.Chests.isChest(state(pos)) && lookInto(grindworker.Chests.main(client.level, pos.immutable()), "the chest at " + pos.toShortString())) return true;
+			}
+		}
+		if (!beenThere) {
+			beenThere = true;
+			if (!pos(Spot.VILLAGERS).closerToCenterThan(player().position(), IN_SIGHT / 2)) {
+				start("Villagers", "go to villagers", new Go(pos(Spot.VILLAGERS), 3, "your villagers"));
+				return true;
+			}
+		}
+		Autopilot.onlyTrade(offer -> false);
+		Villager next = sellers.unknown(id -> isBlocked("look " + id));
+		if (next == null) {
+			Autopilot.onlyTrade(sellers::isBest);
+			return false;
+		}
+		String who = "the " + next.getVillagerData().profession().value().name().getString().toLowerCase(java.util.Locale.ROOT) + " at " + next.blockPosition().toShortString();
+		UUID id = next.getUUID();
+		start("Villagers", "look " + id, new Visit(id, next.blockPosition(), who, "looks at the trades of " + who), outcome -> {
+			if (!outcome.good()) leaveOut(id, outcome.result());
+		});
+		return true;
+	}
+
+	private boolean lookInto(BlockPos chest, String name) {
+		if (looked.contains(chest) || goods.isKnown(chest) || isBlocked("look " + chest)) return false;
+		looked.add(chest);
+		start("Storage", "look " + chest, new Look(chest, name));
+		return true;
+	}
+
+	/** Without this villager the plan may look different. A sleeping one is back in the morning. */
+	private void leaveOut(UUID id, String reason) {
+		if (!reason.endsWith(Visit.SLEEPS)) sellers.leaveOut(id, reason);
+	}
+
+	private void visit(String stage, Seller seller, String doing) {
+		start(stage, "visit " + seller.trader().id, new Visit(seller.trader().id, seller.pos(), seller.who(), doing), outcome -> {
+			if (!outcome.good()) leaveOut(seller.trader().id, outcome.result());
+		});
+	}
+
+	// Wood and emeralds
+
+	private int logsMissing(KitPlan plan) {
+		double logs = plan.steps().stream().filter(step -> isLog(step.output()) && step.method().kind() == Kind.GATHER).mapToDouble(Step::missing).sum();
+		return (int) Math.ceil(logs * WOOD_MARGIN - 1e-6);
+	}
+
+	private boolean isLog(String key) {
+		return tracker.methods().members("#minecraft:logs").contains(key);
+	}
+
+	private boolean isSticks(Step step) {
+		return step.method().inputs().containsKey(STICK);
+	}
+
+	private boolean wood(KitPlan plan) {
+		int missing = logsMissing(plan);
+		if (missing <= 0) return false;
+		if (!places.containsKey(Spot.TREES)) {
+			needsYou.add(missing + " logs are missing. Show me your trees, or bring wood");
+			return false;
+		}
+		if (treesBackAt > ticks) {
+			waitFor((int) (treesBackAt - ticks), "the trees are back");
+			return false;
+		}
+		if (isBlocked("chop") || isBlocked("go to trees")) return false;
+		// Without a chest a bag full of wood has to be sold first.
+		boolean hasChest = places.containsKey(Spot.WOOD) || places.containsKey(Spot.STASH);
+		if (!hasChest && hands.freeSlots() <= SPARE_FOR_STICKS && goods.carried(Run::isWood) > 0) return false;
+		// The bag is not empty enough for a tree.
+		if (hands.freeSlots() <= SPARE && putAway(true)) return true;
+		if (!pos(Spot.TREES).closerToCenterThan(player().position(), 6)) {
+			start("Wood", "go to trees", new Go(pos(Spot.TREES), 2, "your trees"));
+			return true;
+		}
+		int had = goods.carried(Run::isWood);
+		start("Wood", "chop", new Lumberjack(1000, () -> {
+			tracker.refresh();
+			return logsMissing(tracker.plan()) <= 0 || !hasChest && hands.freeSlots() <= SPARE_FOR_STICKS;
+		}), outcome -> {
+			tracker.refresh();
+			boolean full = hands.freeSlots() <= (hasChest ? 1 : SPARE_FOR_STICKS);
+			if (outcome.result().contains("no axe is left")) {
+				block("chop", "your axe is about to break. Bring a new one");
+				return;
+			}
+			// No tree is left, so there is no point in standing here.
+			if (!full && logsMissing(tracker.plan()) > 0) {
+				treesBackAt = ticks + TREE_TICKS;
+				blocked.remove("chop");
+			}
+			GsetRunner.LOGGER.info("{} logs", goods.carried(Run::isWood) - had);
+		});
+		return true;
+	}
+
+	private int sticksCarried() {
+		return goods.carried(stack -> stack.is(Items.STICK)) + STICKS_PER_PLANK * goods.carried(stack -> stack.is(ItemTags.PLANKS)) + STICKS_PER_LOG * goods.carried(stack -> stack.is(ItemTags.LOGS));
+	}
+
+	private boolean sell(KitPlan plan) {
+		for (Step step : plan.steps()) {
+			if (step.method().kind() != Kind.SELL) continue;
+			List<Seller> all = sellers.forStep(step);
+			String input = step.method().inputs().keySet().iterator().next();
+			String what = goods.want(input, 1).name();
+			if (all.isEmpty()) {
+				needsYou.add(Math.round(step.missing()) + " emeralds are missing, and no villager here buys " + what);
+				continue;
+			}
+			List<Seller> open = sellers.now(all, true);
+			if (open.isEmpty()) {
+				waitForRestock(all, "the villagers buy " + what + " again");
+				continue;
+			}
+			Seller seller = open.stream().min(Comparator.comparingDouble(any -> any.price() * 4 + Math.sqrt(any.pos().distToCenterSqr(player().position())))).orElseThrow();
+			int price = seller.offer().cost().getCount();
+			if (isSticks(step)) {
+				if (sticksCarried() < price) {
+					// Enough for everyone who still buys, or for what is missing.
+					int uses = open.stream().mapToInt(any -> any.offer().maxUses() - (any.trader().restocksIn() > 0 ? any.offer().uses() : 0)).sum();
+					int logs = (int) Math.ceil(Math.min(step.times(), uses) * price / STICKS_PER_LOG * WOOD_MARGIN);
+					Want sticks = new Want("sticks", stack -> stack.is(Items.STICK), Math.min(goods.stored(stack -> stack.is(Items.STICK)), 8 * STACK));
+					if (sticks.count() >= price) {
+						if (fetch("Emeralds", List.of(sticks), SPARE_FOR_STICKS)) return true;
+						continue;
+					}
+					int stored = goods.stored(Run::isWood);
+					if (stored * STICKS_PER_LOG < price) continue;
+					if (hands.freeSlots() <= SPARE_FOR_STICKS + 1 && putAway(true)) return true;
+					if (fetch("Emeralds", List.of(new Want("logs", Run::isWood, Math.min(logs, stored))), SPARE_FOR_STICKS)) return true;
+					continue;
+				}
+				// Sticks take eight times the room of their logs.
+				if (hands.freeSlots() < SPARE_FOR_STICKS - 2 && goods.carried(Run::isWood) > 0 && putAway(true)) return true;
+				visit("Emeralds", seller, "sells sticks to " + seller.who());
+				Autopilot.holdSticks(false);
+				return true;
+			}
+			if (step.ready() < 1) continue;
+			Want want = goods.want(input, Math.min(step.ready(), seller.offer().maxUses()) * price);
+			if (!canFetch(List.of(want))) continue;
+			if (fetch("Emeralds", List.of(want), SPARE)) return true;
+			visit("Emeralds", seller, "sells " + what + " to " + seller.who());
+			return true;
+		}
+		return false;
+	}
+
+	private void waitForRestock(List<Seller> sellers, String reason) {
+		sellers.stream().filter(seller -> seller.trader().soldOut(seller.offer())).mapToInt(seller -> seller.trader().restocksIn()).min().ifPresent(in -> waitFor(in + 20, reason));
+	}
+
+	// Trades
+
+	private boolean buy(KitPlan plan) {
+		for (Step step : plan.steps()) {
+			if (step.method().kind() != Kind.BUY) continue;
+			String what = goods.want(step.output(), 1).name();
+			List<Seller> all = sellers.forStep(step);
+			if (all.isEmpty()) continue;
+			if (Autopilot.isTooDear(all.getFirst().price())) {
+				needsYou.add(what + " costs " + all.getFirst().offer().cost().getCount() + " emeralds, over your highest price in the Autopilot tab");
+				continue;
+			}
+			List<Seller> open = sellers.now(all, !settings.waits);
+			if (open.isEmpty()) {
+				waitForRestock(all, what + " is for sale again");
+				continue;
+			}
+			Seller seller = open.getFirst();
+			int times = (int) Math.ceil(step.missing() / seller.offer().gives().getCount());
+			List<Want> once = payment(seller, 1);
+			if (once.stream().anyMatch(want -> !isThere(want))) continue;
+			// Everything it takes, as far as it is there.
+			int stocked = seller.offer().maxUses() - (seller.trader().restocksIn() > 0 ? seller.offer().uses() : 0);
+			int able = Math.max(1, Math.min(times, stocked));
+			while (able > 1 && payment(seller, able).stream().anyMatch(want -> !isThere(want))) able--;
+			if (hands.freeSlots() <= CROWDED + 1 && putAway(true)) return true;
+			if (fetch("Trades", payment(seller, able), CROWDED)) return true;
+			if (once.stream().anyMatch(want -> goods.carried(want.item()) < want.count())) {
+				canFetch(once);
+				continue;
+			}
+			visit("Trades", seller, "buys " + what + " from " + seller.who());
+			return true;
+		}
+		return false;
+	}
+
+	private List<Want> payment(Seller seller, int times) {
+		List<Want> wants = new ArrayList<>();
+		wants.add(goods.want(kittracker.Offer.key(seller.offer().cost()), (double) seller.offer().cost().getCount() * times));
+		if (!seller.offer().extra().isEmpty()) wants.add(goods.want(kittracker.Offer.key(seller.offer().extra()), (double) seller.offer().extra().getCount() * times));
+		return wants;
+	}
+
+	private boolean shelves(KitPlan plan) {
+		for (Step step : plan.steps()) {
+			if (step.method().kind() != Kind.GATHER || !step.method().inputs().containsKey(BOOKSHELF) || step.ready() < 1) continue;
+			Want shelves = goods.want(BOOKSHELF, step.ready());
+			if (!canFetch(List.of(goods.want(BOOKSHELF, 1)))) continue;
+			if (fetch("Books", List.of(shelves), CROWDED)) return true;
+			if (isBlocked("shelves")) continue;
+			if (workbench.center() != null && !workbench.center().closerToCenterThan(player().position(), 5) && !isBlocked("go to workshop")) {
+				start("Books", "go to workshop", new Go(workbench.center(), 2, "your workshop"));
+				return true;
+			}
+			start("Books", "shelves", new Shelves(Math.min(goods.carried(shelves.item()), (int) step.ready())));
+			return true;
+		}
+		return false;
+	}
+
+	// Workstations
+
+	private boolean make(KitPlan plan) {
+		Map<String, Double> used = plan.used(tracker.methods());
+		for (Step step : plan.steps()) {
+			Station station = switch (step.method().kind()) {
+				case CRAFT -> Station.CRAFTING_TABLE;
+				case SMELT -> Station.FURNACE;
+				case BREW -> Station.BREWING_STAND;
+				default -> null;
+			};
+			if (station == null || step.ready() < 1) continue;
+			// Planks and sticks for the fletchers are made on the way there.
+			if (step.method().kind() == Kind.CRAFT && used.getOrDefault(step.output(), 0.0) - step.have() < 1e-6) continue;
+			Part part = switch (station) {
+				case CRAFTING_TABLE -> Part.CRAFTER;
+				case FURNACE -> Part.SMELTER;
+				default -> Part.BREWER;
+			};
+			if (!Autopilot.isOn(part)) {
+				needsYou.add("Switch on everything in the Autopilot tab to make " + goods.want(step.output(), 1).name());
+				continue;
+			}
+			if (hands.freeSlots() <= CROWDED + 1 && putAway(true)) return true;
+			double times = step.ready();
+			if (step.method().kind() == Kind.CRAFT) times = Math.min(times, Math.ceil((used.getOrDefault(step.output(), 0.0) - step.have()) / step.method().count() - 1e-6));
+			List<Want> inputs = inputs(step.method(), times);
+			if (!canFetch(inputs(step.method(), 1))) continue;
+			List<Want> all = new ArrayList<>(inputs);
+			if (station == Station.FURNACE) addFuel(all, "minecraft:coal|minecraft:charcoal", times / 8);
+			if (station == Station.BREWING_STAND) addFuel(all, "minecraft:blaze_powder", Math.max(1, times / BOTTLES / 20));
+			if (fetch("Workshop", all, CROWDED)) return true;
+			if (inputs(step.method(), 1).stream().anyMatch(want -> goods.carried(want.item()) < want.count())) continue;
+			if (use(station, "makes " + goods.want(step.output(), 1).name())) return true;
+		}
+		return false;
+	}
+
+	private List<Want> inputs(Method method, double times) {
+		return method.inputs().entrySet().stream().filter(input -> !input.getKey().equals(Keys.XP)).map(input -> goods.want(input.getKey(), Math.ceil(input.getValue() * times - 1e-6))).toList();
+	}
+
+	private void addFuel(List<Want> wants, String key, double count) {
+		Want fuel = goods.want(key, count);
+		int there = goods.carried(fuel.item()) + goods.stored(fuel.item());
+		if (there > 0) wants.add(new Want(fuel.name(), fuel.item(), Math.min(fuel.count(), there)));
+	}
+
+	/** Goes to a workstation, or gets a new one first. */
+	private boolean use(Station station, String doing) {
+		BlockPos unseen = workbench.unseen();
+		if (workbench.find(station) == null && unseen != null && !isBlocked("go to " + unseen)) {
+			start("Workshop", "go to " + unseen, new Go(unseen, 4, "your workshop"));
+			return true;
+		}
+		BlockPos pos = workbench.find(station);
+		if (pos == null) return replace(station);
+		if (wanted.remove(station)) alsoNeed();
+		String key = "use " + station.title;
+		if (isBlocked(key)) return false;
+		start("Workshop", key, new UseStation(pos, station.title, doing));
+		return true;
+	}
+
+	/** Puts down a new workstation, or has the plan make one. */
+	private boolean replace(Station station) {
+		Want item = station == Station.ANVIL ? new Want("anvil", stack -> stack.is(ItemTags.ANVIL), 1) : goods.want(station.item, 1);
+		if (!isThere(item)) {
+			if (station == Station.CRAFTING_TABLE) {
+				needsYou.add("Place a crafting table in your workshop");
+				return false;
+			}
+			needsYou.add("No " + station.title + " stands in your workshop. Place one, or bring what it takes to craft one");
+			if (!wanted.add(station)) return false;
+			alsoNeed();
+			settle = 1;
+			doing = "plans a new " + station.title;
+			return true;
+		}
+		if (fetch("Workshop", List.of(item), 0)) return true;
+		String key = "place " + station.title;
+		if (isBlocked(key)) return false;
+		List<BlockPos> spots = workbench.placesFor(station);
+		if (spots.isEmpty()) spots = Room.around(feet(), 4);
+		start("Workshop", key, new PutBlock(spots, station.title, item.item(), station.block), outcome -> {
+			// It stands there now, so the plan needs no other.
+			if (outcome.good() && wanted.remove(station)) alsoNeed();
+		});
+		return true;
+	}
+
+	private void alsoNeed() {
+		Map<String, Double> things = new HashMap<>();
+		for (Station station : wanted) things.put(station.item, 1.0);
+		if (wantsPotions) things.put(INFESTATION, (double) INFESTATION_POTIONS);
+		tracker.alsoNeed(things);
+	}
+
+	// XP and anvil
+
+	private boolean combine(KitPlan plan) {
+		if (!Autopilot.isOn(Part.WORKSHOP)) {
+			if (!plan.jobs().isEmpty()) needsYou.add("Switch on Auto Anvil in the Autopilot tab to put the books on");
+			return false;
+		}
+		if (!broughtGear && fetchForAnvil(plan)) return true;
+		List<Autopilot.Work> work = Autopilot.work();
+		for (Autopilot.Work next : work) {
+			if (next.missing() != null || !use(Station.of(next.station()), "works on " + next.name())) continue;
+			broughtGear = false;
+			return true;
+		}
+		List<Integer> levels = work.stream().filter(Autopilot.Work::onlyLevels).map(Autopilot.Work::levels).sorted().toList();
+		return !levels.isEmpty() && farm(levels);
+	}
+
+	/** Brings gear and books for as many pieces as fit in the bag. */
+	private boolean fetchForAnvil(KitPlan plan) {
+		int room = hands.freeSlots() - CROWDED;
+		List<Want> wants = new ArrayList<>();
+		Map<String, Double> stock = new HashMap<>(tracker.stock().plain());
+		Map<Gear, Integer> pieces = new HashMap<>();
+		Map<String, Double> books = new HashMap<>();
+		for (Step step : plan.steps()) {
+			if (step.method().kind() != Kind.COMBINE) continue;
+			for (Map.Entry<String, Double> input : step.method().inputs().entrySet()) {
+				if (input.getKey().equals(Keys.XP)) continue;
+				double pairs = Math.min(step.times(), Math.floor(stock.getOrDefault(input.getKey(), 0.0) / input.getValue()));
+				if (pairs >= 1) books.merge(input.getKey(), pairs * input.getValue(), Double::sum);
+			}
+		}
+		for (GearPlanner.Job job : plan.jobs()) {
+			if (job.books() == null || !job.owned()) continue;
+			for (int i = 0; i < job.count() && room > job.needs().size(); i++) {
+				if (job.needs().entrySet().stream().anyMatch(need -> !need.getKey().equals(Keys.XP) && stock.getOrDefault(need.getKey(), 0.0) < need.getValue())) break;
+				job.needs().forEach((key, count) -> {
+					stock.merge(key, -count, Double::sum);
+					if (!key.equals(Keys.XP)) books.merge(key, count, Double::sum);
+				});
+				pieces.merge(job.start(), 1, Integer::sum);
+				room -= job.needs().size() + 1;
+			}
+		}
+		pieces.forEach((piece, count) -> wants.add(goods.want(piece, count)));
+		books.forEach((key, count) -> wants.add(goods.want(key, count)));
+		// What is not in a chest here can't be brought, but the rest can.
+		List<Want> there = wants.stream().filter(want -> canFetch(List.of(want))).toList();
+		if (there.stream().allMatch(want -> goods.carried(want.item()) >= want.count())) return false;
+		if (hands.freeSlots() <= CROWDED + 2 && putAway(true)) return true;
+		// What did not fit comes along the next time.
+		broughtGear = true;
+		return fetch("Gear", there, CROWDED - 2);
+	}
+
+	/** @param levels what the next step of each piece costs, cheapest first */
+	private boolean farm(List<Integer> levels) {
+		int goal = goal(levels);
+		if (!places.containsKey(Spot.XP_FARM)) {
+			needsYou.add("Level " + levels.getFirst() + " is needed for the anvil. Show me your XP farm, or get the levels yourself");
+			return false;
+		}
+		if (isBlocked("farm")) return false;
+		Want potions = goods.want(INFESTATION, INFESTATION_POTIONS);
+		int there = goods.stored(potions.item());
+		if (goods.carried(potions.item()) == 0 && there > 0 && fetch("XP", List.of(new Want(potions.name(), potions.item(), Math.min(there, INFESTATION_POTIONS))), 1)) return true;
+		XpFarm farm = new XpFarm(places.get(Spot.XP_FARM), goal);
+		if (goods.carried(potions.item()) > 0 && wantsPotions) {
+			wantsPotions = false;
+			alsoNeed();
+		}
+		start("XP", "farm", farm, outcome -> {
+			if (farm.rate() > 0) xpRate = farm.rate();
+			calmAt = ticks + CALM_TICKS;
+			if (!outcome.result().equals(XpFarm.NO_POTIONS)) return;
+			// Once there are some the farm goes on.
+			if (!askedForPotions) blocked.remove("farm");
+			wantsPotions = askedForPotions = true;
+			alsoNeed();
+		});
+		return true;
+	}
+
+	/** Levels cost more and more points, so it takes along only what saves more walking than it costs. */
+	private int goal(List<Integer> levels) {
+		BlockPos anvil = workbench.find(Station.ANVIL);
+		double walk = anvil == null ? 0 : 2 * Math.sqrt(anvil.distSqr(places.containsKey(Spot.XP_FARM) ? pos(Spot.XP_FARM) : anvil)) / WALK_SPEED;
+		double worth = (walk + TRIP_SECONDS) * xpRate;
+		int goal = levels.getFirst();
+		for (int next : levels.subList(1, levels.size())) {
+			int extra = Anvil.xpForLevel(goal + next) - Anvil.xpForLevel(goal) - Anvil.xpForLevel(next);
+			if (extra > worth) break;
+			goal += next;
+		}
+		return goal;
+	}
+
+	// The end
+
+	private void finish() {
+		KitPlan plan = tracker.plan();
+		if (places.containsKey(Spot.STASH) && goods.carried(this::isFinished) > 0 && !isBlocked("store gear")) {
+			start("Storage", "store gear", new Store(pos(Spot.STASH), Spot.STASH.name, this::isFinished));
+			return;
+		}
+		int wanted = tracker.kit().wanted;
+		if (plan.complete() >= wanted) {
+			needsYou.clear();
+			done("all " + count(wanted, "kit is", "kits are") + " ready");
+			return;
+		}
+		listMissing(plan);
+		needsYou.forEach(line -> tell("Needs you: " + line));
+		done(plan.complete() + " of " + count(wanted, "kit", "kits") + " ready. " + (needsYou.isEmpty() ? "Nothing is left that I can do right now" : "The rest needs you, see the Run tab"));
+	}
+
+	/** What nobody here sells and no job gets. */
+	private void listMissing(KitPlan plan) {
+		for (Step step : plan.steps()) {
+			if (step.method().kind() != Kind.GATHER || step.output().equals(Keys.XP) || step.method().inputs().containsKey(BOOKSHELF) || isLog(step.output())) continue;
+			needsYou.add((int) Math.ceil(step.missing()) + " " + goods.want(step.output(), 1).name() + ": " + (step.output().startsWith(Keys.ENCHANTED_BOOK) ? "no villager here sells it" : step.method().how().toLowerCase(java.util.Locale.ROOT)));
+		}
+		plan.jobs().stream().filter(job -> job.books() == null).forEach(job -> needsYou.add(Things.name(job.want().item(), tracker.registries()) + " can't get all of its enchantments on an anvil"));
+		sellers.leftOut().values().forEach(needsYou::add);
+		blocked.forEach((key, why) -> {
+			if (isBlockedNow(why)) needsYou.add(why.reason());
+		});
+	}
+}

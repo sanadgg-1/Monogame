@@ -13,6 +13,8 @@ public final class Traders {
 	private final Path folder;
 	private final HolderLookup.Provider registries;
 	private final Map<UUID, Trader> traders = new LinkedHashMap<>();
+	/** Goes up with every change. */
+	private int version;
 
 	/** @param server a name for the server or world, safe as a folder name */
 	Traders(String server, HolderLookup.Provider registries) {
@@ -39,12 +41,18 @@ public final class Traders {
 		return traders.get(id);
 	}
 
+	int version() {
+		return version;
+	}
+
 	void save(Trader trader) {
+		version++;
 		traders.put(trader.id, trader);
 		SaveFiles.write(file(trader), trader.save(registries));
 	}
 
 	public void forget(Trader trader) {
+		version++;
 		traders.remove(trader.id);
 		SaveFiles.delete(file(trader));
 	}

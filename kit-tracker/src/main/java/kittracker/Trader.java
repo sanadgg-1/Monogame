@@ -5,7 +5,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
+import kittracker.plan.Deal;
 import kittracker.plan.Restock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -42,6 +45,11 @@ public final class Trader {
 	public String displayName() {
 		String name = BuiltInRegistries.VILLAGER_PROFESSION.getValue(Identifier.parse(profession)).name().getString();
 		return LEVELS.get(Math.clamp(level, 1, 5) - 1) + " " + name;
+	}
+
+	/** What it trades for emeralds, for the planner. */
+	Stream<Deal> deals() {
+		return offers.stream().map(offer -> offer.deal(profession.substring(profession.indexOf(':') + 1).replace('_', ' '))).filter(Objects::nonNull);
 	}
 
 	/** Whether a trade was used up and has probably not restocked yet. */

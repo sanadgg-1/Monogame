@@ -1,0 +1,9 @@
+{
+	"required": true,
+	"package": "gsetrunner.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["LivingEntityAccessor"],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

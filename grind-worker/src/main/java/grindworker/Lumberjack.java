@@ -7,6 +7,7 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -50,6 +51,7 @@ public final class Lumberjack extends Job {
 	private enum Phase { FIND, CUT, DOWN, COLLECT, REPLANT }
 
 	private final int wanted;
+	private final BooleanSupplier enough;
 	private Phase phase = Phase.FIND;
 	private BlockPos start;
 	private int felled;
@@ -84,7 +86,13 @@ public final class Lumberjack extends Job {
 
 	/** @param wanted how many trees */
 	public Lumberjack(int wanted) {
+		this(wanted, () -> false);
+	}
+
+	/** @param enough stops after the tree with which this becomes true */
+	public Lumberjack(int wanted, BooleanSupplier enough) {
 		this.wanted = wanted;
+		this.enough = enough;
 	}
 
 	@Override
@@ -120,7 +128,7 @@ public final class Lumberjack extends Job {
 		hold(phase == Phase.REPLANT ? 0 : HOLD_NANOS);
 		switch (phase) {
 			case FIND -> {
-				if (felled >= wanted) done(progress());
+				if (felled >= wanted || enough.getAsBoolean()) done(progress());
 				else if (hands.freeSlots() == 0) done(progress() + ", your bag is full");
 				else if (isAxeWorn()) done(progress() + ", no axe is left that is not about to break");
 				else if (!find()) done(progress() + ", there are no more trees within " + config.treeRange + " blocks");

@@ -1,5 +1,8 @@
 package kittracker;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+import kittracker.plan.Deal;
 import kittracker.plan.Gear;
 import kittracker.plan.Keys;
 import kittracker.plan.Thing;
@@ -24,6 +27,15 @@ public record Offer(ItemStack cost, ItemStack extra, ItemStack gives, int uses, 
 	/** Whether it buys something from the player. */
 	public boolean paysEmeralds() {
 		return gives.is(Items.EMERALD);
+	}
+
+	/** For the planner, or null when no emeralds change hands. */
+	Deal deal(String villager) {
+		if (!paysEmeralds() && !cost.is(Items.EMERALD)) return null;
+		Map<String, Double> inputs = new LinkedHashMap<>();
+		inputs.put(key(cost), (double) cost.getCount());
+		if (!extra.isEmpty()) inputs.merge(key(extra), (double) extra.getCount(), Double::sum);
+		return new Deal(key(gives), gives.getCount(), inputs, villager, maxUses);
 	}
 
 	/** The planner's name for an item. Enchanted gear counts as the plain item, because a grindstone cleans it. */

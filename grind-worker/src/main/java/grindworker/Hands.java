@@ -17,6 +17,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Gets things from the player's bag into the hand, and the hotbar back in order afterwards. */
@@ -41,7 +42,7 @@ public final class Hands {
 	}
 
 	/** Slots that the player locked in Sanadian HUD. */
-	static boolean isLocked(int index) {
+	public static boolean isLocked(int index) {
 		return FabricLoader.getInstance().getObjectShare().get("sanadianhud:locked") instanceof IntPredicate locked && locked.test(index);
 	}
 
@@ -102,7 +103,7 @@ public final class Hands {
 	}
 
 	/** Where the player carries it, or -1. The hand comes first, then the hotbar. */
-	int find(Predicate<ItemStack> item) {
+	public int find(Predicate<ItemStack> item) {
 		ItemStack held = client.player.getMainHandItem();
 		return !held.isEmpty() && item.test(held) ? bag().getSelectedSlot() : find(item, 0);
 	}
@@ -123,11 +124,11 @@ public final class Hands {
 	}
 
 	/** Takes it in hand. False while that is not possible yet, or when there is none. */
-	boolean hold(Predicate<ItemStack> item) {
+	public boolean hold(Predicate<ItemStack> item) {
 		return hold(find(item));
 	}
 
-	boolean hold(int index) {
+	public boolean hold(int index) {
 		if (index == NONE) return false;
 		if (index == bag().getSelectedSlot()) return true;
 		if (index < Inventory.SELECTION_SIZE) {
@@ -160,24 +161,29 @@ public final class Hands {
 	// Tools
 
 	/** Whether this tool can take a few more uses without breaking. */
-	boolean isSound(ItemStack stack) {
+	public boolean isSound(ItemStack stack) {
 		return !stack.isDamageableItem() || stack.getMaxDamage() - stack.getDamageValue() > config.spareTool;
 	}
 
-	static int level(ItemStack stack, ResourceKey<Enchantment> enchantment) {
+	public static int level(ItemStack stack, ResourceKey<Enchantment> enchantment) {
 		return Minecraft.getInstance().level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(enchantment).map(holder -> EnchantmentHelper.getItemEnchantmentLevel(holder, stack)).orElse(0);
 	}
 
 	/** The best tool for a block that is not about to break, or -1 when only the bare hand is left. */
 	int toolFor(BlockState state) {
-		return best(stack -> isSound(stack) && (!state.requiresCorrectToolForDrops() || stack.isCorrectToolForDrops(state)) && stack.getDestroySpeed(state) > 1, stack -> {
+		// Silk Touch gives the shelf back instead of its books.
+		boolean noSilk = state.is(Blocks.BOOKSHELF);
+		int found = best(stack -> isSound(stack) && !(noSilk && level(stack, Enchantments.SILK_TOUCH) > 0) && (!state.requiresCorrectToolForDrops() || stack.isCorrectToolForDrops(state)) && stack.getDestroySpeed(state) > 1, stack -> {
 			int efficiency = level(stack, Enchantments.EFFICIENCY);
 			double speed = stack.getDestroySpeed(state) + (efficiency > 0 ? efficiency * efficiency + 1 : 0);
 			return speed + level(stack, Enchantments.FORTUNE) * 0.5;
 		});
+		if (found != NONE || !noSilk || level(client.player.getMainHandItem(), Enchantments.SILK_TOUCH) == 0) return found;
+		for (int i = 0; i < Inventory.SELECTION_SIZE; i++) if (level(bag().getItem(i), Enchantments.SILK_TOUCH) == 0) return i;
+		return NONE;
 	}
 
-	int best(Predicate<ItemStack> item, ToDoubleFunction<ItemStack> worth) {
+	public int best(Predicate<ItemStack> item, ToDoubleFunction<ItemStack> worth) {
 		int best = NONE;
 		double most = Double.NEGATIVE_INFINITY;
 		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
@@ -193,12 +199,12 @@ public final class Hands {
 		return best;
 	}
 
-	ItemStack get(int index) {
+	public ItemStack get(int index) {
 		return index == NONE ? ItemStack.EMPTY : bag().getItem(index);
 	}
 
 	/** Whether a block drops something with what the player carries. */
-	boolean canMine(BlockState state) {
+	public boolean canMine(BlockState state) {
 		return !state.requiresCorrectToolForDrops() || toolFor(state) != NONE;
 	}
 

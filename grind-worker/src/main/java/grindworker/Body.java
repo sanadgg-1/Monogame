@@ -80,7 +80,7 @@ public final class Body {
 	}
 
 	/** For how many ticks the view has been still. The server knows it after one. */
-	int steadyFor() {
+	public int steadyFor() {
 		return steadyFor;
 	}
 

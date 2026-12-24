@@ -17,6 +17,8 @@ import kittracker.plan.GearPlanner;
 import kittracker.plan.GearPlanner.Job;
 import kittracker.plan.KitPlan;
 import kittracker.plan.Keys;
+import kittracker.plan.Method;
+import kittracker.plan.Planner.Step;
 import kittracker.plan.Stock;
 import kittracker.plan.Thing;
 import net.minecraft.client.Minecraft;
@@ -46,7 +48,7 @@ final class Workshop {
 	private static final int OPEN_TIMEOUT = 60;
 	private static final int RESULT_TIMEOUT = 40;
 
-	private enum Station {
+	enum Station {
 		GRINDSTONE("a grindstone", state -> state.is(Blocks.GRINDSTONE)),
 		ANVIL("an anvil", state -> state.is(BlockTags.ANVIL)),
 		SMITHING_TABLE("a smithing table", state -> state.is(Blocks.SMITHING_TABLE));
@@ -67,13 +69,26 @@ final class Workshop {
 	}
 
 	/** One anvil use. The gear here only names items and enchantments; past anvil work can differ. */
-	private record Combine(Gear left, Gear right, Gear result) {}
+	record Combine(Gear left, Gear right, Gear result) {}
 
-	/** @param missing what the player does not carry yet, or null when it can be done now */
-	private record Task(Job job, String missing) {
+	/**
+	 * A piece of gear to finish, or two books to make one of the next level.
+	 *
+	 * @param job null for books
+	 * @param books null for gear
+	 * @param missing what the player does not carry yet, or null when it can be done now
+	 * @param levels what the next anvil step costs
+	 * @param onlyLevels whether nothing but levels is missing
+	 */
+	record Task(Job job, Combine books, String missing, int levels, boolean onlyLevels) {
 		Station station() {
+			if (job == null) return Station.ANVIL;
 			if (job.wipe()) return Station.GRINDSTONE;
 			return job.books().steps().isEmpty() ? Station.SMITHING_TABLE : Station.ANVIL;
+		}
+
+		String name() {
+			return KitAutopilot.name(job == null ? Keys.book(books.result().enchants()) : job.want().item());
 		}
 	}
 
@@ -101,6 +116,11 @@ final class Workshop {
 	void clicked(BlockPos pos, boolean sneaking) {
 		clicked = pos;
 		this.sneaking = sneaking;
+	}
+
+	/** Whether it is at work here or on its way to the next station. */
+	boolean isWorking() {
+		return working;
 	}
 
 	void stop() {
@@ -139,10 +159,10 @@ final class Workshop {
 		stop();
 		menu = player.containerMenu;
 		if (!config.workshop || sneaking) return;
-		List<Task> tasks = tasks();
+		List<Task> tasks = tasks(menu);
 		if (tasks.stream().noneMatch(task -> task.missing() == null)) {
 			// Someone who only wants to rename a sword does not need a list of missing books.
-			tasks.stream().findFirst().ifPresent(task -> KitAutopilot.say(NAME, KitAutopilot.name(task.job().want().item()) + " still needs " + task.missing()));
+			tasks.stream().findFirst().ifPresent(task -> KitAutopilot.say(NAME, task.name() + " still needs " + task.missing()));
 			return;
 		}
 		working = true;
@@ -192,10 +212,10 @@ final class Workshop {
 			takeUpgraded();
 			return;
 		}
-		List<Task> tasks = tasks();
+		List<Task> tasks = tasks(menu);
 		List<Task> ready = tasks.stream().filter(task -> task.missing() == null).toList();
 		if (ready.isEmpty()) {
-			done(tasks.isEmpty() ? "" : KitAutopilot.name(tasks.getFirst().job().want().item()) + " still needs " + tasks.getFirst().missing());
+			done(tasks.isEmpty() ? "" : tasks.getFirst().name() + " still needs " + tasks.getFirst().missing());
 			return;
 		}
 		Task task = ready.stream().filter(any -> any.station() == here).findFirst().orElse(null);
@@ -209,8 +229,9 @@ final class Workshop {
 		switch (here) {
 			case GRINDSTONE -> wipe(task.job().start());
 			case ANVIL -> {
-				finishing = task.job().upgrade() ? null : task.job().want();
-				listCombines(task.job());
+				finishing = task.job() == null || task.job().upgrade() ? null : task.job().want();
+				if (task.job() == null) combines.add(task.books());
+				else listCombines(task.job());
 			}
 			case SMITHING_TABLE -> upgrade(task.job().start());
 		}
@@ -218,8 +239,8 @@ final class Workshop {
 
 	// What to do
 
-	/** Gear for the kit that can be made from what the player carries, or almost. */
-	private List<Task> tasks() {
+	/** Gear and books for the kit that can be made from what the player carries, or almost. */
+	List<Task> tasks(AbstractContainerMenu menu) {
 		Tracker tracker = KitAutopilot.tracker();
 		tracker.refresh();
 		Map<Gear, Integer> wants = new HashMap<>();
@@ -232,24 +253,63 @@ final class Workshop {
 		Stock carried = Slots.stock(Slots.carried(menu).stream().filter(slot -> usable(slot.getItem(), wants.keySet())).toList());
 		carried.gear().forEach((piece, count) -> have.merge(piece, count, Integer::sum));
 		Map<String, Double> left = new HashMap<>(carried.plain());
-		int xp = Tracker.xp(Minecraft.getInstance().player);
+		GearPlanner planner = new GearPlanner(tracker.game());
 		List<Task> tasks = new ArrayList<>();
-		for (Job job : new GearPlanner(tracker.game()).plan(wants, have).jobs()) {
+		for (Job job : planner.plan(wants, have).jobs()) {
 			if (!job.owned() || job.books() == null || Slots.find(Slots.carried(menu), stack -> is(stack, job.start())) == null) continue;
 			for (int i = 0; i < Math.min(job.count(), carried.gear().getOrDefault(job.start(), 0)); i++) {
 				String missing = null;
 				for (Map.Entry<String, Double> need : job.needs().entrySet()) {
 					if (!need.getKey().equals(Keys.XP) && left.getOrDefault(need.getKey(), 0.0) < need.getValue()) missing = KitAutopilot.name(need.getKey());
 				}
-				if (missing == null && job.books().xp() > xp && !Minecraft.getInstance().player.hasInfiniteMaterials()) missing = (job.books().xp() - xp) + " more XP";
-				if (missing == null) {
-					xp -= job.books().xp();
-					job.needs().forEach((key, count) -> left.merge(key, -count, Double::sum));
-				}
-				tasks.add(new Task(job, missing));
+				if (missing == null) job.needs().forEach((key, count) -> left.merge(key, -count, Double::sum));
+				tasks.add(task(job, null, missing, job.wipe() ? 0 : firstCost(menu, planner, job)));
+			}
+		}
+		for (Step step : tracker.plan().steps()) {
+			if (step.method().kind() != Method.Kind.COMBINE) continue;
+			String from = step.method().inputs().keySet().stream().filter(key -> !key.equals(Keys.XP)).findFirst().orElseThrow();
+			Combine books = new Combine(book(from), book(from), book(step.output()));
+			for (int i = 0; i < step.times() && left.getOrDefault(from, 0.0) >= 1; i++) {
+				String missing = left.get(from) < 2 ? KitAutopilot.name(from) : null;
+				left.merge(from, -2.0, Double::sum);
+				tasks.add(task(null, books, missing, planner.book(books.result()).cost() + 2 * penalty(menu, books.left())));
 			}
 		}
 		return tasks;
+	}
+
+	/** Levels only have to last for the next step. Farmed a few at a time they go much further than all at once. */
+	private static Task task(Job job, Combine books, String missing, int levels) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (missing != null || player.hasInfiniteMaterials() || player.experienceLevel >= levels) return new Task(job, books, missing, levels, false);
+		return new Task(job, books, "level " + levels, levels, true);
+	}
+
+	/** What the first anvil step of a job costs. */
+	private static int firstCost(AbstractContainerMenu menu, GearPlanner planner, Job job) {
+		if (job.books().steps().isEmpty()) return 0;
+		Anvil.Step step = job.books().steps().getFirst();
+		if (step.added().isEmpty()) return cost(menu, planner, step) + job.start().penalty();
+		// Books that go together come before the piece itself.
+		while (!step.added().getFirst().added().isEmpty()) step = step.added().getFirst();
+		return cost(menu, planner, step.added().getFirst()) + penalty(menu, book(step.book()));
+	}
+
+	private static int cost(AbstractContainerMenu menu, GearPlanner planner, Anvil.Step step) {
+		return planner.book(book(step.book())).cost() + penalty(menu, book(step.book()));
+	}
+
+	private static int penalty(AbstractContainerMenu menu, Gear gear) {
+		Slot slot = carried(menu, gear);
+		return slot == null ? 0 : penalty(slot);
+	}
+
+	/** The book with this name in a plan. */
+	private static Gear book(String key) {
+		Map<String, Integer> enchants = new TreeMap<>();
+		for (String part : Keys.contents(key).split(",")) enchants.put(part.substring(0, part.indexOf('/')), Integer.parseInt(part.substring(part.indexOf('/') + 1)));
+		return new Gear(Keys.ENCHANTED_BOOK, enchants, 0);
 	}
 
 	/** Named gear is left alone, and so is used gear that would have to be wiped. */
@@ -281,9 +341,7 @@ final class Workshop {
 
 	/** Lists the combines that make one book out of several, and returns that book. */
 	private Gear build(Anvil.Step step) {
-		Map<String, Integer> enchants = new TreeMap<>();
-		for (String part : Keys.contents(step.book()).split(",")) enchants.put(part.substring(0, part.indexOf('/')), Integer.parseInt(part.substring(part.indexOf('/') + 1)));
-		Gear book = new Gear(Keys.ENCHANTED_BOOK, enchants, 0);
+		Gear book = book(step.book());
 		for (Anvil.Step added : step.added()) book = add(book, build(added));
 		return book;
 	}
@@ -370,6 +428,10 @@ final class Workshop {
 
 	/** The carried item with the least past anvil work, or null. */
 	private Slot carried(Gear gear) {
+		return carried(menu, gear);
+	}
+
+	private static Slot carried(AbstractContainerMenu menu, Gear gear) {
 		return Slots.with(Slots.carried(menu), stack -> is(stack, gear) && !stack.has(DataComponents.CUSTOM_NAME))
 				.min((a, b) -> Integer.compare(penalty(a), penalty(b))).orElse(null);
 	}

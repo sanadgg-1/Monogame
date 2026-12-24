@@ -81,7 +81,7 @@ public final class PutAway extends Job {
 		}
 		BlockPos chest = places.getFirst();
 		if (walks && !chests.isBusy() && Sight.see(player().getEyePosition(), chest) == null) {
-			if (goal == null) goal = Goal.where(chest, 5, feet -> Sight.see(Stance.on(feet, new Terrain(client.level).at(feet).floor()).eyes(), chest) != null);
+			if (goal == null) goal = Goal.reach(chest);
 			if (walker.go(goal) != Walker.State.WALKING) next();
 			return;
 		}

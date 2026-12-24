@@ -3,10 +3,17 @@ package grindworker;
 import java.util.Collection;
 import java.util.Set;
 import java.util.function.Predicate;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /** Where to walk. */
 public interface Goal {
+	/** From further away the player can not reach it anyway. */
+	double REACH = 5;
+
 	boolean reached(BlockPos feet);
 
 	/** About how far it still is, never more than it really is. */
@@ -50,6 +57,20 @@ public interface Goal {
 				return Math.max(0, Math.sqrt(feet.distSqr(spot)) - within);
 			}
 		};
+	}
+
+	/** Where the player can stand to use this block. */
+	static Goal reach(BlockPos block) {
+		return where(block, REACH, feet -> !feet.equals(block) && Sight.see(eyes(feet), block) != null);
+	}
+
+	/** Where the player can stand to click this villager or other entity. */
+	static Goal reach(Entity entity) {
+		return where(entity.blockPosition(), REACH, feet -> !entity.getBoundingBox().intersects(new AABB(feet)) && Sight.see(eyes(feet), entity) != null);
+	}
+
+	private static Vec3 eyes(BlockPos feet) {
+		return Stance.on(feet, new Terrain(Minecraft.getInstance().level).at(feet).floor()).eyes();
 	}
 
 	/** The nearest of these spots. */

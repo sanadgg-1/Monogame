@@ -32,8 +32,11 @@ public final class PlanScreen extends TrackerScreen {
 		super.init();
 		listTop = 44;
 		Settings settings = tracker.settings();
-		footer(button(0, 0, 0, "Prices: " + (settings.cured ? "cured" : "not cured"), "Whether your villagers are cured zombie villagers that you trade with a lot", () -> {
-			settings.cured = !settings.cured;
+		footer(button(0, 0, 0, "Prices: " + (settings.realTrades ? "your villagers" : settings.cured ? "cured" : "not cured"), "Usual prices with or without curing, or only what the villagers you have opened really sell and what they charge", () -> {
+			// Cured, not cured, your villagers, and round again.
+			boolean last = settings.realTrades;
+			settings.realTrades = !last && !settings.cured;
+			settings.cured = last;
 			tracker.changed();
 			rebuildWidgets();
 		}), button(0, 0, 0, "Show while playing: " + (settings.pinned ? "on" : "off"), "Keeps your progress and next steps in the corner of the screen", () -> {

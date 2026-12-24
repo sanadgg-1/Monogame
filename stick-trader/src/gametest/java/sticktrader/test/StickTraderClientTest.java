@@ -80,6 +80,7 @@ public class StickTraderClientTest implements FabricClientGameTest {
 			sneakingKeepsTheTradesOpen();
 			otherVillagersAreUntouched();
 			logsStayLogsAwayFromFletchers();
+			pausedItIsNotBusyForever();
 			toggleKeyTurnsItOff();
 			tradeLimitKeepsThePriceDown();
 			openingScreensMidCraftLosesNothing();
@@ -192,6 +193,24 @@ public class StickTraderClientTest implements FabricClientGameTest {
 		fill(Items.SPRUCE_LOG, 2);
 		context.waitTicks(40);
 		check("away from fletchers", () -> total(Items.SPRUCE_LOG) == 128);
+	}
+
+	/** Other mods wait until it is not busy any more, also while they keep it paused. */
+	private void pausedItIsNotBusyForever() {
+		reset(0);
+		spawn(0, VillagerProfession.NITWIT);
+		fill(Items.SPRUCE_LOG, 1);
+		FabricLoader.getInstance().getObjectShare().put("sticktrader:pause", true);
+		click(0);
+		context.waitTicks(2);
+		boolean busy = isBusy();
+		context.waitTicks(40);
+		check("paused", () -> busy && !isBusy() && total(Items.STICK) == 0 && total(Items.SPRUCE_LOG) == 64);
+		FabricLoader.getInstance().getObjectShare().put("sticktrader:pause", false);
+	}
+
+	private static boolean isBusy() {
+		return Boolean.TRUE.equals(FabricLoader.getInstance().getObjectShare().get("sticktrader:busy"));
 	}
 
 	private void toggleKeyTurnsItOff() {

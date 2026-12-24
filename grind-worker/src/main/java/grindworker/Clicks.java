@@ -44,11 +44,11 @@ public final class Clicks {
 	}
 
 	/** False while the packet limit is used up or the server's answer is still on its way. */
-	boolean ready() {
+	public boolean ready() {
 		return left > 0 && awaited < 0;
 	}
 
-	void spend() {
+	public void spend() {
 		left--;
 	}
 
@@ -58,17 +58,17 @@ public final class Clicks {
 	}
 
 	/** Shift-click: moves the stack to the other side. */
-	void move(Slot slot) {
+	public void move(Slot slot) {
 		click(slot.index, LEFT, ContainerInput.QUICK_MOVE);
 	}
 
 	/** Puts what is in this slot into a hotbar slot, and the other way around. */
-	void swap(Slot slot, int hotbar) {
+	public void swap(Slot slot, int hotbar) {
 		click(slot.index, hotbar, ContainerInput.SWAP);
 	}
 
 	/** Waits for the server to answer everything so far and to send what is really in the container. */
-	void sync() {
+	public void sync() {
 		AbstractContainerMenu menu = client.player.containerMenu;
 		// A click outside with an empty hand does nothing, and an old state number makes the server send everything.
 		int oldState = menu.getStateId() + 10_000 & 0x7FFF;

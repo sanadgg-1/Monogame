@@ -57,6 +57,10 @@ final class Enchanter {
 		this.sneaking = sneaking;
 	}
 
+	boolean isWorking(LocalPlayer player) {
+		return player.containerMenu instanceof EnchantmentMenu open && open != finished;
+	}
+
 	void stop() {
 		menu = null;
 		finished = null;

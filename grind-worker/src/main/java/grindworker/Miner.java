@@ -58,7 +58,7 @@ public final class Miner {
 		return state.isAir() || !state.getFluidState().isEmpty() && state.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock;
 	}
 
-	boolean isRefused(BlockPos pos) {
+	public boolean isRefused(BlockPos pos) {
 		return broken.containsKey(pos) && broken.get(pos).refusals() >= MOST_REFUSALS;
 	}
 

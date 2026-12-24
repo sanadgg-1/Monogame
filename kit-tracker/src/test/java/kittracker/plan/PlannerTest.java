@@ -21,12 +21,13 @@ import org.junit.jupiter.api.Test;
 class PlannerTest {
 	private static Methods cured;
 	private static Methods uncured;
+	private static GameData data;
 
 	@BeforeAll
 	static void load() {
 		SharedConstants.tryDetectVersion();
 		Bootstrap.bootStrap();
-		GameData data = GameData.load();
+		data = GameData.load();
 		cured = new Methods(data, true);
 		uncured = new Methods(data, false);
 	}
@@ -210,5 +211,59 @@ class PlannerTest {
 				method.inputs().forEach((input, count) -> assertEquals(count, (double) grid.stream().filter(input::equals).count(), output));
 			}
 		}
+	}
+
+	private static Deal sells(String output, double emeralds, String villager) {
+		return new Deal(output, 1, output.startsWith(Keys.ENCHANTED_BOOK) ? Map.of(Keys.EMERALD, emeralds, "minecraft:book", 1.0) : Map.of(Keys.EMERALD, emeralds), villager, 12);
+	}
+
+	private static final Deal STICKS = new Deal(Keys.EMERALD, 1, Map.of("minecraft:stick", 20.0), "fletcher", 16);
+
+	private static List<Step> planWith(Map<String, Double> wants, Deal... deals) {
+		return new Planner(new Methods(data, List.of(deals)), Map.of()).plan(wants, Map.of());
+	}
+
+	@Test
+	void usesOnlyRealTradesAtTheirPrice() {
+		String mending = Keys.book("minecraft:mending", 1);
+		List<Step> steps = planWith(Map.of(mending, 2.0, "minecraft:diamond_chestplate", 1.0), STICKS, sells(mending, 30, "librarian"), sells(mending, 11, "librarian"), sells("minecraft:bookshelf", 7, "librarian"));
+		print("2 mending books and a chestplate from real villagers", steps);
+		assertEquals(11, step(steps, mending).method().inputs().get(Keys.EMERALD));
+		assertEquals(29, step(steps, Keys.EMERALD).times());
+		assertEquals(29 * 20, step(steps, "minecraft:stick").need());
+		assertEquals("Buy from a librarian", step(steps, "minecraft:bookshelf").method().how());
+		// Nobody sells one.
+		assertEquals(Kind.CRAFT, step(steps, "minecraft:diamond_chestplate").method().kind());
+	}
+
+	@Test
+	void combinesBooksThatNobodySells() {
+		String four = Keys.book("minecraft:protection", 4);
+		String three = Keys.book("minecraft:protection", 3);
+		String two = Keys.book("minecraft:protection", 2);
+		List<Step> steps = planWith(Map.of(four, 1.0), STICKS, sells(two, 9, "librarian"), sells("minecraft:bookshelf", 7, "librarian"));
+		print("Protection IV from Protection II", steps);
+		assertEquals(Kind.COMBINE, step(steps, four).method().kind());
+		assertEquals(2, step(steps, three).times());
+		assertEquals(4, step(steps, two).times());
+		assertTrue(steps.indexOf(step(steps, Keys.XP)) < steps.indexOf(step(steps, three)));
+		// Three combines on one book would make it too dear to use.
+		assertEquals(Kind.GATHER, step(planWith(Map.of(four, 1.0), STICKS, sells(Keys.book("minecraft:protection", 1), 5, "librarian")), four).method().kind());
+		// Sold, but at a price that two cheaper ones beat.
+		assertEquals(Kind.COMBINE, step(planWith(Map.of(four, 1.0), STICKS, sells(four, 64, "librarian"), sells(three, 10, "librarian")), four).method().kind());
+		assertEquals(Kind.BUY, step(planWith(Map.of(four, 1.0), STICKS, sells(four, 20, "librarian"), sells(three, 18, "librarian")), four).method().kind());
+	}
+
+	@Test
+	void usesAnyWoodInStock() {
+		String mending = Keys.book("minecraft:mending", 1);
+		Methods real = new Methods(data, List.of(STICKS, sells(mending, 10, "librarian")));
+		// 10 emeralds are 200 sticks, which are 25 logs.
+		List<Step> enough = new Planner(real, Map.of()).plan(Map.of(mending, 1.0), Map.of("minecraft:spruce_log", 25.0, "minecraft:book", 1.0));
+		print("Mending with 25 spruce logs", enough);
+		assertTrue(enough.stream().noneMatch(step -> step.method().kind() == Kind.GATHER));
+		List<Step> some = new Planner(real, Map.of()).plan(Map.of(mending, 1.0), Map.of("minecraft:spruce_log", 10.0, "minecraft:birch_log", 5.0, "minecraft:book", 1.0));
+		print("Mending with 10 spruce and 5 birch logs", some);
+		assertEquals(10, some.stream().filter(step -> step.method().kind() == Kind.GATHER).mapToDouble(Step::missing).sum());
 	}
 }

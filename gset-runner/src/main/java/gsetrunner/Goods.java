@@ -1,0 +1,104 @@
+package gsetrunner;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+import kittracker.Place;
+import kittracker.Things;
+import kittracker.Tracker;
+import kittracker.plan.Gear;
+import kittracker.plan.Keys;
+import kittracker.plan.Thing;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+
+/** What the player carries, and what lies in the chests that Kit Tracker remembers. */
+final class Goods {
+	/** Something to have in the bag. */
+	record Want(String name, Predicate<ItemStack> item, int count) {}
+
+	/** Chests further away than this are another base. */
+	private static final double FAR = 96;
+
+	private final Tracker tracker;
+	/** The places of the run. Chests around any of them count. */
+	private final List<BlockPos> centers;
+
+	Goods(Tracker tracker, List<BlockPos> centers) {
+		this.tracker = tracker;
+		this.centers = centers;
+	}
+
+	/** What a plan calls this item, or an empty string when it is not for using up, such as worn gear or a full box. */
+	static String key(ItemStack stack) {
+		if (stack.isEmpty() || Things.inside(stack).findAny().isPresent()) return "";
+		return switch (Things.of(stack)) {
+			case Thing.Plain(String key) -> key;
+			case Gear gear -> gear.isBook() ? Keys.book(gear.enchants()) : gear.enchants().isEmpty() && gear.penalty() == 0 ? gear.item() : "";
+		};
+	}
+
+	/** This many of what a plan calls so. */
+	Want want(String key, double count) {
+		Set<String> members = Keys.isChoice(key) ? Set.copyOf(tracker.methods().members(key)) : Set.of(key);
+		return new Want(Things.name(key, tracker.registries()), stack -> members.contains(key(stack)), (int) Math.ceil(count));
+	}
+
+	/** This piece of gear, just as it is. */
+	Want want(Gear gear, int count) {
+		return new Want(Things.name(gear.item(), tracker.registries()), stack -> Things.of(stack).equals(gear), count);
+	}
+
+	private static List<ItemStack> bag() {
+		Inventory bag = Minecraft.getInstance().player.getInventory();
+		return bag.getNonEquipmentItems();
+	}
+
+	int carried(Predicate<ItemStack> item) {
+		return count(bag(), item);
+	}
+
+	private static int count(List<ItemStack> stacks, Predicate<ItemStack> item) {
+		return stacks.stream().filter(stack -> !stack.isEmpty() && item.test(stack)).mapToInt(ItemStack::getCount).sum();
+	}
+
+	/** Chests with this in them, nearest first. */
+	List<BlockPos> chestsWith(Predicate<ItemStack> item) {
+		return chests().stream().filter(place -> count(place.items(), item) > 0).map(place -> place.pos).toList();
+	}
+
+	int stored(Predicate<ItemStack> item) {
+		return chests().stream().mapToInt(place -> count(place.items(), item)).sum();
+	}
+
+	private List<Place> chests() {
+		Minecraft client = Minecraft.getInstance();
+		String dimension = client.level.dimension().identifier().toString();
+		List<Place> found = new ArrayList<>(tracker.storage().places().stream().filter(place -> place.counted && !place.notFound && place.dimension.equals(dimension) && isChest(Block.byItem(place.block)) && isNear(place.pos)).toList());
+		found.sort(Comparator.comparingDouble(place -> place.pos.distToCenterSqr(client.player.position())));
+		return found;
+	}
+
+	/** Whether Kit Tracker knows what is in there. */
+	boolean isKnown(BlockPos chest) {
+		return chests().stream().anyMatch(place -> place.pos.equals(chest));
+	}
+
+	private boolean isNear(BlockPos pos) {
+		return pos.closerToCenterThan(Minecraft.getInstance().player.position(), FAR) || centers.stream().anyMatch(center -> center.closerThan(pos, FAR));
+	}
+
+	private static boolean isChest(Block block) {
+		return block instanceof ChestBlock || block instanceof BarrelBlock || block instanceof ShulkerBoxBlock;
+	}
+}

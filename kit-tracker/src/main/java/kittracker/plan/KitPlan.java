@@ -14,12 +14,21 @@ import kittracker.plan.Planner.Step;
  * @param complete how many whole kits the stock makes
  * @param steps gathering, trading, crafting and brewing, in order
  * @param jobs anvil and smithing table work, after the steps
+ * @param extra things needed besides the kits, such as an anvil to make them with
  */
-public record KitPlan(Map<Thing, Line> lines, int complete, List<Step> steps, List<Job> jobs) {
+public record KitPlan(Map<Thing, Line> lines, int complete, List<Step> steps, List<Job> jobs, Map<String, Double> extra) {
 	public record Line(int need, int have) {}
 
-	/** @param perKit what one kit holds */
+	/** Without anything besides the kits. */
 	public static KitPlan make(Map<Thing, Integer> perKit, int kits, Stock stock, GameData data, Methods methods, Map<String, String> chosen) {
+		return make(perKit, kits, Map.of(), stock, data, methods, chosen);
+	}
+
+	/**
+	 * @param perKit what one kit holds
+	 * @param extra things needed besides
+	 */
+	public static KitPlan make(Map<Thing, Integer> perKit, int kits, Map<String, Double> extra, Stock stock, GameData data, Methods methods, Map<String, String> chosen) {
 		Map<Gear, Integer> gear = new LinkedHashMap<>();
 		Map<String, Double> wants = new LinkedHashMap<>();
 		perKit.forEach((thing, count) -> {
@@ -43,11 +52,31 @@ public record KitPlan(Map<Thing, Line> lines, int complete, List<Step> steps, Li
 		}
 
 		gearResult.demand().forEach((key, count) -> wants.merge(key, count, Double::sum));
+		extra.forEach((key, count) -> wants.merge(key, count, Double::sum));
 		Map<String, Double> loose = new HashMap<>(stock.plain());
 		gearResult.unused().forEach((piece, count) -> {
 			if (piece.enchants().isEmpty()) loose.merge(piece.item(), (double) count, Double::sum);
 		});
-		return new KitPlan(lines, complete, new Planner(methods, chosen).plan(wants, loose), gearResult.jobs());
+		return new KitPlan(lines, complete, new Planner(methods, chosen).plan(wants, loose), gearResult.jobs(), Map.copyOf(extra));
+	}
+
+	/** How much of everything the kits use up, without the part of the plan that only makes things to sell. */
+	public Map<String, Double> used(Methods methods) {
+		Map<String, Double> needs = new HashMap<>(extra);
+		lines.forEach((thing, line) -> {
+			if (thing instanceof Thing.Plain(String key)) needs.merge(key, (double) line.need(), Double::sum);
+		});
+		for (Job job : jobs) job.needs().forEach((key, count) -> needs.merge(key, count * job.count(), Double::sum));
+		for (Step step : steps.reversed()) {
+			for (String key : List.copyOf(needs.keySet())) {
+				if (Keys.isChoice(key) && methods.members(key).contains(step.output())) needs.merge(step.output(), needs.get(key), Double::sum);
+			}
+			if (step.method().kind() == Method.Kind.SELL) continue;
+			double missing = needs.getOrDefault(step.output(), 0.0) - step.have();
+			double times = Math.min(step.times(), Math.ceil(missing / step.method().count()));
+			if (times > 0) step.method().inputs().forEach((input, count) -> needs.merge(input, count * times, Double::sum));
+		}
+		return needs;
 	}
 
 	/** Whether this holds everything for one kit. The box it is packed in does not have to be inside it. */

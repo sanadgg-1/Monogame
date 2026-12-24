@@ -55,6 +55,10 @@ public final class Planner {
 	private Map<String, String> fixedMember = Map.of();
 	/** What has to be worked out after each item: its ingredients, or the options of a choice. */
 	private final Map<String, Set<String>> next = new LinkedHashMap<>();
+	/** Options of a choice that are made straight from something in stock, such as planks from any logs. */
+	private final Map<String, Method> fromStock = new HashMap<>();
+	/** How much of a choice in stock such options will use. */
+	private final Map<String, Double> promised = new HashMap<>();
 
 	/** @param chosen method ids the player picked, by output */
 	public Planner(Methods methods, Map<String, String> chosen) {
@@ -114,13 +118,25 @@ public final class Planner {
 		return Keys.isChoice(key) ? methods.members(key) : List.of(key);
 	}
 
-	/** Uses up any stocked member of a choice first, then asks for the quickest one. */
+	/** Uses up any stocked member of a choice first, then what others can be made of, then asks for the quickest one. */
 	private void shareOut(String choice, double need, Map<String, Double> left, Map<String, Double> demand) {
 		for (String member : next.get(choice)) {
 			double used = Math.min(need, left.getOrDefault(member, 0.0));
 			if (used <= 0) continue;
 			left.merge(member, -used, Double::sum);
 			need -= used;
+		}
+		for (String member : next.get(choice)) {
+			Method method = fromStock.get(member);
+			if (method == null || need < TINY) continue;
+			String input = method.inputs().keySet().iterator().next();
+			double amount = method.inputs().get(input);
+			double available = members(input).stream().mapToDouble(item -> left.getOrDefault(item, 0.0)).sum() - promised.getOrDefault(input, 0.0);
+			double made = Math.min(need, Math.floor(available / amount + TINY) * method.count());
+			if (made <= 0) continue;
+			promised.merge(input, Math.ceil(made / method.count() - TINY) * amount, Double::sum);
+			demand.merge(member, made, Double::sum);
+			need -= made;
 		}
 		if (need > TINY) demand.merge(bestMember.get(choice), need, Double::sum);
 	}
@@ -282,10 +298,38 @@ public final class Planner {
 			next.put(key, new LinkedHashSet<>(needs(key)));
 			todo.addAll(needs(key));
 		}
+		linkStocked(stock);
 		// Any stocked option of a choice will do, unless making that option needs the choice itself.
 		for (String choice : next.keySet().stream().filter(Keys::isChoice).toList()) {
 			for (String member : methods.members(choice)) {
 				if (stock.getOrDefault(member, 0.0) > 0 && !linked(member, choice, new HashSet<>())) next.get(choice).add(member);
+			}
+		}
+	}
+
+	/** Planks can come from any logs in stock, not only from the wood that is quickest to get. */
+	private void linkStocked(Map<String, Double> stock) {
+		fromStock.clear();
+		promised.clear();
+		for (String choice : next.keySet().stream().filter(Keys::isChoice).toList()) {
+			for (String member : methods.members(choice)) {
+				for (Method method : methods.of(member)) {
+					if (method.kind() != Kind.CRAFT || method.inputs().size() != 1 || member.equals(bestMember.get(choice))) continue;
+					String input = method.inputs().keySet().iterator().next();
+					if (!Keys.isChoice(input) || linked(input, choice, new HashSet<>())) continue;
+					String most = methods.members(input).stream().max(Comparator.comparingDouble(item -> stock.getOrDefault(item, 0.0))).orElse("");
+					if (stock.getOrDefault(most, 0.0) < 1) continue;
+					fromStock.put(member, method);
+					best.put(member, method);
+					next.get(choice).add(member);
+					next.put(member, new LinkedHashSet<>(List.of(input)));
+					// Should something else use up the stock.
+					bestMember.put(input, most);
+					best.putIfAbsent(most, methods.of(most).stream().filter(way -> way.kind() == Kind.GATHER).findFirst().orElseGet(() -> Method.gather(most, UNKNOWN_SECONDS, "Find or farm")));
+					next.put(input, new LinkedHashSet<>(List.of(most)));
+					next.computeIfAbsent(most, any -> new LinkedHashSet<>(needs(any)));
+					break;
+				}
 			}
 		}
 	}

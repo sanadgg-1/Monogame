@@ -2,7 +2,9 @@ package kitautopilot;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
+import java.util.function.Predicate;
 import kittracker.KitTracker;
+import kittracker.Offer;
 import kittracker.Things;
 import kittracker.Tracker;
 import kittracker.gui.TrackerScreen;
@@ -41,6 +43,12 @@ public final class KitAutopilot implements ClientModInitializer {
 	private static AbstractContainerMenu saidIn;
 	/** The server that the player is on, or null in the menus. */
 	private static String server;
+	/** Another mod wants the logs left as they are. */
+	static boolean holdsSticks;
+	/** Trades that another mod wants done now, or null for all that the plan asks for. */
+	static Predicate<Offer> onlyTrades;
+	private static Predicate<LocalPlayer> working = player -> false;
+	private static Workshop workshop;
 	static KeyMapping rollKey;
 	static KeyMapping packKey;
 
@@ -51,6 +59,19 @@ public final class KitAutopilot implements ClientModInitializer {
 	/** Null in the menus. */
 	static String server() {
 		return server;
+	}
+
+	static String lastMessage() {
+		return lastMessage;
+	}
+
+	/** Whether any part is still busy with what is open, or between two containers. */
+	static boolean isWorking(LocalPlayer player) {
+		return isOn() && working.test(player);
+	}
+
+	static Workshop workshop() {
+		return workshop;
 	}
 
 	static boolean isOn() {
@@ -68,12 +89,13 @@ public final class KitAutopilot implements ClientModInitializer {
 		Clicks clicks = new Clicks(config);
 		Roller roller = new Roller(config, clicks);
 		Buyer buyer = new Buyer(config, clicks, roller);
-		Workshop workshop = new Workshop(config, clicks);
+		workshop = new Workshop(config, clicks);
 		Brewer brewer = new Brewer(config, clicks);
 		Packer packer = new Packer(config, clicks);
 		Crafter crafter = new Crafter(config, clicks);
 		Smelter smelter = new Smelter(config, clicks);
 		Enchanter enchanter = new Enchanter(config, clicks);
+		working = player -> buyer.isWorking(player) || workshop.isWorking() || brewer.isWorking(player) || smelter.isWorking(player) || crafter.isWorking(player) || enchanter.isWorking(player) || roller.isRolling();
 
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof AbstractContainerScreen<?> container) ScreenEvents.afterForeground(screen).register((drawn, graphics, mouseX, mouseY, delta) -> drawMessage(container, graphics));
@@ -107,7 +129,7 @@ public final class KitAutopilot implements ClientModInitializer {
 				crafter.stop();
 				smelter.stop();
 				enchanter.stop();
-				FabricLoader.getInstance().getObjectShare().put(PAUSE_STICK_TRADER, false);
+				FabricLoader.getInstance().getObjectShare().put(PAUSE_STICK_TRADER, holdsSticks);
 				return;
 			}
 			clicks.tick();
@@ -121,7 +143,7 @@ public final class KitAutopilot implements ClientModInitializer {
 			crafter.tick(player);
 			enchanter.tick(player);
 			if (!roller.isRolling() && !brewer.isActive() && !smelter.isActive()) buyer.walkPast(client, player);
-			FabricLoader.getInstance().getObjectShare().put(PAUSE_STICK_TRADER, buyer.isBusy() || roller.isRolling() || brewer.isActive() || smelter.isActive());
+			FabricLoader.getInstance().getObjectShare().put(PAUSE_STICK_TRADER, holdsSticks || buyer.isBusy() || roller.isRolling() || brewer.isActive() || smelter.isActive());
 		});
 	}
 

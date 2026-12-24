@@ -8,6 +8,7 @@
 		"fabric-client-gametest": [
 			"kitautopilot.test.BuyerClientTest",
 			"kitautopilot.test.WorkshopClientTest",
+			"kitautopilot.test.CombineClientTest",
 			"kitautopilot.test.PackerClientTest",
 			"kitautopilot.test.BrewerClientTest",
 			"kitautopilot.test.RollerClientTest",

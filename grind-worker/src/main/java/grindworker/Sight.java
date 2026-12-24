@@ -6,15 +6,19 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** What the player can see and reach. Jobs only touch what is under the crosshair. */
-final class Sight {
+public final class Sight {
 	/** Spots on the side of a block, from its middle outwards. None is exactly in the middle, where slabs, stairs and doors change over. */
 	private static final double[][] SPOTS = {{0.47, 0.53}, {0.47, 0.25}, {0.53, 0.75}, {0.25, 0.47}, {0.75, 0.53}, {0.15, 0.15}, {0.85, 0.15}, {0.15, 0.85}, {0.85, 0.85}, {0.04, 0.47}, {0.96, 0.53}, {0.47, 0.04}, {0.53, 0.96}};
 	/** Stays clear of the very end of the player's reach. */
@@ -27,7 +31,7 @@ final class Sight {
 	}
 
 	/** The block in the middle of the screen, or null. */
-	static BlockHitResult crosshair() {
+	public static BlockHitResult crosshair() {
 		LocalPlayer player = Minecraft.getInstance().player;
 		Vec3 eyes = player.getEyePosition();
 		return clip(eyes, eyes.add(player.getViewVector(1).scale(player.blockInteractionRange())));
@@ -72,7 +76,7 @@ final class Sight {
 	}
 
 	/** Where the player sees this block, or null if it is out of reach or behind something. */
-	static BlockHitResult see(Vec3 eyes, BlockPos pos) {
+	public static BlockHitResult see(Vec3 eyes, BlockPos pos) {
 		if (new AABB(pos).distanceToSqr(eyes) > reach() * reach()) return null;
 		for (int spot = 0; spot < SPOTS.length; spot++) {
 			for (Direction side : Direction.values()) {
@@ -83,6 +87,42 @@ final class Sight {
 			}
 		}
 		return null;
+	}
+
+	// Entities
+
+	/** Spots on the box of an entity, its face first. */
+	private static final double[] HEIGHTS = {0.85, 0.65, 0.4, 0.95, 0.15};
+	private static final double[][] SIDES = {{0.5, 0.5}, {0.15, 0.5}, {0.85, 0.5}, {0.5, 0.15}, {0.5, 0.85}, {0.1, 0.1}, {0.9, 0.1}, {0.1, 0.9}, {0.9, 0.9}};
+
+	/** Where the player could click this entity, or null if it is too far away or behind something. */
+	public static Vec3 see(Vec3 eyes, Entity entity) {
+		double reach = Minecraft.getInstance().player.entityInteractionRange() - SPARE_REACH;
+		AABB box = entity.getBoundingBox();
+		if (box.distanceToSqr(eyes) > reach * reach) return null;
+		for (double height : HEIGHTS) {
+			for (double[] side : SIDES) {
+				Vec3 spot = new Vec3(lerp(box.minX, box.maxX, side[0]), lerp(box.minY, box.maxY, height), lerp(box.minZ, box.maxZ, side[1]));
+				if (entity(eyes, eyes.add(spot.subtract(eyes).normalize().scale(reach))) == entity) return spot;
+			}
+		}
+		return null;
+	}
+
+	/** The entity in the middle of the screen, or null. */
+	public static Entity crosshairEntity() {
+		LocalPlayer player = Minecraft.getInstance().player;
+		Vec3 eyes = player.getEyePosition();
+		return entity(eyes, eyes.add(player.getViewVector(1).scale(player.entityInteractionRange())));
+	}
+
+	/** The first thing that can be clicked on this line, or null when a block comes first. */
+	private static Entity entity(Vec3 eyes, Vec3 end) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		BlockHitResult block = clip(eyes, end);
+		Vec3 last = block == null ? end : block.getLocation();
+		EntityHitResult hit = ProjectileUtil.getEntityHitResult(player, eyes, last, new AABB(eyes, last).inflate(1), EntitySelector.CAN_BE_PICKED, eyes.distanceToSqr(last));
+		return hit == null ? null : hit.getEntity();
 	}
 
 	/** The first block in the way of this one, itself if nothing is, or null when it is too far away. */

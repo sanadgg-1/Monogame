@@ -64,7 +64,11 @@ final class TraderWatcher {
 				if (open != null) tracker.highlights().found(open);
 			}
 		}
-		if (open != null && restock == null && openMenu instanceof MerchantMenu menu && !menu.getOffers().isEmpty()) restock = lookAtStock(tracker.traders().get(open.getUUID()), menu);
+		if (open != null && restock == null && openMenu instanceof MerchantMenu menu && !menu.getOffers().isEmpty()) {
+			restock = lookAtStock(tracker.traders().get(open.getUUID()), menu);
+			// The plan can count on these trades right away.
+			save(menu);
+		}
 		if (clicked != null && ++clickedFor > OPEN_TIMEOUT) clicked = null;
 		if (++ticks % CHECK_INTERVAL == 0) checkTraders(client);
 	}
@@ -91,11 +95,7 @@ final class TraderWatcher {
 
 	/** Saves the open villager, if any. */
 	void finish() {
-		if (open != null && restock != null && openMenu instanceof MerchantMenu menu) {
-			List<Offer> offers = menu.getOffers().stream().map(Offer::of).toList();
-			tracker.traders().save(new Trader(open.getUUID(), open.level().dimension().identifier().toString(), open.blockPosition(),
-					profession(open), menu.getTraderLevel(), offers, System.currentTimeMillis(), restock));
-		}
+		if (open != null && restock != null && openMenu instanceof MerchantMenu menu) save(menu);
 		if (open != null) {
 			closed = open;
 			closedAt = ticks;
@@ -103,6 +103,12 @@ final class TraderWatcher {
 		open = null;
 		restock = null;
 		openMenu = null;
+	}
+
+	private void save(MerchantMenu menu) {
+		List<Offer> offers = menu.getOffers().stream().map(Offer::of).toList();
+		tracker.traders().save(new Trader(open.getUUID(), open.level().dimension().identifier().toString(), open.blockPosition(),
+				profession(open), menu.getTraderLevel(), offers, System.currentTimeMillis(), restock));
 	}
 
 	private static String profession(Villager villager) {

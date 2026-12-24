@@ -16,8 +16,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 
 /** Opens chests, barrels and shulker boxes for jobs, one at a time. */
-final class Chests {
-	enum State { OPENING, OPEN, FAILED }
+public final class Chests {
+	public enum State { OPENING, OPEN, FAILED }
 
 	private static final int TIMEOUT = 60;
 
@@ -34,24 +34,24 @@ final class Chests {
 		this.clicks = clicks;
 	}
 
-	static boolean isChest(BlockState state) {
+	public static boolean isChest(BlockState state) {
 		return state.getBlock() instanceof ChestBlock || state.getBlock() instanceof BarrelBlock || state.getBlock() instanceof ShulkerBoxBlock;
 	}
 
 	/** The half of a double chest that stands for both. */
-	static BlockPos main(Level level, BlockPos pos) {
+	public static BlockPos main(Level level, BlockPos pos) {
 		BlockState state = level.getBlockState(pos);
 		if (!(state.getBlock() instanceof ChestBlock) || state.getValue(ChestBlock.TYPE) != ChestType.LEFT) return pos;
 		return pos.relative(ChestBlock.getConnectedDirection(state));
 	}
 
 	/** Whether the open screen belongs to a job. */
-	boolean isBusy() {
+	public boolean isBusy() {
 		return opening != null;
 	}
 
 	/** Call every tick until it is no longer opening. What is in it can then be trusted. */
-	State open(BlockPos pos) {
+	public State open(BlockPos pos) {
 		LocalPlayer player = client.player;
 		if (!pos.equals(opening)) {
 			opening = pos;
@@ -85,25 +85,25 @@ final class Chests {
 		return State.FAILED;
 	}
 
-	void close() {
+	public void close() {
 		if (opening != null && client.player != null && client.player.containerMenu != client.player.inventoryMenu) client.player.closeContainer();
 		opening = null;
 		menu = null;
 	}
 
-	List<Slot> contents() {
+	public List<Slot> contents() {
 		Inventory bag = client.player.getInventory();
 		return client.player.containerMenu.slots.stream().filter(slot -> slot.container != bag).toList();
 	}
 
 	/** The 36 slots the player carries. */
-	List<Slot> carried() {
+	public List<Slot> carried() {
 		Inventory bag = client.player.getInventory();
 		return client.player.containerMenu.slots.stream().filter(slot -> slot.container == bag && slot.getContainerSlot() < Inventory.INVENTORY_SIZE).toList();
 	}
 
 	/** Whether a slot in this list has room for at least a part of the stack. */
-	static boolean hasRoom(List<Slot> slots, ItemStack stack) {
+	public static boolean hasRoom(List<Slot> slots, ItemStack stack) {
 		return slots.stream().anyMatch(slot -> slot.mayPlace(stack) && (!slot.hasItem() || ItemStack.isSameItemSameComponents(slot.getItem(), stack) && slot.getItem().getCount() < slot.getMaxStackSize(slot.getItem())));
 	}
 }

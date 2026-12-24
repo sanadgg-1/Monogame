@@ -14,7 +14,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** Walks over dropped items to pick them up. */
-final class Pickup {
+public final class Pickup {
 	private static final int MOST_TICKS = 100;
 	/** How long it waits for things that are still falling. */
 	private static final int MOST_FALLING_TICKS = 60;
@@ -36,25 +36,25 @@ final class Pickup {
 	private int fallingTicks;
 	private int expectedUntil;
 
-	Pickup(Walker walker, Hands hands) {
+	public Pickup(Walker walker, Hands hands) {
 		this.walker = walker;
 		this.hands = hands;
 	}
 
 	/** Something was broken. What it drops shows up later, the slower the connection the later. */
-	void expect() {
+	public void expect() {
 		PlayerInfo player = client.getConnection().getPlayerInfo(client.player.getUUID());
 		int way = player == null ? 0 : player.getLatency() / 50;
 		expectedUntil = client.player.tickCount + Math.clamp(DROP_TICKS + 2L * way, DROP_TICKS, MOST_DROP_TICKS);
 	}
 
 	/** Goes for the nearest item. @return false when there are none left */
-	boolean collect(BlockPos around, double range, Predicate<ItemStack> wanted) {
+	public boolean collect(BlockPos around, double range, Predicate<ItemStack> wanted) {
 		return collect(around, new Vec3(range, range, range), wanted);
 	}
 
 	/** @param range how far to the sides, up and down */
-	boolean collect(BlockPos around, Vec3 range, Predicate<ItemStack> wanted) {
+	public boolean collect(BlockPos around, Vec3 range, Predicate<ItemStack> wanted) {
 		if (target != null && (!target.isAlive() || ++ticks > MOST_TICKS)) {
 			if (target.isAlive()) giveUp();
 			target = null;

@@ -55,6 +55,11 @@ final class Crafter {
 		this.sneaking = sneaking;
 	}
 
+	/** Whether it still crafts in the open table. */
+	boolean isWorking(LocalPlayer player) {
+		return player.containerMenu instanceof CraftingMenu open && open != finished;
+	}
+
 	void stop() {
 		menu = null;
 		finished = null;
@@ -119,7 +124,7 @@ final class Crafter {
 			problem = "switch on Count inventory in the Storage tab first";
 			return null;
 		}
-		Map<String, Double> needs = needsOfKits(tracker);
+		Map<String, Double> needs = tracker.plan().used(tracker.methods());
 		Map<String, Integer> carried = new HashMap<>();
 		for (Slot slot : Slots.carried(menu)) if (slot.hasItem() && usable(slot.getItem())) carried.merge(Offer.key(slot.getItem()), slot.getItem().getCount(), Integer::sum);
 		for (Step step : tracker.plan().steps()) {
@@ -140,26 +145,6 @@ final class Crafter {
 			return new Craft(step, craft.cells(), Math.min(craft.times(), fits));
 		}
 		return null;
-	}
-
-	/** What the kits use, without the part of the plan that only makes things to sell. */
-	private static Map<String, Double> needsOfKits(Tracker tracker) {
-		KitPlan plan = tracker.plan();
-		Map<String, Double> needs = new HashMap<>();
-		plan.lines().forEach((thing, line) -> {
-			if (thing instanceof Thing.Plain(String key)) needs.merge(key, (double) line.need(), Double::sum);
-		});
-		for (Job job : plan.jobs()) job.needs().forEach((key, count) -> needs.merge(key, count * job.count(), Double::sum));
-		for (Step step : plan.steps().reversed()) {
-			for (String key : List.copyOf(needs.keySet())) {
-				if (Keys.isChoice(key) && tracker.methods().members(key).contains(step.output())) needs.merge(step.output(), needs.get(key), Double::sum);
-			}
-			if (step.method().kind() == Method.Kind.SELL) continue;
-			double missing = needs.getOrDefault(step.output(), 0.0) - step.have();
-			double times = Math.min(step.times(), Math.ceil(missing / step.method().count()));
-			if (times > 0) step.method().inputs().forEach((input, count) -> needs.merge(input, count * times, Double::sum));
-		}
-		return needs;
 	}
 
 	/** Damaged, enchanted and named items are never used up. */

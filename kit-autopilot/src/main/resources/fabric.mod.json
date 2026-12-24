@@ -16,6 +16,6 @@
 		"minecraft": "~26.3",
 		"java": ">=25",
 		"fabric-api": "*",
-		"kittracker": ">=1.2.0"
+		"kittracker": ">=1.3.0"
 	}
 }

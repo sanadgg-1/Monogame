@@ -57,7 +57,14 @@ public final class Tracker {
 	/** The stock before adding the boxes of packed kits, to notice changes. */
 	private Stock counted;
 	private int plannedStorage;
+	private int plannedTraders;
 	private boolean outdated;
+	/** Which villagers the plan may use, or null for what the settings say. */
+	private Predicate<Trader> sellers;
+	private Map<String, Double> extra = Map.of();
+	/** Methods with the trades of known villagers, and which version of them. */
+	private Methods real;
+	private int realVersion;
 
 	void join(RegistryAccess registries) {
 		this.registries = registries;
@@ -65,6 +72,9 @@ public final class Tracker {
 		storage = new Storage(serverName(), registries);
 		traders = new Traders(serverName(), registries);
 		plan = null;
+		real = null;
+		sellers = null;
+		extra = Map.of();
 	}
 
 	/** Keeps the last plan, because a screen may be drawn once more after a kick. */
@@ -124,7 +134,33 @@ public final class Tracker {
 
 	public Methods methods() {
 		Data loaded = data.join();
+		if (usesRealTrades()) {
+			if (real == null || realVersion != traders.version()) {
+				realVersion = traders.version();
+				real = new Methods(loaded.game(), traders.all().stream().filter(trader -> sellers == null || sellers.test(trader)).flatMap(Trader::deals).toList());
+			}
+			return real;
+		}
 		return settings.cured ? loaded.cured() : loaded.uncured();
+	}
+
+	/** Whether the plan knows only trades that villagers the player has opened really offer. */
+	public boolean usesRealTrades() {
+		return traders != null && (sellers != null || settings.realTrades && !traders.all().isEmpty());
+	}
+
+	/** Plans only with these villagers and their real prices, or with what the settings say when it is null. */
+	public void tradeOnlyWith(Predicate<Trader> sellers) {
+		this.sellers = sellers;
+		real = null;
+		outdated = true;
+	}
+
+	/** Adds things to the plan that are not part of a kit, such as an anvil. Replaces what was added before. */
+	public void alsoNeed(Map<String, Double> things) {
+		if (extra.equals(things)) return;
+		extra = Map.copyOf(things);
+		outdated = true;
 	}
 
 	public RegistryAccess registries() {
@@ -133,6 +169,7 @@ public final class Tracker {
 
 	/** Saves the settings and plans again. */
 	public void changed() {
+		real = null;
 		settings.save(registries);
 		outdated = true;
 	}
@@ -163,7 +200,7 @@ public final class Tracker {
 		now.addAll(storage.stock());
 		Things.count(carried(), now);
 		now.add(new Thing.Plain(Keys.XP), xp(client.player));
-		if (plan != null && !outdated && plannedStorage == storage.version() && now.equals(counted)) return;
+		if (plan != null && !outdated && plannedStorage == storage.version() && (!usesRealTrades() || plannedTraders == traders.version()) && now.equals(counted)) return;
 
 		GameData game = data.join().game();
 		Map<Thing, Integer> contents = kit().contents();
@@ -171,6 +208,7 @@ public final class Tracker {
 		if (plan == null || outdated || plannedStorage != storage.version()) storedKits = storage.countedBoxes().filter(holdsKit).toList();
 		counted = now;
 		plannedStorage = storage.version();
+		plannedTraders = traders.version();
 		outdated = false;
 		List<Things.Box> packedBoxes = Stream.concat(storedKits.stream(), Things.boxes(carried()).stream().filter(holdsKit)).toList();
 		packed = packedBoxes.size();
@@ -179,7 +217,7 @@ public final class Tracker {
 		stock = new Stock();
 		stock.addAll(counted);
 		for (Things.Box box : packedBoxes) stock.add(box.box(), 1);
-		plan = KitPlan.make(contents, kit().wanted, stock, game, methods(), settings.methods);
+		plan = KitPlan.make(contents, kit().wanted, extra, stock, game, methods(), settings.methods);
 	}
 
 	/** How often the plan wants to do this trade, or 0. */

@@ -82,6 +82,11 @@ abstract class Rounds {
 		return active;
 	}
 
+	/** Whether it goes round, or has not looked at the open one yet. */
+	boolean isWorking(LocalPlayer player) {
+		return active || handles(player.containerMenu) && player.containerMenu != leftOpen;
+	}
+
 	void clicked(BlockPos pos, boolean sneaking) {
 		clicked = pos;
 		this.sneaking = sneaking;

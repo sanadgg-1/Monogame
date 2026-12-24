@@ -298,8 +298,6 @@ public final class StickTrader implements ClientModInitializer {
 
 	private void craft(Minecraft client, LocalPlayer player) {
 		InventoryMenu menu = player.inventoryMenu;
-		// Another mod is using the crafting grid or opening containers.
-		if (Boolean.TRUE.equals(FabricLoader.getInstance().getObjectShare().get(PAUSE_KEY))) return;
 		boolean clear = menu.getCarried().isEmpty() && menu.getInputGridSlots().stream().noneMatch(slot -> slot.hasItem());
 		if (pending != null) {
 			boolean done = clear && count(player, pending.output()) >= pending.target();
@@ -311,6 +309,8 @@ public final class StickTrader implements ClientModInitializer {
 			craftPause--;
 			return;
 		}
+		// Another mod is using the crafting grid or opening containers. What was already on its way still ends above.
+		if (Boolean.TRUE.equals(FabricLoader.getInstance().getObjectShare().get(PAUSE_KEY))) return;
 		if (!clear) {
 			// The server ignored a craft, usually because a chest or other screen opened first.
 			// Put everything back and try again, but give up for a while if it keeps happening.

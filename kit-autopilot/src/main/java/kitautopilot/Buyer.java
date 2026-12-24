@@ -98,6 +98,11 @@ final class Buyer {
 		return crafting || openingFor > 0;
 	}
 
+	/** Whether it still trades here, or will come back in a moment. */
+	boolean isWorking(LocalPlayer player) {
+		return isBusy() || player.containerMenu instanceof MerchantMenu open && open != finished;
+	}
+
 	/** Opens the nearest villager in reach that has a trade for the plan, or whose trades are not known yet. */
 	void walkPast(Minecraft client, LocalPlayer player) {
 		if (openingFor > 0) openingFor--;
@@ -128,8 +133,12 @@ final class Buyer {
 		// One look is enough to know what an unknown villager offers.
 		if (known == null || villager.getVillagerData().level() > known.level) return true;
 		List<Slot> carried = Slots.carried(player.inventoryMenu);
-		return known.offers.stream().anyMatch(offer -> KitAutopilot.tracker().timesWanted(offer) > 0 && !known.soldOut(offer) && canPay(carried, offer)
+		return known.offers.stream().anyMatch(offer -> timesWanted(offer) > 0 && !known.soldOut(offer) && canPay(carried, offer)
 				&& (offer.paysEmeralds() ? !STICK_TRADER || !offer.cost().is(Items.STICK) : !isTooDear(offer)));
+	}
+
+	private static int timesWanted(Offer offer) {
+		return KitAutopilot.onlyTrades != null && !KitAutopilot.onlyTrades.test(offer) ? 0 : KitAutopilot.tracker().timesWanted(offer);
 	}
 
 	private boolean isTooDear(Offer offer) {
@@ -189,7 +198,7 @@ final class Buyer {
 		List<Integer> buys = new ArrayList<>();
 		for (int i = 0; i < menu.getOffers().size(); i++) {
 			Offer offer = Offer.of(menu.getOffers().get(i));
-			int times = KitAutopilot.tracker().timesWanted(offer);
+			int times = timesWanted(offer);
 			if (times == 0 || offer.paysEmeralds() && STICK_TRADER && offer.cost().is(Items.STICK)) continue;
 			String key = Offer.key(offer.paysEmeralds() ? offer.cost() : offer.gives());
 			if (!seen.add(key)) continue;

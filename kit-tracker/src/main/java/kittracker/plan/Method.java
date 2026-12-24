@@ -12,7 +12,7 @@ import java.util.Map;
  * @param perRestock how often one villager does this before restocking, or 0
  */
 public record Method(Kind kind, String output, double count, Map<String, Double> inputs, double seconds, String how, int perRestock) {
-	public enum Kind { GATHER, SELL, BUY, CRAFT, SMELT, BREW, SMITH }
+	public enum Kind { GATHER, SELL, BUY, CRAFT, SMELT, BREW, SMITH, COMBINE }
 
 	/** Stays the same between game starts, so a chosen method can be saved. */
 	public String id() {

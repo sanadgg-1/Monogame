@@ -135,33 +135,28 @@ public final class Worker {
 		over();
 		job = waiting.poll();
 		if (job == null) return;
-		job.worker = this;
-		job.config = config;
-		job.body = body;
-		job.hands = hands;
-		job.clicks = clicks;
-		job.walker = walker;
-		job.miner = miner;
-		job.placer = placer;
-		job.clicker = clicker;
-		job.chests = chests;
-		job.tower = tower;
+		job.equip(this, config, body, hands, clicks, walker, miner, placer, clicker, chests, tower);
 	}
 
 	/** Lets go of everything the last job used. */
 	private void over() {
 		boolean wasLast = job != null && waiting.isEmpty();
-		if (job != null && job.started) job.end();
+		if (job != null) job.endAll();
 		job = null;
-		chests.close();
 		eater.stop();
+		letGo();
+		body.stop();
+		if (wasLast) hands.tidy();
+	}
+
+	/** Forgets what the last job or part of one was about to do. */
+	void letGo() {
+		chests.close();
 		if (client.gameMode != null && client.player != null) client.gameMode.stopDestroyBlock();
 		walker.reset();
 		placer.reset();
 		tower.reset();
 		clicks.reset();
-		body.stop();
-		if (wasLast) hands.tidy();
 	}
 
 	void finished(Job which, String result, boolean good) {
@@ -204,7 +199,7 @@ public final class Worker {
 		}
 		body.begin();
 		// The player looks through something themselves.
-		boolean paused = client.gui.screen() instanceof AbstractContainerScreen<?> && !chests.isBusy();
+		boolean paused = client.gui.screen() instanceof AbstractContainerScreen<?> && !chests.isBusy() && !job.usesScreens();
 		if (!paused && config.eat && (eater.isEating() || eater.isHungry() && job.canPause() && player.onGround() && !chests.isBusy() && player.containerMenu == player.inventoryMenu)) {
 			eater.tick();
 			paused = true;
@@ -226,7 +221,7 @@ public final class Worker {
 	/** Why the work has to end at once, or null. */
 	private String danger(LocalPlayer player) {
 		if (player.getHealth() < config.minHealth) return "your health is low";
-		if (config.stopWhenHurt && player.getHealth() < health - 0.01F) return "something hurt you";
+		if (config.stopWhenHurt && !job.expectsDamage() && player.getHealth() < health - 0.01F) return "something hurt you";
 		if (player.isPassenger()) return "you sit in something";
 		if (!config.stopNearPlayers) return null;
 		return nearbyPlayers().stream().filter(other -> !known.contains(other.getUUID())).findFirst().map(other -> other.getName().getString() + " came close").orElse(null);

@@ -9,6 +9,7 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.IntStream;
 import kittracker.plan.Method.Kind;
 
@@ -27,6 +29,9 @@ public final class Methods {
 	private static final double SECONDS_PER_SMITHING = 3;
 	private static final double SECONDS_PER_BUY = 1;
 	private static final double SECONDS_PER_SELL = 0.5;
+	private static final double SECONDS_PER_COMBINE = 5;
+	/** Every combine makes the next anvil step dearer, so a book is not built up from the lowest level. */
+	private static final int MOST_COMBINES = 2;
 
 	/** What one cure plus regular trading is worth. */
 	private static final int CURED_REPUTATION = 150;
@@ -50,6 +55,17 @@ public final class Methods {
 		data.recipes.values().forEach(this::addRecipe);
 		data.trades.forEach(this::addTrade);
 		addBooks();
+		addRockets();
+		addSources();
+	}
+
+	/** Only knows the trades that villagers really offer, at their price. */
+	public Methods(GameData data, Collection<Deal> deals) {
+		this.data = data;
+		this.reputation = 0;
+		data.recipes.values().forEach(this::addRecipe);
+		addDeals(deals);
+		addCombines();
 		addRockets();
 		addSources();
 	}
@@ -226,6 +242,54 @@ public final class Methods {
 			}
 			add(new Method(Kind.BUY, output, count, Map.of(Keys.EMERALD, cost), SECONDS_PER_BUY, "Buy from " + villager, perRestock));
 		}
+	}
+
+	/** The best price for each thing. Whoever trades it dearer is only worth a visit when that one is sold out. */
+	private void addDeals(Collection<Deal> deals) {
+		Map<String, Deal> buys = new TreeMap<>();
+		Map<String, Deal> sells = new TreeMap<>();
+		for (Deal deal : deals) {
+			if (deal.output().equals(Keys.EMERALD)) {
+				if (deal.inputs().size() == 1) sells.merge(deal.inputs().keySet().iterator().next(), deal, (a, b) -> total(a) / a.count() <= total(b) / b.count() ? a : b);
+			} else if (deal.emeralds() > 0) {
+				buys.merge(deal.output(), deal, (a, b) -> a.emeralds() / a.count() <= b.emeralds() / b.count() ? a : b);
+			}
+		}
+		sells.forEach((item, deal) -> {
+			Method sell = new Method(Kind.SELL, Keys.EMERALD, deal.count(), deal.inputs(), SECONDS_PER_SELL, "Sell to " + article(deal.villager()), deal.perRestock());
+			add(sell);
+			if (item.equals("minecraft:stick")) usual.put(Keys.EMERALD, sell.id());
+		});
+		buys.values().forEach(deal -> add(new Method(Kind.BUY, deal.output(), deal.count(), deal.inputs(), SECONDS_PER_BUY, "Buy from " + article(deal.villager()), deal.perRestock())));
+	}
+
+	private static double total(Deal deal) {
+		return deal.inputs().values().stream().mapToDouble(count -> count).sum();
+	}
+
+	/** Two books of the same level make one of the next, for levels that nobody sells or only at a bad price. */
+	private void addCombines() {
+		data.enchantments.forEach((name, enchantment) -> {
+			String id = "minecraft:" + name;
+			int highest = enchantment.get("max_level").getAsInt();
+			// How often the book one level lower may have been combined already, or -1 when there is no way to get it.
+			int combined = isSold(Keys.book(id, 1)) ? 0 : -1;
+			for (int level = 2; level <= highest; level++) {
+				boolean sold = isSold(Keys.book(id, level));
+				// A level that is sold is only worth combining when no level above depends on it.
+				int most = !sold ? MOST_COMBINES : IntStream.rangeClosed(level, highest).allMatch(above -> isSold(Keys.book(id, above))) ? 1 : 0;
+				boolean possible = combined >= 0 && combined < most;
+				if (possible) {
+					int cost = Math.max(1, enchantment.get("anvil_cost").getAsInt() / 2) * level;
+					add(new Method(Kind.COMBINE, Keys.book(id, level), 1, Map.of(Keys.book(id, level - 1), 2.0, Keys.XP, (double) Anvil.xpForLevel(cost)), SECONDS_PER_COMBINE, "Combine two in an anvil", 0));
+				}
+				combined = possible ? combined + 1 : sold ? 0 : -1;
+			}
+		});
+	}
+
+	private boolean isSold(String key) {
+		return of(key).stream().anyMatch(method -> method.kind() == Kind.BUY);
 	}
 
 	private static JsonObject enchantLevels(JsonElement modifiers) {
