@@ -1,0 +1,20 @@
+{
+	"schemaVersion": 1,
+	"id": "sanadianhud",
+	"version": "${version}",
+	"name": "Sanadian HUD",
+	"description": "A cleaner screen: tab list, hotbar, health, effects, scoreboard, chat and menus, with themes and a layout editor.",
+	"license": "All-Rights-Reserved",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["sanadianhud.SanadianHud"]
+	},
+	"mixins": ["sanadianhud.mixins.json"],
+	"accessWidener": "sanadianhud.accesswidener",
+	"depends": {
+		"fabricloader": ">=0.19.0",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

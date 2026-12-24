@@ -1,0 +1,114 @@
+package sanadianhud;
+
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
+import net.minecraft.client.multiplayer.chat.GuiMessageTag;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.chat.contents.objects.PlayerSprite;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.component.ResolvableProfile;
+
+/** Small additions to the game's own chat. */
+public final class Chat extends Group {
+	private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_.*]{2,17}");
+	/** A name further into a message is part of what is said. */
+	private static final int NAME_BEFORE = 60;
+	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+	private static final String WHISPER = "commands.message.display.incoming";
+	private static final int VANILLA_MEMORY = 100;
+	private static final int LONG_MEMORY = 2000;
+
+	private final Option.Toggle heads = toggle("heads", "Player heads", "The face of the player in front of the message", true);
+	private final Option.Toggle times = toggle("times", "Time", "When the message came, such as 18:42", false);
+	private final Option.Toggle repeats = toggle("repeats", "Stack repeats", "The same message again becomes one line with a count", true);
+	private final Option.Toggle mentions = toggle("mentions", "Mentions", "A coloured mark and a soft sound when someone writes your name or whispers to you", true);
+	private final Option.Toggle memory = toggle("memory", "Long memory", "Scroll back through 2000 lines instead of 100", true);
+	private final Option.Toggle slide = toggle("slide", "Smooth chat", "New messages slide in", true);
+
+	private String lastText = "";
+	private Component lastShown;
+	private int lastCount;
+	private final Smooth offset = new Smooth(18);
+
+	Chat() {
+		super("chat", "Chat", "Additions to the chat");
+	}
+
+	/** What to show for a message, and the mark beside it. */
+	public record Shown(Component content, GuiMessageTag tag) {}
+
+	/**
+	 * @param messages every message the chat remembers, newest first
+	 * @param lines the same messages cut into lines, newest first
+	 */
+	public Shown receive(Component message, GuiMessageTag tag, List<GuiMessage> messages, List<GuiMessage.Line> lines) {
+		String text = message.getString();
+		PlayerInfo sender = heads.on() || mentions.on() ? sender(text) : null;
+		MutableComponent content = Component.empty();
+		if (times.on()) content.append(Component.literal(LocalTime.now().format(TIME) + " ").withStyle(ChatFormatting.DARK_GRAY));
+		if (heads.on() && sender != null) content.append(Component.object(new PlayerSprite(ResolvableProfile.createResolved(sender.getProfile()), sender.showHat()))).append(" ");
+		content.append(message);
+
+		boolean again = repeats.on() && !text.isBlank() && text.equals(lastText) && !messages.isEmpty() && messages.getFirst().content() == lastShown;
+		if (again) {
+			messages.removeFirst();
+			while (!lines.isEmpty() && lines.getFirst().parent().content() == lastShown) lines.removeFirst();
+			content.append(Component.literal(" (x" + ++lastCount + ")").withStyle(ChatFormatting.GRAY));
+		} else {
+			lastCount = 1;
+			offset.jump(1);
+		}
+		lastText = text;
+		lastShown = content;
+
+		if (mentions.on() && mentionsMe(message, text, sender)) {
+			tag = new GuiMessageTag(SanadianHud.style().accent(0.4F) & 0xFFFFFF, null, Component.literal("This is about you"), "Mention");
+			if (!again) Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.6F, 0.35F));
+		}
+		return new Shown(content, tag);
+	}
+
+	/** The first player on the server that a message names. */
+	private static PlayerInfo sender(String text) {
+		Minecraft client = Minecraft.getInstance();
+		if (client.getConnection() == null) return null;
+		Map<String, PlayerInfo> online = new HashMap<>();
+		for (PlayerInfo player : client.getConnection().getOnlinePlayers()) online.put(player.getProfile().name(), player);
+		Matcher names = NAME.matcher(text);
+		while (names.find() && names.start() < NAME_BEFORE) {
+			PlayerInfo found = online.get(names.group());
+			if (found != null) return found;
+		}
+		return null;
+	}
+
+	private static boolean mentionsMe(Component message, String text, PlayerInfo sender) {
+		Minecraft client = Minecraft.getInstance();
+		if (message.getContents() instanceof TranslatableContents whisper && whisper.getKey().equals(WHISPER)) return true;
+		if (client.player == null || sender == null || sender.getProfile().id().equals(client.player.getUUID())) return false;
+		String own = client.player.getScoreboardName();
+		int said = text.indexOf(sender.getProfile().name()) + sender.getProfile().name().length();
+		return Pattern.compile("(?<![A-Za-z0-9_])" + Pattern.quote(own) + "(?![A-Za-z0-9_])", Pattern.CASE_INSENSITIVE).matcher(text).find(said);
+	}
+
+	public int memory() {
+		return memory.on() ? LONG_MEMORY : VANILLA_MEMORY;
+	}
+
+	/** How far below their place the messages are, as a part of one line. */
+	public float slide() {
+		return slide.on() ? offset.to(0) : 0;
+	}
+}

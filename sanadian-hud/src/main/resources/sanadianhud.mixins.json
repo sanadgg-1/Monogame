@@ -1,0 +1,28 @@
+{
+	"required": false,
+	"package": "sanadianhud.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"ButtonMixin",
+		"ChatMixin",
+		"CheckboxMixin",
+		"ContainerMixin",
+		"EditBoxMixin",
+		"FontMixin",
+		"FontShadowMixin",
+		"FrostMixin",
+		"GraphicsMixin",
+		"MouseMixin",
+		"PacketMixin",
+		"SliderMixin",
+		"SpriteMixin",
+		"TextStateMixin",
+		"TextureMixin",
+		"TooltipMixin",
+		"WorldTextExtractMixin",
+		"WorldTextMixin"
+	],
+	"injectors": {
+		"defaultRequire": 0
+	}
+}

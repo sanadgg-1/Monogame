@@ -8,6 +8,7 @@ import kittracker.Tracker;
 import kittracker.plan.GearPlanner.Job;
 import kittracker.plan.KitPlan;
 import kittracker.plan.Planner.Step;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -18,6 +19,8 @@ import net.minecraft.world.item.ItemStack;
 public final class PlanHud {
 	private static final int MAX_STEPS = 4;
 	private static final int REFRESH_TICKS = 20;
+	/** Where other mods find how much of the corner is taken. Sanadian HUD puts its own panels below. */
+	private static final String SHARED_HEIGHT = "kittracker:hud_height";
 
 	private record Line(ItemStack icon, String text) {}
 
@@ -47,11 +50,14 @@ public final class PlanHud {
 	public void draw(GuiGraphicsExtractor graphics, DeltaTracker delta) {
 		Minecraft client = Minecraft.getInstance();
 		DebugScreenOverlay debug = client.gui.hud.getDebugOverlay();
-		if (tracker.storage() == null || !tracker.settings().pinned || title.isEmpty() || debug.showDebugScreen()
-				|| client.gui.screen() instanceof TrackerScreen) return;
+		boolean shown = tracker.storage() != null && tracker.settings().pinned && !title.isEmpty() && !debug.showDebugScreen()
+				&& !(client.gui.screen() instanceof TrackerScreen);
+		int height = 14 + lines.size() * 17;
+		FabricLoader.getInstance().getObjectShare().put(SHARED_HEIGHT, shown ? 2 + height : 0);
+		if (!shown) return;
 		int width = client.font.width(title);
 		for (Line line : lines) width = Math.max(width, 18 + client.font.width(line.text()));
-		graphics.fill(2, 2, width + 10, 16 + lines.size() * 17, 0x80000000);
+		graphics.fill(2, 2, width + 10, 2 + height, 0x80000000);
 		graphics.text(client.font, title, 6, 5, TrackerScreen.WHITE);
 		int y = 15;
 		for (Line line : lines) {
