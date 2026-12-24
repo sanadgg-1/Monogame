@@ -5,7 +5,7 @@ A client-side Fabric mod for Minecraft 26.3. Carry logs into your trading hall a
 ## Install
 
 1. Install Fabric Loader for 26.3.
-2. Put `stick-trader-1.0.0+26.3.jar` and Fabric API for 26.3 in your `mods` folder.
+2. Put [`stick-trader-26.3.jar`](download/stick-trader-26.3.jar) and Fabric API for 26.3 in your `mods` folder.
 
 The server does not need the mod.
 
