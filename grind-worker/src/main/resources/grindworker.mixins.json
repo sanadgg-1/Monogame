@@ -1,0 +1,9 @@
+{
+	"required": true,
+	"package": "grindworker.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["ClientPacketListenerMixin", "KeyboardInputMixin", "MinecraftMixin", "MouseHandlerMixin"],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

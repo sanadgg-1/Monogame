@@ -7,6 +7,8 @@ A client-side Fabric mod for Minecraft 26.3 that gives the whole screen one look
 1. Install Fabric Loader for 26.3.
 2. Put [`sanadian-hud-26.3.jar`](download/sanadian-hud-26.3.jar) and Fabric API for 26.3 in your `mods` folder.
 
+**Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag the jar in and launch. Lunar brings Fabric API itself.
+
 The server does not need the mod. It works next to Stick Trader, Kit Tracker, Kit Autopilot, Auto Replant, Grind Worker and Grind Brain.
 
 ## Use

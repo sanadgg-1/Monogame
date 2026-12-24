@@ -7,6 +7,8 @@ A client-side Fabric mod for Minecraft 26.3. Chop a tree and it puts saplings fr
 1. Install Fabric Loader for 26.3.
 2. Put [`auto-replant-26.3.jar`](download/auto-replant-26.3.jar) and Fabric API for 26.3 in your `mods` folder.
 
+**Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag the jar in and launch. Lunar brings Fabric API itself.
+
 The server does not need the mod.
 
 ## Use

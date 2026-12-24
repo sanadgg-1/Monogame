@@ -7,6 +7,8 @@ A client-side Fabric mod for Minecraft 26.3. It does the clicking for your [Kit 
 1. Install Fabric Loader for 26.3.
 2. Put [`kit-autopilot-26.3.jar`](download/kit-autopilot-26.3.jar), [`kit-tracker-26.3.jar`](../kit-tracker/download/kit-tracker-26.3.jar) (1.2 or newer) and Fabric API for 26.3 in your `mods` folder.
 
+**Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag both jars in and launch. Lunar brings Fabric API itself.
+
 The server does not need the mod, but it clicks for you, and some servers do not allow that. Check the rules first. To play without it, take this one jar out. Kit Tracker works alone.
 
 ## Use

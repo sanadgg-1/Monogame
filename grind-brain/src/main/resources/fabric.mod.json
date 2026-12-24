@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "grindbrain",
+	"version": "${version}",
+	"name": "Grind Brain",
+	"description": "Type what you want in plain words: it starts jobs, finds your stash and answers what your kits still need. Asks Claude if you add your own key.",
+	"license": "All-Rights-Reserved",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["grindbrain.GrindBrain"]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.0",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	},
+	"breaks": {
+		"kittracker": "<1.2.0"
+	},
+	"suggests": {
+		"grindworker": "*",
+		"kittracker": "*",
+		"sanadianhud": "*"
+	}
+}

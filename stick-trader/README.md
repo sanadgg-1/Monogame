@@ -7,6 +7,8 @@ A client-side Fabric mod for Minecraft 26.3. Carry logs into your trading hall a
 1. Install Fabric Loader for 26.3.
 2. Put [`stick-trader-26.3.jar`](download/stick-trader-26.3.jar) and Fabric API for 26.3 in your `mods` folder.
 
+**Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag the jar in and launch. Lunar brings Fabric API itself.
+
 The server does not need the mod.
 
 ## Use

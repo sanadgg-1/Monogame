@@ -1,0 +1,52 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = "${mod_version}+${minecraft_version}"
+group = 'grindbrain'
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'grindbrain-test'
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+sourceSets.gametest.java.srcDir '../test-tools/java'
+
+dependencies {
+	minecraft "com.mojang:minecraft:${minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+	// Grind Brain also works without them.
+	compileOnly files('../kit-tracker/download/kit-tracker-26.3.jar', '../grind-worker/download/grind-worker-26.3.jar')
+	gametestCompileOnly files('../kit-tracker/download/kit-tracker-26.3.jar', '../grind-worker/download/grind-worker-26.3.jar')
+	if (!project.hasProperty('alone')) localRuntime files('../kit-tracker/download/kit-tracker-26.3.jar', '../grind-worker/download/grind-worker-26.3.jar', '../sanadian-hud/download/sanadian-hud-26.3.jar')
+
+	testImplementation platform('org.junit:junit-bom:6.1.3')
+	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+	inputs.property 'version', project.version
+	filesMatching('fabric.mod.json') {
+		expand 'version': project.version
+	}
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 25
+}
+
+test {
+	useJUnitPlatform()
+}

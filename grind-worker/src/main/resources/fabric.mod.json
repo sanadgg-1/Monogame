@@ -1,0 +1,20 @@
+{
+	"schemaVersion": 1,
+	"id": "grindworker",
+	"version": "${version}",
+	"name": "Grind Worker",
+	"description": "Does the boring jobs: builds schematics, digs tunnels, fells trees, farms, sorts your loot into chests, mends, fishes and walks.",
+	"license": "All-Rights-Reserved",
+	"environment": "client",
+	"accessWidener": "grindworker.accesswidener",
+	"mixins": ["grindworker.mixins.json"],
+	"entrypoints": {
+		"client": ["grindworker.GrindWorker"]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.0",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
