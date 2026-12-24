@@ -150,6 +150,10 @@ public final class MenusClientTest extends HudTest {
 			clickWindow(140, 141 + row * 10.5);
 			shot("settings-screen-" + row);
 		}
+		for (int row = 0; row < 4; row++) {
+			clickWindow(140, 203 + row * 10.5);
+			shot("settings-extras-" + row);
+		}
 		clickWindow(280, 51);
 		context.getInput().typeChars("durability");
 		context.waitTicks(2);
@@ -174,7 +178,7 @@ public final class MenusClientTest extends HudTest {
 		context.getInput().pressKey(InputConstants.KEY_U);
 		context.waitFor(client -> client.gui.screen() != null);
 		context.waitTicks(3);
-		clickWindow(140, 203);
+		clickWindow(140, 265);
 		check("the button opens the screen to arrange", () -> screenName().equals("ArrangeScreen"));
 		shot("arrange");
 		Element info = (Element) group("info");

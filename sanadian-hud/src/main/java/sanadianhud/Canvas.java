@@ -73,7 +73,7 @@ public final class Canvas {
 	}
 
 	/** Screen pixels per unit at the current scale. */
-	private float pixels() {
+	public float pixels() {
 		return graphics.pose().m00() * guiScale;
 	}
 
@@ -245,7 +245,9 @@ public final class Canvas {
 	/** A straight line with round ends. */
 	public void line(float fromX, float fromY, float toX, float toY, float thickness, int color) {
 		int steps = Math.max(1, Math.round(Math.max(Math.abs(toX - fromX), Math.abs(toY - fromY)) * pixels()));
-		for (int i = 0; i <= steps; i++) round(fromX + (toX - fromX) * i / steps - thickness / 2, fromY + (toY - fromY) * i / steps - thickness / 2, thickness, thickness, thickness / 2, color);
+		// Round ends of a very thin line cannot be seen.
+		float radius = thickness * pixels() < 4 ? 0 : thickness / 2;
+		for (int i = 0; i <= steps; i++) round(fromX + (toX - fromX) * i / steps - thickness / 2, fromY + (toY - fromY) * i / steps - thickness / 2, thickness, thickness, radius, color);
 	}
 
 	public void fill(float x, float y, float width, float height, int color) {

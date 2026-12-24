@@ -1,6 +1,6 @@
 # Sanadian HUD
 
-A client-side Fabric mod for Minecraft 26.3 that gives the whole screen one look: dark grey, indigo, blurred glass panels and smooth lettering.
+A client-side Fabric mod for Minecraft 26.3 that gives the whole screen one look, and makes chests, mining and travel easier.
 
 ## Install
 
@@ -11,12 +11,24 @@ The server does not need the mod. It works next to Stick Trader, Kit Tracker, Ki
 
 ## Use
 
-Press `U` to open the window. You can change the key in Controls.
+Press `U` to open the window.
 
 - Pick a page on the left. Every card is one thing you can switch on or off.
 - Click a card, or its three dots, to see its options on the right.
 - Type in the search field to find an option on any page.
 - "Arrange" lets you drag every panel to another place and scroll over it to change its size. Press `R` over a panel to put it back.
+
+| Key | What it does |
+| --- | --- |
+| `U` | The window with every option |
+| `R` in a chest or your inventory | Sort the part your mouse is on. The mouse wheel button does the same |
+| `Ctrl` + `F` in a chest | Find an item |
+| `Alt` + click in your inventory | Lock a slot |
+| `Z` | Zoom, scroll to look closer |
+| `Y` | Waypoints |
+| `F7` | Light levels |
+
+You can change the keys in Controls. There is also one for full brightness, without a key at first.
 
 ## What it changes
 
@@ -29,6 +41,7 @@ Press `U` to open the window. You can change the key in Controls.
 - Gear: durability of everything you wear and hold.
 - Supplies: totems, golden apples, pearls, arrows and anything you add, counted over your whole inventory.
 - Pickup feed, and the name of the block or mob you look at.
+- Alerts: gear that is almost broken, totems left after one saved you, full inventory, potions that end, hunger.
 - Off until you want them: compass with your last death, keystrokes, crosshair.
 
 **Menus and chat**
@@ -38,6 +51,27 @@ Press `U` to open the window. You can change the key in Controls.
 - Chat with heads, stacked repeats, a mark and sound when someone writes your name, and 2000 lines of memory.
 - The same lettering in chat, menus and tooltips. Signs and names in the world stay the way they are.
 
+**Inventory**
+
+- Small buttons above the slots: sort, take or store everything, take or store only what matches, find.
+- Hold `Shift` and swipe over stacks to move them all.
+- Locked slots can't be dropped, moved or sorted away. Gear, totems and filled shulker boxes drop only when you press the key twice.
+- The next stack comes to your hand when you place the last block or eat the last food, and another tool when one breaks. Never totems, golden apples, pearls or crystals.
+- Shulker boxes show what is inside. So does an ender chest, once you have opened one.
+- Tooltips show uses left, anvil cost, hunger, and enchantments at their highest level in gold.
+
+**Mining and light**
+
+- Mining stops before an enchanted tool breaks.
+- Best tool takes the fastest tool in your hotbar. Off at first.
+- `F7` marks where monsters can appear: red for always, yellow for only at night.
+- Full brightness, a frame in your colour around the block you look at, and a low fire overlay.
+
+**Travel**
+
+- Waypoints on the screen with their distance, also through Nether portals. The place where you died is saved until you get there.
+- A Reconnect button after you lose the connection. It can also reconnect by itself, which is off at first.
+
 **Style**
 
 - Eleven colour themes. You can also set how dark, round and blurred the panels are, and switch off the glow, the moving colours, the shadows and the animations.
@@ -45,12 +79,13 @@ Press `U` to open the window. You can change the key in Controls.
 
 ## Good to know
 
-- It only changes what you see. It never clicks, moves or sends anything for you.
+- Sorting and moving stacks, hotbar refill and best tool click for you. Some servers don't allow that. Each has its own switch under Extras, and with those three off the mod only changes what you see.
+- A shop or menu that a server shows as a chest is never sorted.
 - With `F3` open, the panels at the top hide so you can read it.
 - On a small window or a large GUI scale, the panels on the right get smaller, and the last ones hide when there is no room.
 - If another mod changes the same part of the screen and one of the panels fails, that panel switches itself off and the game goes on.
 
-Everything is saved in `config/sanadianhud.json`. The lettering is [Rubik](https://github.com/googlefonts/rubik), under the SIL Open Font License.
+Everything is saved in `config/sanadianhud.json`, and waypoints in `config/sanadianhud-places.json`. The lettering is [Rubik](https://github.com/googlefonts/rubik), under the SIL Open Font License.
 
 ## Build
 

@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import sanadianhud.element.Alerts;
 import sanadianhud.element.Bars;
 import sanadianhud.element.BossBars;
 import sanadianhud.element.Compass;
@@ -36,17 +37,20 @@ import sanadianhud.element.Sidebar;
 import sanadianhud.element.Supplies;
 import sanadianhud.element.TabList;
 import sanadianhud.element.Target;
+import sanadianhud.feature.Features;
 import sanadianhud.gui.ArrangeScreen;
 import sanadianhud.gui.SettingsScreen;
 
 public final class SanadianHud implements ClientModInitializer {
 	public static final Logger LOGGER = LoggerFactory.getLogger("Sanadian HUD");
+	private static final KeyMapping.Category KEYS = KeyMapping.Category.register(id("main"));
 	private static SanadianHud instance;
 
-	private final KeyMapping settingsKey = new KeyMapping("key.sanadianhud.settings", InputConstants.KEY_U, KeyMapping.Category.register(id("main")));
+	private final KeyMapping settingsKey = new KeyMapping("key.sanadianhud.settings", InputConstants.KEY_U, KEYS);
 	private final Style style = new Style();
 	private final Menus menus = new Menus();
 	private final Chat chat = new Chat();
+	private Features features;
 	private List<Element> elements = List.of();
 	private TabList tabList;
 
@@ -67,6 +71,10 @@ public final class SanadianHud implements ClientModInitializer {
 		return instance.chat;
 	}
 
+	public static Features features() {
+		return instance.features;
+	}
+
 	public static List<Element> elements() {
 		return instance.elements;
 	}
@@ -75,7 +83,13 @@ public final class SanadianHud implements ClientModInitializer {
 	public static List<Group> groups() {
 		List<Group> groups = new ArrayList<>(List.of(instance.style, instance.menus, instance.chat));
 		groups.addAll(instance.elements);
+		groups.addAll(instance.features.all());
 		return groups;
+	}
+
+	/** Called when a totem saved the player. */
+	public static void onTotem() {
+		instance.elements.stream().filter(Alerts.class::isInstance).forEach(alerts -> ((Alerts) alerts).onTotem());
 	}
 
 	public static boolean isSettingsKey(KeyEvent event) {
@@ -105,12 +119,16 @@ public final class SanadianHud implements ClientModInitializer {
 		Pickups pickups = new Pickups();
 		Crosshair crosshair = new Crosshair();
 		Messages messages = new Messages();
-		elements = List.of(tabList, hotbar, bars, info, gear, supplies, effects, compass, bosses, target, sidebar, pickups, keys, crosshair, messages);
+		Alerts alerts = new Alerts();
+		elements = List.of(tabList, hotbar, bars, info, gear, supplies, effects, compass, bosses, target, alerts, sidebar, pickups, keys, crosshair, messages);
+		KeyMappingHelper.registerKeyMapping(settingsKey);
+		features = new Features(KEYS);
 		Config.load(groups());
+		features.register();
 
 		HudElementRegistry.addFirst(id("layout"), (graphics, delta) -> layout(graphics));
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("panels"), (graphics, delta) -> {
-			for (Element element : List.of(info, keys, gear, supplies, compass, target, pickups)) draw(element, graphics, element::drawInPlace);
+			for (Element element : List.of(info, keys, gear, supplies, compass, target, alerts, pickups)) draw(element, graphics, element::drawInPlace);
 		});
 		replace(VanillaHudElements.HOTBAR, hotbar, hotbar::drawInPlace);
 		replace(VanillaHudElements.HEALTH_BAR, bars, bars::drawHealth);
@@ -128,15 +146,16 @@ public final class SanadianHud implements ClientModInitializer {
 		replace(VanillaHudElements.OVERLAY_MESSAGE, messages, messages::drawMessage);
 		replace(VanillaHudElements.CROSSHAIR, crosshair, () -> crosshair.on && crosshair.canDraw(), crosshair::drawCrosshair);
 
-		KeyMappingHelper.registerKeyMapping(settingsKey);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (settingsKey.consumeClick()) if (client.player != null) client.gui.setScreen(new SettingsScreen(style));
 			pickups.tick();
+			alerts.tick();
 		});
 		ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
 			ServerWatch.onJoin();
 			supplies.clear();
 			pickups.clear();
+			alerts.clear();
 			if (Config.isNew()) {
 				save();
 				client.gui.hud.getChat().addClientSystemMessage(Component.translatable("sanadianhud.welcome", settingsKey.getTranslatedKeyMessage()));

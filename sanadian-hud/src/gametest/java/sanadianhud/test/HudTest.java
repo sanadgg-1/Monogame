@@ -1,10 +1,14 @@
 package sanadianhud.test;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.Action;
@@ -67,6 +71,29 @@ abstract class HudTest extends ClientTest {
 			Option.Choice option = option(group, key);
 			option.set(option.choices.indexOf(choice));
 		});
+	}
+
+	/** A key together with Shift, Ctrl or Alt. The game reads those from the event, and the usual test input leaves them out. */
+	protected void pressWith(int modifiers, int key) {
+		context.runOnClient(client -> {
+			for (int action : new int[] {InputConstants.PRESS, InputConstants.RELEASE}) call(client.keyboardHandler, "keyPress", client.getWindow().handle(), action, new KeyEvent(key, 0, modifiers));
+		});
+		context.waitTicks(3);
+	}
+
+	protected void mouseWith(int modifiers, int button, boolean down) {
+		context.runOnClient(client -> call(client.mouseHandler, "onButton", client.getWindow().handle(), new MouseButtonInfo(button, modifiers), down ? InputConstants.PRESS : InputConstants.RELEASE));
+		context.waitTicks(2);
+	}
+
+	private static void call(Object target, String name, Object... arguments) {
+		try {
+			var method = Stream.of(target.getClass().getDeclaredMethods()).filter(m -> m.getName().equals(name) && m.getParameterCount() == arguments.length).findFirst().orElseThrow();
+			method.setAccessible(true);
+			method.invoke(target, arguments);
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
 	}
 
 	protected void shot(String name) {

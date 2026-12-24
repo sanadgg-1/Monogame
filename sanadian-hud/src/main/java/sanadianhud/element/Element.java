@@ -3,10 +3,10 @@ package sanadianhud.element;
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import sanadianhud.Canvas;
-import sanadianhud.Group;
+import sanadianhud.Module;
 
 /** Something on the screen that can be switched off, moved and resized. */
-public abstract class Element extends Group {
+public abstract class Element extends Module {
 	/** Where an element sits until the player moves it. {@link Layout} keeps those at the same place apart. */
 	public enum Home {
 		TOP_LEFT(0, 0), TOP(0.5F, 0), TOP_RIGHT(1, 0), LEFT(0, 0.5F), CENTER(0.5F, 0.5F), RIGHT(1, 0.5F), BOTTOM_LEFT(0, 1), BOTTOM(0.5F, 1), BOTTOM_RIGHT(1, 1);
@@ -30,8 +30,6 @@ public abstract class Element extends Group {
 	protected final Minecraft client = Minecraft.getInstance();
 	public final Home home;
 	private final float standardScale;
-	private final boolean standardOn;
-	public boolean on;
 
 	private boolean moved;
 	private Home anchor;
@@ -49,13 +47,11 @@ public abstract class Element extends Group {
 	protected float height;
 
 	protected Element(String id, String name, String about, Home home, float scale, boolean on) {
-		super(id, name, about);
+		super(id, name, about, on);
 		this.home = home;
 		standardScale = scale;
 		this.scale = scale;
 		anchor = home;
-		standardOn = on;
-		this.on = on;
 	}
 
 	/**
@@ -162,27 +158,24 @@ public abstract class Element extends Group {
 	@Override
 	public void reset() {
 		super.reset();
-		on = standardOn;
 		moveHome();
 	}
 
 	@Override
 	public void save(JsonObject saved) {
-		saved.addProperty("on", on);
+		super.save(saved);
 		if (scale != standardScale) saved.addProperty("scale", scale);
 		if (moved) {
 			saved.addProperty("anchor", anchor.name());
 			saved.addProperty("x", offsetX);
 			saved.addProperty("y", offsetY);
 		}
-		super.save(saved);
 	}
 
 	@Override
 	public void load(JsonObject saved) {
 		super.load(saved);
 		try {
-			if (saved.has("on")) on = saved.get("on").getAsBoolean();
 			if (saved.has("scale")) setScale(saved.get("scale").getAsFloat());
 			if (saved.has("anchor")) {
 				anchor = Home.valueOf(saved.get("anchor").getAsString());

@@ -3,7 +3,7 @@
 	"id": "sanadianhud",
 	"version": "${version}",
 	"name": "Sanadian HUD",
-	"description": "A cleaner screen: tab list, hotbar, health, effects, scoreboard, chat and menus, with themes and a layout editor.",
+	"description": "One look for the whole screen, plus sorting, slot locks, waypoints, zoom, alerts and more.",
 	"license": "All-Rights-Reserved",
 	"environment": "client",
 	"entrypoints": {

@@ -1,5 +1,10 @@
 {
 	"key.category.sanadianhud.main": "Sanadian HUD",
 	"key.sanadianhud.settings": "Open settings",
-	"sanadianhud.welcome": "Sanadian HUD is on. Press %s to change how everything looks."
+	"sanadianhud.welcome": "Sanadian HUD is on. Press %s to change how everything looks.",
+	"key.sanadianhud.sort": "Sort (in a chest or your inventory)",
+	"key.sanadianhud.zoom": "Zoom (hold)",
+	"key.sanadianhud.places": "Waypoints",
+	"key.sanadianhud.light": "Light levels",
+	"key.sanadianhud.bright": "Full brightness"
 }

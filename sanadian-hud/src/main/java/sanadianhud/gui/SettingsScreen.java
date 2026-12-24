@@ -1,60 +1,42 @@
 package sanadianhud.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.function.IntConsumer;
 import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
 import sanadianhud.Canvas;
 import sanadianhud.Canvas.Type;
 import sanadianhud.Colors;
 import sanadianhud.Group;
+import sanadianhud.Module;
 import sanadianhud.Option;
 import sanadianhud.SanadianHud;
-import sanadianhud.Smooth;
 import sanadianhud.Style;
 import sanadianhud.element.Element;
 
 /** Every setting: pages on the left, a card for each thing in the middle, and its options on the right. */
-public final class SettingsScreen extends Screen {
-	private static final int LEFT = InputConstants.MOUSE_BUTTON_LEFT;
-	private static final int RIGHT = InputConstants.MOUSE_BUTTON_RIGHT;
+public final class SettingsScreen extends WindowScreen {
 	private static final float MOST_WIDTH = 440;
 	private static final float MOST_HEIGHT = 292;
-	/** The largest part of the game's window that it covers. */
-	private static final float WIDEST = 0.75F;
-	private static final float HIGHEST = 0.84F;
 	private static final float PAGES_PART = 0.2F;
 	private static final float CARDS_PART = 0.44F;
-	private static final float WINDOW_RADIUS = 5;
-	private static final float HEADER = 34;
 	private static final float PAGE_ROW = 10.5F;
 	private static final float CARD_HEIGHT = 26;
 	private static final float CARD_GAP = 7;
 	private static final float CARD_RADIUS = 5;
 	private static final float PADDING = 7;
-	private static final float SWITCH_WIDTH = 16;
-	private static final float SWITCH_HEIGHT = 9;
 	private static final float DOTS_WIDTH = 16;
 	private static final float SMALL_LINE = 7.5F;
-	private static final float FIELD_HEIGHT = 15;
-	private static final float SCROLL_STEP = 22;
 	private static final int SWATCHES = 4;
 	private static final float SWATCH_ROW = 22;
 	private static final int LONGEST_SEARCH = 32;
@@ -74,17 +56,17 @@ public final class SettingsScreen extends Screen {
 		}
 
 		boolean hasSwitch() {
-			return option == null ? group instanceof Element : option instanceof Option.Toggle;
+			return option == null ? group instanceof Module : option instanceof Option.Toggle;
 		}
 
 		boolean on() {
-			return option == null ? ((Element) group).on : ((Option.Toggle) option).on();
+			return option == null ? ((Module) group).on : ((Option.Toggle) option).on();
 		}
 
 		void flip() {
 			if (option == null) {
-				Element element = (Element) group;
-				element.on = !element.on;
+				Module module = (Module) group;
+				module.on = !module.on;
 			} else {
 				Option.Toggle toggle = (Option.Toggle) option;
 				toggle.set(!toggle.on());
@@ -109,24 +91,19 @@ public final class SettingsScreen extends Screen {
 
 	private record Page(String heading, String name, List<Card> cards) {}
 
-	/** Somewhere that can be clicked, only inside the part of the screen that scrolls with it. */
-	private record Spot(float x, float y, float width, float height, float top, float bottom, IntConsumer click) {
-		boolean has(double mouseX, double mouseY) {
-			return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height && mouseY >= top && mouseY < bottom;
-		}
-	}
-
 	private final List<Page> pages = List.of(
 			options("Look", "Style", "style"),
 			options("Look", "Menus", "menus"),
 			options("Look", "Chat", "chat"),
-			elements("Screen", "Main", "hotbar", "bars", "crosshair", "messages", "boss"),
-			elements("Screen", "Players", "tab", "sidebar", "info"),
-			elements("Screen", "Items", "gear", "supplies", "pickups", "effects"),
-			elements("Screen", "World", "compass", "target", "keys"));
+			modules("Screen", "Main", "hotbar", "bars", "crosshair", "messages", "boss"),
+			modules("Screen", "Players", "tab", "sidebar", "info"),
+			modules("Screen", "Items", "alerts", "gear", "supplies", "pickups", "effects"),
+			modules("Screen", "World", "compass", "target", "keys"),
+			modules("Extras", "Inventory", "sorting", "locks", "refill", "finder", "preview", "facts"),
+			modules("Extras", "Mining", "saver", "besttool", "light"),
+			modules("Extras", "View", "zoom", "outline", "bright", "fire"),
+			modules("Extras", "Travel", "places", "reconnect"));
 	private final String version = FabricLoader.getInstance().getModContainer("sanadianhud").map(mod -> "HUD v" + mod.getMetadata().getVersion().getFriendlyString().replaceFirst("\\+.*", "")).orElse("");
-	private final Map<String, Smooth> switches = new HashMap<>();
-	private final List<Spot> spots = new ArrayList<>();
 	private Page page;
 	private Card open;
 	private String search = "";
@@ -137,26 +114,16 @@ public final class SettingsScreen extends Screen {
 	private float pageHeight;
 	private float cardHeight;
 	private float optionHeight;
-	private float clipTop;
-	private float clipBottom;
 	private Option.Slider dragged;
 	private float dragFrom;
 	private float dragWidth;
 	private Group dragGroup;
 	private boolean draggedChanged;
-	private double mouseX;
-	private double mouseY;
-	private float left;
-	private float top;
-	private float windowWidth;
-	private float windowHeight;
 	private float pagesWidth;
 	private float cardsWidth;
-	/** The window has a size of its own, because it would cover everything at a large GUI scale. */
-	private float scale;
 
 	public SettingsScreen(Group shown) {
-		super(Component.literal("Sanadian HUD"));
+		super(Component.literal("Sanadian HUD"), MOST_WIDTH, MOST_HEIGHT);
 		page = pages.stream().filter(page -> page.cards.stream().anyMatch(card -> card.group == shown)).findFirst().orElse(pages.getFirst());
 		open = page.cards.stream().filter(card -> card.group == shown).findFirst().orElse(page.cards.getFirst());
 	}
@@ -170,67 +137,38 @@ public final class SettingsScreen extends Screen {
 		return new Page(heading, name, group.options().stream().map(option -> new Card(group, option)).toList());
 	}
 
-	private static Page elements(String heading, String name, String... ids) {
+	private static Page modules(String heading, String name, String... ids) {
 		return new Page(heading, name, Stream.of(ids).map(id -> new Card(group(id), null)).toList());
 	}
 
 	@Override
-	public boolean isPauseScreen() {
-		return false;
+	boolean isHolding() {
+		return dragged != null;
 	}
 
 	@Override
-	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {}
-
-	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		int guiScale = minecraft.getWindow().getGuiScale();
-		int pixels = (int) Math.max(Math.min(2, guiScale), Math.min(minecraft.getWindow().getWidth() * WIDEST / MOST_WIDTH, minecraft.getWindow().getHeight() * HIGHEST / MOST_HEIGHT));
-		scale = (float) pixels / guiScale;
-		this.mouseX = mouseX / scale;
-		this.mouseY = mouseY / scale;
-		spots.clear();
-		Canvas canvas = new Canvas(graphics);
-		canvas.push(0, 0, scale);
-		windowWidth = Math.min(width / scale - 12, MOST_WIDTH);
-		windowHeight = Math.min(height / scale - 12, MOST_HEIGHT);
-		left = Math.round((width / scale - windowWidth) / 2);
-		top = Math.round((height / scale - windowHeight) / 2);
+	void content(Canvas canvas, GuiGraphicsExtractor graphics) {
 		pagesWidth = Math.round(windowWidth * PAGES_PART);
 		cardsWidth = Math.round(windowWidth * CARDS_PART);
 		float cardsLeft = left + pagesWidth;
 		float optionsLeft = cardsLeft + cardsWidth;
-		float bottom = top + windowHeight;
-
-		canvas.glow(left, top, windowWidth, windowHeight, WINDOW_RADIUS, 12, 0xA0000000);
-		canvas.round(left, top, windowWidth, windowHeight, WINDOW_RADIUS, Style.WINDOW);
 		canvas.fill(cardsLeft, top + HEADER, cardsWidth, windowHeight - HEADER, Style.DEEP);
 		canvas.fill(left, top + HEADER, windowWidth, 0.7F, Colors.fade(Style.LINE, 0.6F));
 
-		clipTop = top;
-		clipBottom = bottom;
 		canvas.text(Type.TITLE, "SANADIAN", left + 8.5F, top + 14, Style.TEXT);
 		canvas.text(Type.SMALL, version, left + 9, top + 24.5F, 0xFFD0D0D2);
 		search(canvas, cardsLeft + 9, top + 8, cardsWidth - 18);
 
-		clipTop = top + HEADER + 1;
-		clipBottom = bottom;
+		startScroll(graphics);
 		List<Card> cards = cards();
 		cardScroll = Math.clamp(cardScroll, 0, Math.max(0, cards.size() * (CARD_HEIGHT + CARD_GAP) + CARD_GAP - (clipBottom - clipTop)));
-		graphics.enableScissor((int) left, (int) Math.ceil(clipTop), (int) Math.ceil(left + windowWidth), (int) clipBottom);
 		pages(canvas, left + 6);
 		cards(canvas, cards, cardsLeft + 6, cardsWidth - 14);
 		if (!cards.isEmpty() && !cards.contains(open)) open = cards.getFirst();
 		details(canvas, optionsLeft + PADDING + 1, windowWidth - pagesWidth - cardsWidth - 2 * PADDING - 3);
-		graphics.disableScissor();
+		endScroll(graphics);
 		scrollbar(canvas, optionsLeft - 2, cardScroll, cardHeight);
 		scrollbar(canvas, left + windowWidth - 3, optionScroll, optionHeight);
-		canvas.pop();
-	}
-
-	/** Screen pixels per unit of this window. */
-	private float pixels() {
-		return minecraft.getWindow().getGuiScale() * scale;
 	}
 
 	// The header
@@ -347,15 +285,6 @@ public final class SettingsScreen extends Screen {
 		};
 	}
 
-	/** A line around a pill with a dot that slides to the side. */
-	private void toggle(Canvas canvas, String key, boolean on, boolean hot, float x, float middle) {
-		float at = switches.computeIfAbsent(key, name -> new Smooth(18)).to(on ? 1 : 0);
-		int color = Colors.mix(hot ? 0xFFFFFFFF : 0xFFF0F0F0, canvas.style.accent(0.5F), at);
-		float y = middle - SWITCH_HEIGHT / 2;
-		canvas.outline(x, y, SWITCH_WIDTH, SWITCH_HEIGHT, SWITCH_HEIGHT / 2, Math.max(1, Math.round(1.1F * pixels())), color);
-		canvas.round(x + 2.5F + at * (SWITCH_WIDTH - 9), y + 2.5F, 4, 4, 2, color);
-	}
-
 	// The options of the open card
 
 	private void details(Canvas canvas, float x, float detailWidth) {
@@ -368,10 +297,14 @@ public final class SettingsScreen extends Screen {
 			canvas.fill(x, y, detailWidth, 0.7F, Colors.fade(Style.LINE, 0.7F));
 			y = option(canvas, option, x, y + 6, detailWidth) + 6;
 		}
-		if (open.option == null && ((Element) open.group).movable()) {
+		if (open.group instanceof Element element && element.movable()) {
 			canvas.fill(x, y, detailWidth, 0.7F, Colors.fade(Style.LINE, 0.7F));
 			y += 6;
 			button(canvas, "Move or resize", x, y, detailWidth, () -> minecraft.gui.setScreen(new ArrangeScreen()));
+			y += FIELD_HEIGHT + 4;
+		}
+		if (open.group == SanadianHud.features().places) {
+			button(canvas, "Open the list", x, y, detailWidth, () -> minecraft.gui.setScreen(new PlacesScreen(SanadianHud.features().places)));
 			y += FIELD_HEIGHT + 4;
 		}
 		if (!open.hasSwitch() || !open.options().isEmpty()) {
@@ -509,41 +442,11 @@ public final class SettingsScreen extends Screen {
 		return y + FIELD_HEIGHT;
 	}
 
-	private void button(Canvas canvas, String text, float x, float y, float buttonWidth, Runnable click) {
-		boolean hot = add(x, y, buttonWidth, FIELD_HEIGHT, button -> click.run());
-		canvas.round(x, y, buttonWidth, FIELD_HEIGHT, 4, hot ? 0xFF434343 : Style.FIELD);
-		canvas.centered(Type.MEDIUM, text, x + buttonWidth / 2, y + FIELD_HEIGHT / 2, Style.TEXT);
-	}
-
-	private void scrollbar(Canvas canvas, float x, float scroll, float contentHeight) {
-		float room = clipBottom - clipTop;
-		if (contentHeight <= room) return;
-		float barHeight = Math.max(12, room * room / contentHeight);
-		canvas.round(x, clipTop + scroll / (contentHeight - room) * (room - barHeight), 2, barHeight, 1, 0xFF45454A);
-	}
-
-	/** Returns whether the mouse is over it. */
-	private boolean add(float x, float y, float spotWidth, float spotHeight, IntConsumer click) {
-		Spot spot = new Spot(x, y, spotWidth, spotHeight, clipTop, clipBottom, click);
-		spots.add(spot);
-		return dragged == null && spot.has(mouseX, mouseY);
-	}
-
 	// Input
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		if (event.button() != LEFT && event.button() != RIGHT) return false;
-		mouseX = event.x() / scale;
-		mouseY = event.y() / scale;
+	void clicking() {
 		searching = false;
-		for (Spot spot : List.copyOf(spots)) {
-			if (!spot.has(mouseX, mouseY)) continue;
-			spot.click.accept(event.button());
-			minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.2F, 0.15F));
-			return true;
-		}
-		return false;
 	}
 
 	@Override
