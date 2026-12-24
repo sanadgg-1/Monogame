@@ -1,0 +1,34 @@
+# Auto Replant
+
+A client-side Fabric mod for Minecraft 26.3. Chop a tree and it puts saplings from your inventory back where the trunk stood.
+
+## Install
+
+1. Install Fabric Loader for 26.3.
+2. Put [`auto-replant-26.3.jar`](download/auto-replant-26.3.jar) and Fabric API for 26.3 in your `mods` folder.
+
+The server does not need the mod.
+
+## Use
+
+- Chop trees as usual with saplings anywhere in your inventory. What you hold stays in your hand.
+- A thick trunk, such as a big spruce, gets four saplings once all four bottom logs are gone. If you walk off with some logs still standing, the free spots are planted first.
+- Each kind of wood gets its own sapling. Crimson and warped stems get fungus.
+- If you run out, the mod remembers the empty spots for ten minutes. Pick up more saplings and walk past to fill them.
+- It also works when a tree felling plugin takes the whole tree at once.
+- Sneak while chopping to leave a spot empty.
+- Press `N` to turn the mod on or off. You can change the key in Controls.
+
+It replants any upright log that stood on ground where its sapling can grow, so log walls on grass count too. Sneak or turn the mod off before you take those down. Stripped logs, logs on their side and mangroves on roots are left alone.
+
+To hide the messages above the hotbar, set `messages` to `false` in `config/autoreplant.json` and restart the game.
+
+## Build
+
+Needs Java 25. The jar lands in `build/libs`.
+
+```
+./gradlew build
+```
+
+`./gradlew runClientGameTest` chops trees in a real client on a real server and checks what grows back.
