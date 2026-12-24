@@ -75,7 +75,8 @@ public final class BuildClientTest extends WorkerTest {
 			String pillar = "stone;0,1,0 stone;0,2,0 stone;1,2,0 ";
 			sample("things that look up from below or float", pillar + "observer[facing=up]", pillar + "piston[facing=down]", pillar + "dropper[facing=down]", pillar + "crafter[orientation=down_east]", "1,2,1 glowstone", "1,1,1 oak_stairs[facing=west,half=top]",
 					"0,2,0 oak_log[axis=x];1,2,0 oak_log[axis=x];2,2,0 oak_log[axis=x]");
-			if (isChosen("house")) house();
+			if (isChosen("house")) house("a house", false);
+			if (isChosen("roof")) house("a roof", true);
 			if (!isChosen("small")) return;
 			clears();
 			fetches();
@@ -186,8 +187,12 @@ public final class BuildClientTest extends WorkerTest {
 		context.runOnClient(client -> Schematic.removeAll());
 	}
 
-	/** A small house with a floor, windows, furniture and a roof that can't be reached from the ground, with all materials in chests. */
-	private void house() {
+	/**
+	 * A small house with a floor, windows, furniture and a roof that can't be reached from the ground, with all materials in chests.
+	 *
+	 * @param begun whether everything below the roof stands already
+	 */
+	private void house(String name, boolean begun) {
 		fresh(0.5, 0.5, 0);
 		wanted.clear();
 		int lastX = 8;
@@ -220,6 +225,9 @@ public final class BuildClientTest extends WorkerTest {
 		draw(7, 3, 3, "wall_torch[facing=west]");
 		context.waitTicks(5);
 		placeCopy();
+		if (begun) wanted.forEach((pos, state) -> {
+			if (pos.getY() <= ORIGINAL.getY() + eaves && !state.is(Blocks.SPRUCE_STAIRS)) set(pos.subtract(ORIGINAL).offset(COPY), state);
+		});
 		List<ItemStack> materials = materials();
 		List<BlockPos> chests = List.of(new BlockPos(-3, 101, 2), new BlockPos(-3, 101, 5));
 		chests.forEach(chest -> set(chest, Blocks.BARREL));
@@ -230,16 +238,16 @@ public final class BuildClientTest extends WorkerTest {
 		context.waitTicks(5);
 		System.out.println("RESULT state the house has " + wanted.size() + " blocks");
 		start(Build::new);
-		await("a house", 9000);
+		await(name, 9000);
 		command("gamemode spectator @p");
 		command("tp @p 6 107 -3 0 25");
 		context.waitTicks(10);
-		context.takeScreenshot("build-house");
+		context.takeScreenshot(name.replace("a ", "build-"));
 		command("gamemode survival @p");
 		List<String> differences = differences();
 		differences.stream().limit(20).forEach(difference -> System.out.println("RESULT state " + difference));
-		check("the house stands exactly like in the schematic", differences::isEmpty);
-		check("the house: nothing is left over", () -> server.computeOnServer(s -> dropped()) == 0 && blocks(COPY.offset(-6, 0, -4), COPY.offset(28, 14, 9), Blocks.DIRT) == 0);
+		check(name + " stands exactly like in the schematic", differences::isEmpty);
+		check(name + ": nothing is left over", () -> server.computeOnServer(s -> dropped()) == 0 && blocks(COPY.offset(-6, 0, -4), COPY.offset(28, 14, 9), Blocks.DIRT) == 0);
 		context.runOnClient(client -> Schematic.removeAll());
 	}
 

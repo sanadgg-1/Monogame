@@ -12,6 +12,31 @@ public interface Goal {
 	/** About how far it still is, never more than it really is. */
 	double left(BlockPos feet);
 
+	/** Whether to take only ways that also lead back, and no run-up, such as on top of a building. */
+	default boolean careful() {
+		return false;
+	}
+
+	/** The same goal, but carefully. */
+	static Goal carefully(Goal goal) {
+		return new Goal() {
+			@Override
+			public boolean reached(BlockPos feet) {
+				return goal.reached(feet);
+			}
+
+			@Override
+			public double left(BlockPos feet) {
+				return goal.left(feet);
+			}
+
+			@Override
+			public boolean careful() {
+				return true;
+			}
+		};
+	}
+
 	/** Any place within some blocks of a spot. */
 	static Goal near(BlockPos spot, double within) {
 		return new Goal() {

@@ -33,6 +33,7 @@ public final class ErrandsClientTest extends WorkerTest {
 		joined(() -> {
 			flat();
 			maze();
+			tight();
 			chasm();
 			stops();
 			eats();
@@ -68,6 +69,39 @@ public final class ErrandsClientTest extends WorkerTest {
 		await("a walk through a door and up the stairs", 500);
 		check("it is on the roof", () -> isAt(22.5, 104, 5.5, 2.2));
 		check("the door is closed again", () -> server.computeOnServer(s -> !level().getBlockState(new BlockPos(6, 101, 9)).getValue(BlockStateProperties.OPEN)));
+	}
+
+	/** Starts that are not in the middle of a block, and thin things in the way. */
+	private void tight() {
+		// In the doorway of a closed iron door, with the way behind it.
+		fresh(0.5, 0.5, -90);
+		for (DoubleBlockHalf half : DoubleBlockHalf.values()) {
+			set(new BlockPos(3, half == DoubleBlockHalf.LOWER ? 101 : 102, 0), Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.WEST).setValue(DoorBlock.HALF, half));
+		}
+		command("tp @p 3.5 101 0.5 -90 0");
+		context.waitTicks(5);
+		start(() -> new GoTo("behind the iron door", new BlockPos(9, 101, 0)));
+		await("a walk out of a doorway", 200);
+		check("it goes around a closed iron door", () -> isAt(9.5, 101, 0.5, 2.2));
+		fresh(0.5, 0.5, -90);
+		command("fill 4 101 -12 5 101 11 minecraft:turtle_egg[eggs=4]");
+		start(() -> new GoTo("behind the turtle eggs", new BlockPos(9, 101, 0)));
+		await("a walk around turtle eggs", 400);
+		check("it steps on no turtle egg", () -> isAt(9.5, 101, 0.5, 2.2) && blocks(new BlockPos(4, 101, -12), new BlockPos(5, 101, 11), Blocks.TURTLE_EGG) == 48);
+		// On the low half of stairs.
+		fresh(0.5, 0.5, 0);
+		command("fill -3 101 4 3 101 8 minecraft:stone");
+		for (int x = -3; x <= 3; x++) set(new BlockPos(x, 101, 3), Blocks.STONE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH));
+		command("tp @p 0.5 101.5 3.15 0 0");
+		context.waitTicks(5);
+		start(() -> new GoTo("the top", new BlockPos(2, 102, 7)));
+		await("a walk from the low half of stairs", 150);
+		check("it gets up from there", () -> isAt(2.5, 102, 7.5, 2.2));
+		command("tp @p 0.5 101.5 3.15 0 0");
+		context.waitTicks(5);
+		start(() -> new GoTo("the ground", new BlockPos(0, 101, -6)));
+		await("a walk down from the low half of stairs", 150);
+		check("it gets down from there", () -> isAt(0.5, 101, -5.5, 2.2));
 	}
 
 	/** A deep hole with a detour, and lava. */

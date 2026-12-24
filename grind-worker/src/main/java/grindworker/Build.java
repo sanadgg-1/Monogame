@@ -1,9 +1,11 @@
 package grindworker;
 
 import grindworker.Likeness.Step;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -22,6 +24,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
@@ -54,6 +57,10 @@ public final class Build extends Job {
 	private static final int TOWER_TARGETS = 8;
 	private static final long NANOS_PER_TICK = 15_000_000;
 	private static final int REACH = 5;
+	/** How far it walks around on top of a building before it climbs somewhere else. */
+	private static final int STROLL = 16;
+	private static final int MOST_WAY_BACK = 3000;
+	private static final int DROP_TICKS = 15;
 	private static final int LONGEST_HELP = 12;
 	private static final int CLEAN_UP_RANGE = 5;
 	private static final int MOST_HELP_FOR_NOTHING = 12;
@@ -121,6 +128,10 @@ public final class Build extends Job {
 	private int enough;
 	private BlockPos towerBase;
 	private int height;
+	/** Whether everything up here is done, and it goes back to the top of the pillar. */
+	private boolean returning;
+	/** What would cut off the way back to the pillar if it was done from up here. */
+	private final Set<BlockPos> notFromUp = new HashSet<>();
 	/** When the player got to the top. */
 	private int topAt;
 	/** Spots where a pillar did not work out. */
@@ -232,7 +243,6 @@ public final class Build extends Job {
 			switch (next(pos)) {
 				case NOTHING -> open.remove(pos);
 				case PLACE -> {
-					debug("server refused " + pos.toShortString());
 					if (refusals.merge(pos, 1, Integer::sum) >= MOST_REFUSALS) given.add(pos);
 				}
 				default -> {}
@@ -314,6 +324,7 @@ public final class Build extends Job {
 		near.sort(Comparator.<BlockPos>comparingInt(BlockPos::getY).thenComparingDouble(pos -> pos.distToCenterSqr(stance.eyes())));
 		int tries = 0;
 		for (BlockPos pos : near) {
+			if (notFromUp.contains(pos)) continue;
 			Step next = next(pos);
 			if (next == Step.NOTHING) {
 				if (!pending.containsKey(pos)) open.remove(pos);
@@ -325,6 +336,10 @@ public final class Build extends Job {
 				tryAgainAt.put(pos, ticks + TRY_AGAIN_TICKS);
 				continue;
 			}
+			if (height > 0 && !leavesWayBack(pos, next)) {
+				notFromUp.add(pos);
+				continue;
+			}
 			target = pos;
 			step = next;
 			goal = null;
@@ -334,6 +349,13 @@ public final class Build extends Job {
 		}
 		// Blocks on their way to the server may open up new places.
 		return false;
+	}
+
+	/** Whether the player still gets to the top of their pillar once this is done. */
+	private boolean leavesWayBack(BlockPos pos, Step step) {
+		if (step != Step.PLACE && step != Step.WRONG) return true;
+		BlockState then = step == Step.WRONG ? Blocks.AIR.defaultBlockState() : helpers.contains(pos) ? Blocks.DIRT.defaultBlockState() : wanted(pos);
+		return new PathFinder(new Terrain(client.level, pos, then), Walker.start(player()), Goal.carefully(Goal.near(towerBase.above(height), 0))).runAll(MOST_WAY_BACK);
 	}
 
 	/** @return whether it goes on with this target */
@@ -369,6 +391,7 @@ public final class Build extends Job {
 
 	private boolean acted() {
 		lastAction = ticks;
+		returning = false;
 		// A repeater may need another click, but not before the server has answered.
 		pending.put(target, step == Step.PLACE || step == Step.ADD && next(target) == Step.NOTHING ? ticks : ticks - VERIFY_TICKS + 8);
 		for (Direction side : Direction.values()) {
@@ -379,7 +402,6 @@ public final class Build extends Job {
 	}
 
 	private boolean later() {
-		debug("later " + step + " " + target.toShortString());
 		lastMiss = ticks;
 		tryAgainAt.put(target, ticks + TRY_AGAIN_TICKS);
 		if (misses.merge(target, 1, Integer::sum) >= MOST_MISSES) given.add(target);
@@ -389,25 +411,31 @@ public final class Build extends Job {
 	// Getting to the next place
 
 	private void travel() {
-		if (height > 0) {
-			// What did not work the first time gets another try before the way down.
-			if (lastMiss >= topAt && ticks - lastMiss <= TRY_AGAIN_TICKS) return;
-			if (lastAction < topAt) badTowers.add(towerBase);
-			phase = Phase.DOWN;
-			return;
-		}
+		boolean up = height > 0;
+		// What did not work the first time gets another try before the way down.
+		if (up && lastMiss >= topAt && ticks - lastMiss <= TRY_AGAIN_TICKS) return;
 		if (goal == null) {
 			if (!pending.isEmpty() && pending.values().stream().allMatch(at -> ticks - at < 5)) return;
-			List<BlockPos> targets = targets();
-			if (targets.isEmpty()) {
+			List<BlockPos> targets = up && returning ? List.of() : targets();
+			if (up) {
+				returning = targets.isEmpty();
+				goal = Goal.carefully(returning ? Goal.near(towerBase.above(height), 0) : goal(targets));
+			} else if (targets.isEmpty()) {
 				nothingLeft();
 				return;
+			} else {
+				goal = goal(targets);
 			}
-			goal = goal(targets);
 		}
 		switch (walker.go(goal)) {
 			case WALKING -> {}
 			case THERE -> {
+				if (up && returning) {
+					goal = null;
+					if (lastAction < topAt) badTowers.add(towerBase);
+					phase = Phase.DOWN;
+					return;
+				}
 				// The way is planned for the middle of the block, and at the edge of the reach every bit counts.
 				if (arrivals > 0 && ++centering < MOST_CENTERING && !walker.center(feet(), 0.1)) return;
 				centering = 0;
@@ -417,8 +445,12 @@ public final class Build extends Job {
 			}
 			case STUCK -> {
 				goal = null;
+				if (up) {
+					if (returning) leaveTower();
+					returning = true;
+					return;
+				}
 				List<BlockPos> targets = targets();
-				debug("stuck, targets " + targets.stream().map(BlockPos::toShortString).toList());
 				if (!targets.isEmpty() && !planTower(targets)) given.addAll(targets);
 			}
 		}
@@ -426,15 +458,26 @@ public final class Build extends Job {
 
 	private void giveUpNearest() {
 		arrivals = 0;
-		debug("gives up nearest " + targets().stream().findFirst());
 		targets().stream().findFirst().ifPresent(given::add);
 	}
 
-	/** The next places to work on: the lowest first, then the nearest. */
+	/** There is no way back to the pillar. It goes away with the other blocks that only helped. */
+	private void leaveTower() {
+		for (int up = 0; up < height; up++) {
+			helpers.add(towerBase.above(up));
+			if (removing) open.add(towerBase.above(up));
+		}
+		height = 0;
+		notFromUp.clear();
+	}
+
+	/** The next places to work on: the lowest first, then the nearest. On top of a pillar only what may be in reach from up there. */
 	private List<BlockPos> targets() {
 		List<BlockPos> possible = new ArrayList<>();
 		int lowest = Integer.MAX_VALUE;
+		BlockPos feet = feet();
 		for (BlockPos pos : open) {
+			if (height > 0 && (removing || notFromUp.contains(pos) || pos.getY() < feet.getY() - 2 || Math.hypot(pos.getX() - feet.getX(), pos.getZ() - feet.getZ()) > STROLL)) continue;
 			if (pos.getY() - 1 > lowest || !isPossible(pos, next(pos))) continue;
 			lowest = Math.min(lowest, pos.getY());
 			possible.add(pos);
@@ -531,7 +574,6 @@ public final class Build extends Job {
 				helped.put(pos, side + 1);
 				List<BlockPos> way = helpTo(pos, pos.relative(sides.get(side)), most);
 				if (way.isEmpty()) continue;
-				debug("helps " + pos.toShortString() + " with " + way.stream().map(BlockPos::toShortString).toList());
 				helpers.addAll(way);
 				open.addAll(way);
 				given.remove(pos);
@@ -573,12 +615,8 @@ public final class Build extends Job {
 		return List.of();
 	}
 
-	private void debug(String what) {
-		GrindWorker.LOGGER.info("RESULT debug {} {}, at {}, left {}, given {}", ticks, what, player().position(), left(), given.size());
-	}
 
 	private void removeHelpers() {
-		debug("remove helpers " + removing);
 		if (!removing) {
 			removing = true;
 			tryAgainAt.clear();
@@ -597,6 +635,8 @@ public final class Build extends Job {
 	}
 
 	private void cleanUp() {
+		// What was dug out last needs a moment to drop.
+		if (ticks - lastAction < DROP_TICKS) return;
 		while (!cleanUp.isEmpty()) {
 			if (pickup.collect(cleanUp.getLast(), CLEAN_UP_RANGE, Tower::isSpare)) return;
 			cleanUp.removeLast();
@@ -642,11 +682,19 @@ public final class Build extends Job {
 		}
 	}
 
-	/** How many places in reach of these eyes are not right yet. */
+	/** How much could be done from these eyes. Every block placed holds the ones beside it. */
 	private int openAround(Vec3 eyes) {
-		int found = 0;
+		Set<BlockPos> near = new HashSet<>();
 		for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(eyes).offset(-REACH, -REACH, -REACH), BlockPos.containing(eyes).offset(REACH, REACH, REACH))) {
-			if (open.contains(pos) && pos.distToCenterSqr(eyes) < 20 && isTurnedRight(pos, eyes)) found++;
+			if (open.contains(pos) && pos.distToCenterSqr(eyes) < 20 && isTurnedRight(pos, eyes)) near.add(pos.immutable());
+		}
+		Deque<BlockPos> next = new ArrayDeque<>(near.stream().filter(this::hasNeighbor).toList());
+		near.removeAll(next);
+		int found = 0;
+		while (!next.isEmpty()) {
+			BlockPos pos = next.poll();
+			found++;
+			for (Direction side : Direction.values()) if (near.remove(pos.relative(side))) next.add(pos.relative(side));
 		}
 		return found;
 	}
@@ -677,7 +725,6 @@ public final class Build extends Job {
 				}
 				enough = (best * 3 + 3) / 4;
 				goal = Goal.any(towers.entrySet().stream().filter(tower -> tower.getValue().open() >= enough).map(Map.Entry::getKey).toList());
-				debug("best tower has " + best + " for " + towerTargets.stream().map(BlockPos::toShortString).toList());
 			}
 			switch (walker.go(goal)) {
 				case WALKING -> {}
@@ -706,6 +753,8 @@ public final class Build extends Job {
 		phase = Phase.BUILD;
 		goal = null;
 		topAt = ticks;
+		returning = false;
+		notFromUp.clear();
 		tryAgainAt.clear();
 	}
 

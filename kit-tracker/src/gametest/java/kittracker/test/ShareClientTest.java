@@ -1,5 +1,6 @@
 package kittracker.test;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import java.util.Map;
 import kittracker.Kit;
@@ -7,6 +8,7 @@ import kittracker.KitCode;
 import kittracker.KitTracker;
 import kittracker.Tracker;
 import kittracker.Trader;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
@@ -151,6 +153,8 @@ public final class ShareClientTest extends ClientTest {
 
 	/** A villager with its workstation next to it, on a day that goes on. */
 	private void restocks() {
+		// Stick Trader would sell the sticks before this test does.
+		if (FabricLoader.getInstance().isModLoaded("sticktrader")) context.getInput().pressKey(InputConstants.KEY_H);
 		command("time set 2500");
 		command("gamerule advance_time true");
 		BlockPos table = new BlockPos(-4, 101, 6);

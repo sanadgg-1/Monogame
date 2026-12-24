@@ -76,11 +76,11 @@ public final class Walker {
 			path = search.path();
 			complete = search.isFound();
 			search = null;
-			index = Math.min(1, path.size() - 1);
+			index = path.getFirst().cell().floor() > player.getY() + 0.1 && path.getFirst().cell().kind() == Kind.STAND ? 0 : Math.min(1, path.size() - 1);
 			onStep = 0;
 			if (!complete) {
 				double left = goal.left(path.getLast().pos());
-				if (left > closest - PROGRESS) return stuck();
+				if (goal.careful() || left > closest - PROGRESS) return stuck();
 				closest = left;
 			}
 		}
@@ -93,10 +93,13 @@ public final class Walker {
 	}
 
 	/** The block to start from. Next to a wall or an edge that is not always the one below the player. */
-	private static BlockPos start(LocalPlayer player) {
+	static BlockPos start(LocalPlayer player) {
 		BlockPos feet = Terrain.feet(player.getX(), player.getY(), player.getZ());
 		Terrain terrain = new Terrain(player.level());
 		if (terrain.at(feet).kind() != Kind.AIR && terrain.at(feet).kind() != Kind.WALL) return feet;
+		// On the low half of stairs, or on the edge of something else that is higher in its middle.
+		Cell above = terrain.at(feet.above());
+		if (above.kind() == Kind.STAND && above.floor() > player.getY() && above.floor() - player.getY() <= Terrain.STEP) return feet.above();
 		BlockPos best = feet;
 		double nearest = Double.MAX_VALUE;
 		for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-1, 0, -1), feet.offset(1, 0, 1))) {
@@ -142,7 +145,7 @@ public final class Walker {
 		} else if (rise > Terrain.STEP && player.onGround() && (away < 1.2 || player.horizontalCollision)) {
 			body.jump();
 		}
-		if (config.sprint && player.getFoodData().getFoodLevel() >= SPRINT_FROM_FOOD && isStraight()) body.sprint();
+		if (config.sprint && !goal.careful() && player.getFoodData().getFoodLevel() >= SPRINT_FROM_FOOD && isStraight()) body.sprint();
 		return State.WALKING;
 	}
 

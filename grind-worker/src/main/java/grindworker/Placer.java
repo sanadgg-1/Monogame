@@ -133,8 +133,8 @@ public final class Placer {
 		if (hit == null || body.steadyFor() < 1) return State.PLACING;
 		BlockState result = result(Stance.now(player), pos, hit, player.getMainHandItem());
 		if (result == null || !good.test(result)) {
-			// Look for another spot, unless the view is still turning.
-			if (body.steadyFor() > 3) {
+			// Look for another spot, unless the view is still turning. In the first tick it has not even begun to.
+			if (aimedFor > 0 && body.steadyFor() > 3) {
 				refused.add(aim.spot());
 				aim = null;
 			}

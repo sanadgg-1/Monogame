@@ -46,8 +46,23 @@ final class Terrain {
 	final Level level;
 	private final Long2ObjectOpenHashMap<Cell> cells = new Long2ObjectOpenHashMap<>();
 
+	/** A block that is not there, or not yet. */
+	private final BlockPos imagined;
+	private final BlockState instead;
+
 	Terrain(Level level) {
+		this(level, null, null);
+	}
+
+	/** The way it would be with one block changed. */
+	Terrain(Level level, BlockPos imagined, BlockState instead) {
 		this.level = level;
+		this.imagined = imagined;
+		this.instead = instead;
+	}
+
+	private BlockState state(BlockPos pos) {
+		return pos.equals(imagined) ? instead : level.getBlockState(pos);
 	}
 
 	/** The block that a player with these feet stands in, also on farmland and slabs. */
@@ -61,10 +76,10 @@ final class Terrain {
 
 	private Cell look(BlockPos pos) {
 		if (!level.isLoaded(pos) || level.isOutsideBuildHeight(pos)) return WALL;
-		BlockState here = opened(level.getBlockState(pos));
-		BlockState above = opened(level.getBlockState(pos.above()));
+		BlockState here = opened(state(pos));
+		BlockState above = opened(state(pos.above()));
 		if (isDanger(here) || isDanger(above)) return WALL;
-		boolean door = here != level.getBlockState(pos) || above != level.getBlockState(pos.above());
+		boolean door = here != state(pos) || above != state(pos.above());
 		if (here.getFluidState().is(FluidTags.WATER)) {
 			if (above.getFluidState().is(FluidTags.WATER) || !isFree(pos, pos.getY(), pos.getY() + HEIGHT)) return WALL;
 			return new Cell(Kind.WATER, pos.getY() + 0.3, 1.5 + nearDanger(pos), door, false);
@@ -74,7 +89,7 @@ final class Terrain {
 		double inside = top(shape(here, pos));
 		if (inside > LOW) return WALL;
 		BlockPos under = pos.below();
-		BlockState ground = level.getBlockState(under);
+		BlockState ground = state(under);
 		double floor = pos.getY() + inside;
 		if (inside == 0) {
 			double top = top(shape(ground, under));
@@ -82,6 +97,8 @@ final class Terrain {
 			if (top <= LOW) return isFree(pos, pos.getY(), pos.getY() + HEIGHT) ? new Cell(Kind.AIR, pos.getY(), 0, door, false) : WALL;
 			floor = under.getY() + top;
 		}
+		// They break under feet.
+		if (here.is(Blocks.TURTLE_EGG) || ground.is(Blocks.TURTLE_EGG)) return WALL;
 		if (isHot(ground) || !isFree(pos, floor, floor + HEIGHT)) return WALL;
 		double cost = nearDanger(pos) + (door ? 3 : 0);
 		if (here.getBlock() instanceof BasePressurePlateBlock || here.is(Blocks.TRIPWIRE)) cost += 20;
@@ -94,9 +111,34 @@ final class Terrain {
 	boolean isFree(BlockPos pos, double from, double to) {
 		for (int y = (int) Math.floor(from + SMALL) - 1; y < to - SMALL; y++) {
 			BlockPos at = new BlockPos(pos.getX(), y, pos.getZ());
-			BlockState state = opened(level.getBlockState(at));
+			BlockState state = opened(state(at));
 			if (state.isAir()) continue;
 			for (AABB box : shape(state, at).toAabbs()) if (isInMiddle(box) && y + box.minY < to - SMALL && y + box.maxY > from + SMALL) return false;
+		}
+		return true;
+	}
+
+	/** Whether nothing thin, such as a closed door, stands between a block and the one beside it. Only the edges, the middles are for others to check. */
+	boolean isOpenBetween(BlockPos pos, Direction side, double floor) {
+		return isEdgeFree(pos, side, floor) && isEdgeFree(pos.relative(side), side.getOpposite(), floor);
+	}
+
+	private boolean isEdgeFree(BlockPos pos, Direction side, double floor) {
+		for (int y = (int) Math.floor(floor + SMALL); y < floor + HEIGHT - SMALL; y++) {
+			BlockPos at = new BlockPos(pos.getX(), y, pos.getZ());
+			BlockState state = opened(state(at));
+			if (state.isAir()) continue;
+			for (AABB box : shape(state, at).toAabbs()) {
+				if (y + box.minY >= floor + HEIGHT - SMALL || y + box.maxY <= floor + SMALL) continue;
+				boolean across = side.getAxis() == Direction.Axis.X ? box.maxZ > EDGE + SMALL && box.minZ < 1 - EDGE - SMALL : box.maxX > EDGE + SMALL && box.minX < 1 - EDGE - SMALL;
+				boolean along = switch (side) {
+					case EAST -> box.maxX > 1 - EDGE + SMALL;
+					case WEST -> box.minX < EDGE - SMALL;
+					case SOUTH -> box.maxZ > 1 - EDGE + SMALL;
+					default -> box.minZ < EDGE - SMALL;
+				};
+				if (across && along) return false;
+			}
 		}
 		return true;
 	}
@@ -127,9 +169,9 @@ final class Terrain {
 	private double nearDanger(BlockPos pos) {
 		double cost = 0;
 		for (Direction side : Direction.Plane.HORIZONTAL) {
-			if (isDanger(level.getBlockState(pos.relative(side))) || isLava(level.getBlockState(pos.relative(side).below()))) cost += 8;
+			if (isDanger(state(pos.relative(side))) || isLava(state(pos.relative(side).below()))) cost += 8;
 		}
-		return isLava(level.getBlockState(pos.below())) ? cost + 8 : cost;
+		return isLava(state(pos.below())) ? cost + 8 : cost;
 	}
 
 	static boolean isLava(BlockState state) {

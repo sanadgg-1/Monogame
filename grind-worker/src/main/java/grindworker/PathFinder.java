@@ -82,6 +82,12 @@ final class PathFinder {
 		return false;
 	}
 
+	/** Searches to the end, for short ways. @return whether there is one */
+	boolean runAll(int most) {
+		while (visited < most && found == null && !open.isEmpty()) run();
+		return isFound();
+	}
+
 	boolean isFound() {
 		return found != null;
 	}
@@ -103,18 +109,23 @@ final class PathFinder {
 			switch (there.kind()) {
 				case STAND, LADDER -> {
 					double rise = there.floor() - cell.floor();
+					if (!terrain.isOpenBetween(pos, side, Math.max(there.floor(), cell.floor()))) continue;
 					if (cell.kind() == Kind.WATER || cell.kind() == Kind.LADDER || rise <= Terrain.STEP || rise <= Terrain.JUMP && canRise(pos, cell, there.floor())) reach(node, next, there, 1);
 				}
-				case WATER -> reach(node, next, there, 1);
-				case AIR -> fall(node, next);
-				case WALL -> climb(node, next.above());
+				case WATER -> {
+					if (terrain.isOpenBetween(pos, side, Math.max(there.floor(), cell.floor()))) reach(node, next, there, 1);
+				}
+				case AIR -> {
+					if (terrain.isOpenBetween(pos, side, cell.floor())) fall(node, next);
+				}
+				case WALL -> climb(node, next.above(), side);
 			}
 		}
 		if (cell.kind() == Kind.LADDER) {
 			Cell above = terrain.at(pos.above());
 			if (above.kind() == Kind.LADDER) reach(node, pos.above(), above, 1.5);
 			// Off the top of the ladder.
-			else if (above.kind() == Kind.AIR || above.kind() == Kind.STAND) for (Direction side : Direction.Plane.HORIZONTAL) climb(node, pos.above().relative(side));
+			else if (above.kind() == Kind.AIR || above.kind() == Kind.STAND) for (Direction side : Direction.Plane.HORIZONTAL) climb(node, pos.above().relative(side), side);
 			Cell below = terrain.at(pos.below());
 			if (below.kind() == Kind.LADDER || below.kind() == Kind.WATER) reach(node, pos.below(), below, 1.5);
 		}
@@ -124,7 +135,9 @@ final class PathFinder {
 			BlockPos next = pos.relative(side).relative(other);
 			Cell there = terrain.at(next);
 			if (there.kind() != Kind.STAND || there.door() || Math.abs(there.floor() - cell.floor()) > 0.5) continue;
-			if (isOpen(pos.relative(side), cell) && isOpen(pos.relative(other), cell)) reach(node, next, there, DIAGONAL);
+			double floor = Math.max(there.floor(), cell.floor());
+			if (isOpen(pos.relative(side), cell) && isOpen(pos.relative(other), cell) && terrain.isOpenBetween(pos, side, floor) && terrain.isOpenBetween(pos, other, floor)
+					&& terrain.isOpenBetween(pos.relative(side), other, floor) && terrain.isOpenBetween(pos.relative(other), side, floor)) reach(node, next, there, DIAGONAL);
 		}
 	}
 
@@ -138,22 +151,23 @@ final class PathFinder {
 		return terrain.isFree(pos, cell.floor() + Terrain.SMALLEST_RISE, floor + Terrain.HEIGHT);
 	}
 
-	private void climb(Node node, BlockPos next) {
+	private void climb(Node node, BlockPos next, Direction side) {
 		Cell there = terrain.at(next);
 		if (there.kind() != Kind.STAND && there.kind() != Kind.LADDER) return;
 		double rise = there.floor() - node.cell.floor();
 		double most = node.cell.kind() == Kind.WATER ? 1 : Terrain.JUMP;
-		if (rise <= most && canRise(node.pos, node.cell, there.floor())) reach(node, next, there, 2);
+		if (rise <= most && terrain.isOpenBetween(node.pos, side, there.floor()) && canRise(node.pos, node.cell, there.floor())) reach(node, next, there, 2);
 	}
 
 	private void fall(Node node, BlockPos next) {
-		for (int down = 1; down <= DROP + 1; down++) {
+		int most = goal.careful() ? 1 : DROP;
+		for (int down = 1; down <= most + 1; down++) {
 			BlockPos pos = next.below(down);
 			Cell cell = terrain.at(pos);
 			if (cell.kind() == Kind.AIR) continue;
 			if (cell.kind() == Kind.WALL) return;
 			double drop = node.cell.floor() - cell.floor();
-			if (cell.kind() == Kind.STAND && (drop > DROP + 0.1 || cell.soft() && drop > 0.5)) return;
+			if (cell.kind() == Kind.STAND && (drop > most + 0.1 || cell.soft() && drop > 0.5)) return;
 			reach(node, pos, cell, 1 + down * 0.5);
 			return;
 		}

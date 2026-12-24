@@ -4,11 +4,14 @@ import grindworker.Config;
 import grindworker.GrindWorker;
 import grindworker.Job;
 import grindworker.Worker;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -20,6 +23,8 @@ import testtools.ClientTest;
 /** Starts jobs and looks at what they made of the world. */
 @SuppressWarnings("UnstableApiUsage")
 abstract class WorkerTest extends ClientTest {
+	/** Set to a number of ticks to see what the job thinks that often. */
+	private static final String TRACE = System.getenv("TRACE");
 	/** Everything the tests build stands above this. */
 	static final AABB AREA = new AABB(-13, 95, -13, 31, 160, 13);
 
@@ -68,6 +73,26 @@ abstract class WorkerTest extends ClientTest {
 		return context.computeOnClient(client -> GrindWorker.worker().lastResult());
 	}
 
+	/** What the job has in mind right now. */
+	private static String trace(LocalPlayer player) {
+		StringBuilder all = new StringBuilder(GrindWorker.worker().status()).append(" at ").append(player.position()).append(' ').append(Math.round(player.getYRot())).append(' ').append(Math.round(player.getXRot()));
+		try {
+			Field current = Worker.class.getDeclaredField("job");
+			current.setAccessible(true);
+			Object job = current.get(GrindWorker.worker());
+			if (job == null) return all.toString();
+			for (Field field : job.getClass().getDeclaredFields()) {
+				if (Modifier.isStatic(field.getModifiers()) || field.getName().equals("plan")) continue;
+				field.setAccessible(true);
+				String value = String.valueOf(field.get(job)).replace("BlockPos", "");
+				all.append(", ").append(field.getName()).append(' ').append(value.length() > 160 ? value.substring(0, 160) + "..." : value);
+			}
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+		return all.toString();
+	}
+
 	/** Waits until every job is over. */
 	protected void await(String test, int ticks) {
 		long begin = System.nanoTime();
@@ -75,6 +100,7 @@ abstract class WorkerTest extends ClientTest {
 		while (isBusy() && used < ticks) {
 			context.waitTick();
 			used++;
+			if (TRACE != null && used % Integer.parseInt(TRACE) == 0) System.out.println("RESULT trace " + used + " " + context.computeOnClient(client -> trace(client.player)));
 		}
 		boolean over = !isBusy();
 		String status = context.computeOnClient(client -> GrindWorker.worker().status());
