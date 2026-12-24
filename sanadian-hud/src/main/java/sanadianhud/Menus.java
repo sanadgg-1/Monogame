@@ -5,7 +5,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.util.Util;
 
 /** How inventories, buttons and tooltips look. */
 public final class Menus extends Group {
@@ -15,16 +14,16 @@ public final class Menus extends Group {
 	private static final int BUTTON_HOT = 0xF8000000 | Style.FIELD & 0xFFFFFF;
 	private static final int EDGE = 0x00FFFFFF & Style.LINE;
 	private static final int TOOLTIP = 0xF8000000 | Style.WINDOW & 0xFFFFFF;
-	private static final float POP_MILLIS = 130;
-	private static final float POP_FROM = 0.93F;
+	private static final float SLIDE = 12;
 
 	final Option.Toggle dark = toggle("dark", "Dark inventories", "Chests, villagers, anvils and every other container in dark. It also works with your texture pack", true);
 	private final Option.Toggle buttons = toggle("buttons", "Modern buttons", "Round buttons, sliders and text fields in every menu", true);
 	private final Option.Toggle tooltips = toggle("tooltips", "Modern tooltips", "Round item tooltips in the same dark grey", true);
-	private final Option.Toggle pop = toggle("pop", "Opening animation", "Inventories grow into place when they open", true);
+	private final Option.Toggle pop = toggle("pop", "Opening animation", "Inventories slide into place when they open", true);
 
-	private Object popping;
-	private long popStart;
+	private final Smooth opening = new Smooth(20);
+	private Object opened;
+	private long shownIn = -2;
 
 	Menus() {
 		super("menus", "Menus", "Inventories, buttons and tooltips");
@@ -49,15 +48,21 @@ public final class Menus extends Group {
 		return dark.on() && Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen ? LABELS.getOrDefault(color & 0xFFFFFF, color) : color;
 	}
 
-	/** The size of an inventory right after it was opened. */
-	public float popScale(Object screen) {
-		if (!pop.on() || !SanadianHud.style().motion.on()) return 1;
-		if (popping != screen) {
-			popping = screen;
-			popStart = Util.getMillis();
+	/** How far an inventory still is from its place right after it was opened, from 1 to 0. Call it every frame. */
+	public float opening(Object screen) {
+		if (!pop.on()) return 0;
+		if (opened != screen) {
+			opened = screen;
+			// The next page of a server's menu is a new inventory, but it takes the place of the last one.
+			if (shownIn < Smooth.frame() - 3) opening.enter(1, 0);
 		}
-		float left = 1 - Math.min(1, (Util.getMillis() - popStart) / POP_MILLIS);
-		return 1 - (1 - POP_FROM) * left * left * left;
+		shownIn = Smooth.frame();
+		return opening.to(0);
+	}
+
+	/** The distance that belongs to it, in interface pixels. */
+	public float distance(float opening) {
+		return opening * SLIDE;
 	}
 
 	public void button(GuiGraphicsExtractor graphics, AbstractWidget widget, float hot, float alpha) {

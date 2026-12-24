@@ -40,7 +40,7 @@ public final class Chat extends Group {
 	private final Option.Toggle repeats = toggle("repeats", "Stack repeats", "The same message again becomes one line with a count", true);
 	private final Option.Toggle mentions = toggle("mentions", "Mentions", "A coloured mark and a soft sound when someone writes your name or whispers to you", true);
 	private final Option.Toggle memory = toggle("memory", "Long memory", "Scroll back through 2000 lines instead of 100", true);
-	private final Option.Toggle slide = toggle("slide", "Smooth chat", "New messages slide in", true);
+	private final Option.Toggle slide = toggle("slide", "Smooth chat", "New messages push the others up, and the mouse wheel rolls through the chat", true);
 	private final Option.Toggle copy = toggle("copy", "Copy with right-click", "Right-click a message to copy it, without the time and face in front", true);
 
 	/** What a message said before anything was added. */
@@ -57,8 +57,8 @@ public final class Chat extends Group {
 		super("chat", "Chat", "Additions to the chat");
 	}
 
-	/** What to show for a message, and the mark beside it. */
-	public record Shown(Component content, GuiMessageTag tag) {}
+	/** What to show for a message, the mark beside it, and how many lines of the same message it takes the place of. */
+	public record Shown(Component content, GuiMessageTag tag, int removedLines) {}
 
 	/**
 	 * @param messages every message the chat remembers, newest first
@@ -73,14 +73,15 @@ public final class Chat extends Group {
 		content.append(message);
 
 		boolean again = repeats.on() && !text.isBlank() && text.equals(lastText) && !messages.isEmpty() && messages.getFirst().content() == lastShown;
+		int linesBefore = lines.size();
 		if (again) {
 			messages.removeFirst();
 			while (!lines.isEmpty() && lines.getFirst().parent().content() == lastShown) lines.removeFirst();
 			content.append(Component.literal(" (x" + ++lastCount + ")").withStyle(ChatFormatting.GRAY));
 		} else {
 			lastCount = 1;
-			offset.jump(1);
 		}
+		int removedLines = linesBefore - lines.size();
 		lastText = text;
 		lastShown = content;
 		originals.put(content, ChatFormatting.stripFormatting(text));
@@ -89,7 +90,7 @@ public final class Chat extends Group {
 			tag = new GuiMessageTag(SanadianHud.style().accent(0.4F) & 0xFFFFFF, null, Component.literal("This is about you"), "Mention");
 			if (!again) Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.6F, 0.35F));
 		}
-		return new Shown(content, tag);
+		return new Shown(content, tag, removedLines);
 	}
 
 	/** The first player on the server that a message names. */
@@ -132,7 +133,7 @@ public final class Chat extends Group {
 	public void drawCopied(GuiGraphicsExtractor graphics) {
 		float left = 1 - (Util.getMillis() - copiedAt) / (float) COPIED_MILLIS;
 		if (left <= 0) return;
-		Canvas canvas = new Canvas(graphics);
+		Canvas canvas = new Canvas(graphics).seen(Math.min(1, 6 * left));
 		canvas.push((float) copiedX + 6, (float) copiedY - 16, 1);
 		canvas.panel(0, 0, canvas.width(Canvas.Type.SMALL, COPIED) + 10, 14);
 		canvas.text(Canvas.Type.SMALL, COPIED, 5, 7, 0xFFFFFFFF);
@@ -143,7 +144,14 @@ public final class Chat extends Group {
 		return memory.on() ? LONG_MEMORY : VANILLA_MEMORY;
 	}
 
-	/** How far below their place the messages are, as a part of one line. */
+	/** The messages moved up by this many lines, or down when it is negative. */
+	public void moved(int lines, int most) {
+		if (!slide.on() || lines == 0) return;
+		offset.push(lines);
+		if (Math.abs(offset.value()) > most) offset.jump(Math.copySign(most, offset.value()));
+	}
+
+	/** How many lines below their place the messages still are. Call once per frame. */
 	public float slide() {
 		return slide.on() ? offset.to(0) : 0;
 	}

@@ -150,8 +150,8 @@ public final class Places extends Feature {
 	private void mark(Canvas canvas, Place place, Vec3 at, double distance, boolean elsewhere) {
 		ScreenPoint point = ScreenPoint.of(client, at);
 		if (!point.inFront()) return;
-		float x = (float) point.x();
-		float y = (float) point.y();
+		float x = canvas.whole((float) point.x());
+		float y = canvas.whole((float) point.y());
 		double fromMiddle = Math.hypot(x - canvas.graphics.guiWidth() / 2.0, y - canvas.graphics.guiHeight() / 2.0);
 		float look = (float) Math.clamp(1.6 - fromMiddle / LOOKED_AT, 0, 1);
 		canvas.alpha = (float) Math.clamp(distance / FADES_WITHIN - 0.3, 0, 1) * (0.65F + 0.35F * look);

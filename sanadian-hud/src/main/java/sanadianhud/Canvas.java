@@ -2,9 +2,12 @@ package sanadianhud;
 
 import com.mojang.blaze3d.platform.Window;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,6 +18,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix3x2fStack;
@@ -25,6 +29,18 @@ public final class Canvas {
 	private static final int SHADOW = 0x8C000000;
 	private static final float SHADOW_OFFSET = 0.6F;
 	private static final int BAR_STRIPS = 14;
+	private static final int REMEMBERED = 2000;
+	private static final int REMEMBERED_FRAMES = 600;
+
+	/** Putting letters in order and measuring them takes far longer than looking them up, and most text is the same in every frame. */
+	private static final Map<Written, Line> LINES = new HashMap<>();
+	private static long forgetAt;
+
+	/** @param text a string or a component */
+	private record Written(Type type, int size, Object text) {}
+
+	/** @param black the same letters for the shadow, without the colours that are part of the text */
+	private record Line(FormattedCharSequence letters, FormattedCharSequence black, int width) {}
 
 	/** The lettering sizes, with the height of a capital letter. */
 	public enum Type {
@@ -32,6 +48,8 @@ public final class Canvas {
 
 		private final float capital;
 		private final float minecraftScale;
+		private final FontDescription[] sizes = IntStream.rangeClosed(1, Letters.LARGEST)
+				.mapToObj(size -> new FontDescription.Resource(Identifier.fromNamespaceAndPath("sanadianhud", name().toLowerCase(Locale.ROOT) + "_" + size))).toArray(FontDescription[]::new);
 
 		Type(float capital, float minecraftScale) {
 			this.capital = capital;
@@ -45,6 +63,8 @@ public final class Canvas {
 	private final int guiScale;
 	/** Fades everything that is drawn. */
 	public float alpha = 1;
+	/** Fades the whole panel on top of that. */
+	private float seen = 1;
 	private boolean shadows;
 
 	public Canvas(GuiGraphicsExtractor graphics) {
@@ -70,6 +90,25 @@ public final class Canvas {
 
 	public void pop() {
 		graphics.pose().popMatrix();
+	}
+
+	/** The same, but starting on a whole pixel. All parts of something that slides then move together instead of one after the other. */
+	public void pushWhole(float x, float y, float scale) {
+		push(x, y, scale);
+		Matrix3x2fStack pose = graphics.pose();
+		pose.m20 = whole(pose.m20());
+		pose.m21 = whole(pose.m21());
+	}
+
+	/** The nearest place on the screen that is a whole pixel. */
+	public float whole(float place) {
+		return Math.round(place * guiScale) / (float) guiScale;
+	}
+
+	/** Fades everything that is drawn from now on, whatever else fades. */
+	public Canvas seen(float seen) {
+		this.seen = Math.clamp(seen, 0F, 1F);
+		return this;
 	}
 
 	/** Screen pixels per unit at the current scale. */
@@ -106,7 +145,8 @@ public final class Canvas {
 	}
 
 	private int faded(int color) {
-		return alpha >= 1 ? color : Colors.fade(color, alpha);
+		float left = alpha * seen;
+		return left >= 1 ? color : Colors.fade(color, left);
 	}
 
 	// Shapes
@@ -126,14 +166,14 @@ public final class Canvas {
 		AbstractTexture disc = Minecraft.getInstance().getTextureManager().getTexture(Shapes.disc(Math.max(r, 2)));
 		inPixels(() -> {
 			if (r > 0) {
-				Frost.draw(graphics, disc, at.x, at.y, r, r, 0, 0, 0.5F, 0.5F, alpha);
-				Frost.draw(graphics, disc, at.x + right, at.y, r, r, 0.5F, 0, 1, 0.5F, alpha);
-				Frost.draw(graphics, disc, at.x, at.y + low, r, r, 0, 0.5F, 0.5F, 1, alpha);
-				Frost.draw(graphics, disc, at.x + right, at.y + low, r, r, 0.5F, 0.5F, 1, 1, alpha);
-				Frost.draw(graphics, disc, at.x + r, at.y, right - r, r, 0.5F, 0.5F, 0.5F, 0.5F, alpha);
-				Frost.draw(graphics, disc, at.x + r, at.y + low, right - r, r, 0.5F, 0.5F, 0.5F, 0.5F, alpha);
+				Frost.draw(graphics, disc, at.x, at.y, r, r, 0, 0, 0.5F, 0.5F, alpha * seen);
+				Frost.draw(graphics, disc, at.x + right, at.y, r, r, 0.5F, 0, 1, 0.5F, alpha * seen);
+				Frost.draw(graphics, disc, at.x, at.y + low, r, r, 0, 0.5F, 0.5F, 1, alpha * seen);
+				Frost.draw(graphics, disc, at.x + right, at.y + low, r, r, 0.5F, 0.5F, 1, 1, alpha * seen);
+				Frost.draw(graphics, disc, at.x + r, at.y, right - r, r, 0.5F, 0.5F, 0.5F, 0.5F, alpha * seen);
+				Frost.draw(graphics, disc, at.x + r, at.y + low, right - r, r, 0.5F, 0.5F, 0.5F, 0.5F, alpha * seen);
 			}
-			Frost.draw(graphics, disc, at.x, at.y + r, at.width, low - r, 0.5F, 0.5F, 0.5F, 0.5F, alpha);
+			Frost.draw(graphics, disc, at.x, at.y + r, at.width, low - r, 0.5F, 0.5F, 0.5F, 0.5F, alpha * seen);
 		});
 	}
 
@@ -257,44 +297,60 @@ public final class Canvas {
 
 	// Text
 
+	private Line line(Type type, Object text) {
+		// A new resource pack can bring other letters, so nothing is remembered for long.
+		if (Smooth.frame() >= forgetAt || LINES.size() > REMEMBERED) {
+			LINES.clear();
+			forgetAt = Smooth.frame() + REMEMBERED_FRAMES;
+		}
+		return LINES.computeIfAbsent(new Written(type, style.modernFont() ? size() : 0, text), key -> {
+			Component styled = styled(type, text instanceof Component component ? component : Component.literal((String) text));
+			FormattedCharSequence letters = styled.getVisualOrderText();
+			return new Line(letters, text instanceof String ? letters : black(styled).getVisualOrderText(), font.width(letters));
+		});
+	}
+
 	public float width(Type type, String text) {
-		return width(type, Component.literal(text));
+		return line(type, text).width * letterScale(type);
 	}
 
 	public float width(Type type, Component text) {
-		return font.width(styled(type, text)) * letterScale(type);
+		return line(type, text).width * letterScale(type);
 	}
 
-	/** Draws text with the middle of its capital letters at a height. Returns its width. */
-	public float text(Type type, String text, float x, float middle, int color) {
-		return text(type, Component.literal(text), x, middle, color, false);
+	/** Draws text with the middle of its capital letters at a height. */
+	public void text(Type type, String text, float x, float middle, int color) {
+		write(type, text, x, middle, color, false);
 	}
 
-	public float text(Type type, Component text, float x, float middle, int color) {
-		return text(type, text, x, middle, color, false);
+	public void text(Type type, Component text, float x, float middle, int color) {
+		write(type, text, x, middle, color, false);
 	}
 
-	public float text(Type type, Component text, float x, float middle, int color, boolean shadow) {
-		Component styled = styled(type, text);
-		float scale = letterScale(type);
+	public void text(Type type, Component text, float x, float middle, int color, boolean shadow) {
+		write(type, text, x, middle, color, shadow);
+	}
+
+	private void write(Type type, Object text, float x, float middle, int color, boolean shadow) {
 		int tint = faded(color);
 		// The game leaves out text that is almost invisible, or draws it solid.
-		if (tint >>> 24 < 8) return font.width(styled) * scale;
+		if (tint >>> 24 < 8) return;
+		Line line = line(type, text);
+		float scale = letterScale(type);
 		Matrix3x2fStack pose = graphics.pose();
-		float capital = style.modernFont() ? type.capital : 7 * scale;
+		boolean modern = style.modernFont();
+		float capital = modern ? type.capital : 7 * scale;
 		float left = Math.round((pose.m20() + x * pose.m00()) * guiScale) / (float) guiScale;
 		float baseline = Math.round((pose.m21() + (middle + capital / 2) * pose.m11()) * guiScale) / (float) guiScale;
 		float size = scale * pose.m00();
-		boolean modern = style.modernFont();
 		if (modern && (shadow || shadows)) {
 			float offset = Math.max(1, Math.round(SHADOW_OFFSET * size * guiScale)) / (float) guiScale;
-			letters(black(styled), left + offset, baseline + offset, size, Colors.fade(SHADOW, (tint >>> 24) / 255F), false);
+			letters(line.black, left + offset, baseline + offset, size, Colors.fade(SHADOW, (tint >>> 24) / 255F), false);
 		}
-		letters(styled, left, baseline, size, tint, !modern);
-		return font.width(styled) * scale;
+		letters(line.letters, left, baseline, size, tint, !modern);
 	}
 
-	private void letters(Component text, float left, float baseline, float size, int color, boolean shadow) {
+	private void letters(FormattedCharSequence text, float left, float baseline, float size, int color, boolean shadow) {
 		Matrix3x2fStack pose = graphics.pose();
 		pose.pushMatrix();
 		pose.identity();
@@ -316,7 +372,7 @@ public final class Canvas {
 	}
 
 	public void centered(Type type, String text, float center, float middle, int color) {
-		centered(type, Component.literal(text), center, middle, color, false);
+		text(type, text, center - width(type, text) / 2, middle, color);
 	}
 
 	public void centered(Type type, Component text, float center, float middle, int color, boolean shadow) {
@@ -354,9 +410,13 @@ public final class Canvas {
 
 	private Component styled(Type type, Component text) {
 		if (!style.modernFont()) return text;
-		int size = Math.clamp(Math.round(pixels()), 1, Letters.LARGEST);
-		Identifier id = Identifier.fromNamespaceAndPath("sanadianhud", type.name().toLowerCase(Locale.ROOT) + "_" + size);
-		return Component.empty().withStyle(chosen -> chosen.withFont(new FontDescription.Resource(id))).append(text);
+		FontDescription chosen = type.sizes[size() - 1];
+		return Component.empty().withStyle(look -> look.withFont(chosen)).append(text);
+	}
+
+	/** The size of the modern letters, in screen pixels per unit. */
+	private int size() {
+		return Math.clamp(Math.round(pixels()), 1, Letters.LARGEST);
 	}
 
 	private float letterScale(Type type) {
@@ -367,15 +427,23 @@ public final class Canvas {
 
 	// Pictures
 
+	/** The game can't draw a see-through item, so one that fades grows and shrinks instead. */
+	private boolean pushItem(float x, float y) {
+		float size = Math.min(1, alpha * seen);
+		if (size < 0.05F) return false;
+		push(x + 8 * (1 - size), y + 8 * (1 - size), size);
+		return true;
+	}
+
 	public void item(ItemStack stack, float x, float y) {
-		push(x, y, 1);
+		if (!pushItem(x, y)) return;
 		graphics.item(stack, 0, 0);
 		pop();
 	}
 
 	/** The bar for damage and the grey for cooldowns, without the count. */
 	public void itemBars(ItemStack stack, float x, float y) {
-		push(x, y, 1);
+		if (!pushItem(x, y)) return;
 		graphics.itemDecorations(font, stack, 0, 0, "");
 		pop();
 	}

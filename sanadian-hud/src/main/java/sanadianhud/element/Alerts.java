@@ -20,14 +20,12 @@ import net.minecraft.world.item.Items;
 import sanadianhud.Canvas;
 import sanadianhud.Colors;
 import sanadianhud.Option;
-import sanadianhud.Smooth;
 import sanadianhud.Style;
 
 /** Short warnings at the top of the screen. */
 public final class Alerts extends Element {
 	private static final float ROW = 18;
 	private static final float GAP = 2;
-	private static final int FADE_MILLIS = 300;
 	private static final int MOST = 4;
 	private static final int TICKS = 20;
 	/** Effects that are this short from the start need no warning. */
@@ -36,7 +34,6 @@ public final class Alerts extends Element {
 
 	private static final class Alert {
 		private final String about;
-		private final Smooth slide = new Smooth(14);
 		private ItemStack icon;
 		private String text;
 		private int color;
@@ -44,7 +41,6 @@ public final class Alerts extends Element {
 
 		private Alert(String about) {
 			this.about = about;
-			slide.jump(1);
 		}
 	}
 
@@ -58,6 +54,7 @@ public final class Alerts extends Element {
 	private final Option.Slider seconds = slider("seconds", "Shown for", "How long a warning stays", 1, 15, 4, " s");
 
 	private final List<Alert> alerts = new ArrayList<>();
+	private final Rows<Alert> rows = new Rows<>(alert -> alert.about);
 	private final Set<String> warned = new HashSet<>();
 	private final Map<Holder<MobEffect>, Integer> longest = new HashMap<>();
 	private boolean started;
@@ -69,6 +66,7 @@ public final class Alerts extends Element {
 	/** For a new world. */
 	public void clear() {
 		alerts.clear();
+		rows.clear();
 		warned.clear();
 		longest.clear();
 		started = false;
@@ -145,13 +143,13 @@ public final class Alerts extends Element {
 			example.text = "2 totems left";
 			example.color = Style.MEDIUM;
 			example.shownAt = now;
-			example.slide.jump(0);
 			alerts.add(example);
 		}
 		width = 0;
-		for (Alert alert : alerts) width = Math.max(width, rowWidth(canvas, alert));
-		height = alerts.size() * (ROW + GAP) - GAP;
-		return !alerts.isEmpty();
+		rows.update(alerts);
+		for (Rows.Row<Alert> row : rows.all()) width = Math.max(width, rowWidth(canvas, row.content()));
+		height = Math.max(1, rows.count()) * (ROW + GAP) - GAP;
+		return !rows.isEmpty();
 	}
 
 	private static float rowWidth(Canvas canvas, Alert alert) {
@@ -160,21 +158,17 @@ public final class Alerts extends Element {
 
 	@Override
 	protected void draw(Canvas canvas) {
-		long now = Util.getMillis();
-		float y = 0;
-		for (Alert alert : alerts) {
-			float in = alert.slide.to(0);
-			float left = (seconds.value() * 1000F - (now - alert.shownAt)) / FADE_MILLIS;
-			canvas.alpha = Math.clamp(Math.min(1 - in, left), 0F, 1F);
+		for (Rows.Row<Alert> row : rows.all()) {
+			Alert alert = row.content();
+			canvas.alpha = row.seen();
 			float rowWidth = rowWidth(canvas, alert);
-			canvas.push((width - rowWidth) / 2, y - 6 * in, 1);
+			canvas.pushWhole((width - rowWidth) / 2, row.place() * (ROW + GAP) - 6 * (1 - row.seen()), 1);
 			canvas.panel(0, 0, rowWidth, ROW);
 			canvas.round(3, 4, 1.6F, ROW - 8, 0.8F, alert.color);
-			if (canvas.alpha > 0.5F) canvas.item(alert.icon, 7, 1);
+			canvas.item(alert.icon, 7, 1);
 			canvas.text(Canvas.Type.MEDIUM, alert.text, 26, ROW / 2, Colors.mix(alert.color, 0xFFFFFFFF, 0.55F));
 			canvas.pop();
 			canvas.alpha = 1;
-			y += ROW + GAP;
 		}
 	}
 }

@@ -32,7 +32,9 @@ public final class Compass extends Element {
 
 	@Override
 	protected void draw(Canvas canvas) {
-		float yaw = Mth.wrapDegrees(client.gameRenderer.mainCamera().yRot());
+		// Turned by whole pixels, so that all letters move together.
+		float step = DEGREES / (width - 12) / canvas.pixels();
+		float yaw = Mth.wrapDegrees(Math.round(client.gameRenderer.mainCamera().yRot() / step) * step);
 		canvas.panel(0, 0, width, 17);
 		for (int angle = 0; angle < 360; angle += 15) {
 			float away = Mth.wrapDegrees(angle - yaw);

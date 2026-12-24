@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.ChatScreen;
 import sanadianhud.Canvas;
+import sanadianhud.Smooth;
 
 /** Gives every element its place, so elements that were not moved never overlap. */
 public final class Layout {
@@ -19,6 +20,8 @@ public final class Layout {
 	private static final int ABOVE_INPUT = 40;
 	/** Kit Tracker puts the height of its list in the top left corner here. */
 	private static final String KIT_TRACKER_HEIGHT = "kittracker:hud_height";
+
+	private static long lastUpdate = -2;
 
 	private final Canvas canvas;
 	private final List<Element> elements;
@@ -41,7 +44,10 @@ public final class Layout {
 			return element.on && element.movable() && !(debug && element.home.y < 1);
 		}).toList();
 		new Layout(canvas, used, preview).place();
-		for (Element element : used) if (tabList.covers(element) || underChat(element)) element.hide();
+		// Nothing fades in when the whole screen was hidden before.
+		boolean sudden = preview || lastUpdate != Smooth.frame() - 1;
+		lastUpdate = Smooth.frame();
+		for (Element element : used) element.settle(canvas.graphics.guiWidth(), canvas.graphics.guiHeight(), tabList.covers(element) || underChat(element), sudden);
 	}
 
 	/** Whether the open chat lies on top of it. */

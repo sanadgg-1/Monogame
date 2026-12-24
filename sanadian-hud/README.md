@@ -36,7 +36,7 @@ You can change the keys in Controls. There is also one for full brightness, with
 
 **On the screen**
 
-- Tab list: heads, ping, scores, spectators, server speed and time played. It fits any number of players on the screen it has.
+- Tab list: heads, ping, scores, spectators, server speed and time played. It fits any number of players on the screen it has, and it is complete the moment you press the key.
 - Hotbar with a marker that glides, and bars for health, food, armor, air, your mount and experience. The food in your hand shows what it would fill.
 - Scoreboard, boss bars, potion effects with time left, item names.
 - Info: FPS, ping, server speed, coordinates, direction, biome, time. More can be switched on, such as light, speed and nether coordinates.
@@ -81,6 +81,7 @@ You can change the keys in Controls. There is also one for full brightness, with
 
 - Eleven colour themes. You can also set how dark, round and blurred the panels are, and switch off the glow, the moving colours, the shadows and the animations.
 - The game's own font is one option away.
+- Movements run at your frame rate, however high that is. Panels, bars, new chat lines, inventories, scrolling and buttons glide to where they belong without a jolt or a bounce. The **Animations** switch turns all of it off.
 
 ## Good to know
 

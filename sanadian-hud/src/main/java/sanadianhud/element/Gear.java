@@ -3,13 +3,13 @@ package sanadianhud.element;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.util.Mth;
-import net.minecraft.util.Util;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import sanadianhud.Canvas;
 import sanadianhud.Colors;
 import sanadianhud.Option;
+import sanadianhud.Smooth;
 
 /** Armor and tools with how much durability they have left. */
 public final class Gear extends Element {
@@ -52,7 +52,7 @@ public final class Gear extends Element {
 		float y = 2;
 		for (ItemStack stack : worn) {
 			float left = 1 - (float) stack.getDamageValue() / stack.getMaxDamage();
-			float blink = left < LOW ? 0.6F + 0.4F * Mth.sin(Util.getMillis() % 700 / 700F * Mth.TWO_PI) : 1;
+			float blink = left < LOW ? 0.2F + 0.8F * Smooth.wave(700) : 1;
 			canvas.item(stack, 3, y);
 			canvas.itemBars(stack, 3, y);
 			canvas.text(Canvas.Type.MEDIUM, text(stack), 23, y + 8, Colors.fade(Colors.health(left), blink));

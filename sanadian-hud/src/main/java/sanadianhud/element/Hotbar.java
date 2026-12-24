@@ -17,7 +17,7 @@ public final class Hotbar extends Element {
 
 	private final Option.Toggle numbers = toggle("numbers", "Slot numbers", "Small numbers in the corners of the slots", false);
 	private final Option.Toggle lift = toggle("lift", "Lift the held item", "The item in your hand stands out a little", true);
-	private final Smooth slot = new Smooth(22);
+	private final Smooth slot = new Smooth(26);
 	private final Smooth[] lifted = new Smooth[9];
 
 	public Hotbar() {
@@ -62,7 +62,7 @@ public final class Hotbar extends Element {
 			item(canvas, player, offhand, offhandX + 3, 3, 0);
 		}
 		if (client.options.attackIndicator().get() == AttackIndicatorStatus.HOTBAR) {
-			float ready = client.player.getAttackStrengthScale(0);
+			float ready = client.player.getAttackStrengthScale(client.getDeltaTracker().getGameTimeDeltaPartialTick(false));
 			if (ready < 1) {
 				canvas.bar(x + 2, 24, SLOT - 4, 2, 0, 1, 0x90000000, 0x90000000);
 				canvas.bar(x + 2, 24, SLOT - 4, 2, 0, ready, canvas.style.accent(0), canvas.style.accent(1));

@@ -19,25 +19,24 @@ import sanadianhud.Style;
 /** A short list of what you just picked up, with how many you have now. */
 public final class Pickups extends Element {
 	private static final float ROW = 17;
-	private static final int FADE_MILLIS = 350;
 	private static final int MAX_ROWS = 6;
 
 	private static final class Entry {
 		private final ItemStack icon;
-		private final Smooth slide = new Smooth(14);
+		private final Smooth wide = new Smooth(20);
 		private int gained;
 		private int total;
 		private long last;
 
 		private Entry(ItemStack icon) {
 			this.icon = icon;
-			slide.jump(1);
 		}
 	}
 
 	private final Option.Slider seconds = slider("seconds", "Shown for", "How long an item stays in the list", 1, 15, 4, " s");
 	private final Option.Toggle total = toggle("total", "Total", "How many you carry now", true);
 	private final List<Entry> entries = new ArrayList<>();
+	private final Rows<Entry> rows = new Rows<>(entry -> entry);
 	private Map<ItemKey, Integer> before;
 
 	/** Items count as the same when they have the same name. */
@@ -50,6 +49,7 @@ public final class Pickups extends Element {
 	public void clear() {
 		before = null;
 		entries.clear();
+		rows.clear();
 	}
 
 	/** Call once per tick. */
@@ -98,13 +98,13 @@ public final class Pickups extends Element {
 			example.gained = 3;
 			example.total = 27;
 			example.last = now;
-			example.slide.jump(0);
 			entries.add(example);
 		}
 		width = 0;
-		for (Entry entry : entries) width = Math.max(width, rowWidth(canvas, entry));
-		height = entries.size() * (ROW + 2) - 2;
-		return !entries.isEmpty();
+		rows.update(entries);
+		for (Rows.Row<Entry> row : rows.all()) width = Math.max(width, row.content().wide.to(rowWidth(canvas, row.content())));
+		height = Math.max(1, rows.count()) * (ROW + 2) - 2;
+		return !rows.isEmpty();
 	}
 
 	private float rowWidth(Canvas canvas, Entry entry) {
@@ -113,23 +113,22 @@ public final class Pickups extends Element {
 
 	@Override
 	protected void draw(Canvas canvas) {
-		long now = Util.getMillis();
-		float y = 0;
-		for (Entry entry : entries) {
-			float in = entry.slide.to(0);
-			float left = (seconds.value() * 1000F - (now - entry.last)) / FADE_MILLIS;
-			canvas.alpha = Math.clamp(Math.min(1 - in, left), 0F, 1F);
-			canvas.push(-14 * in, y, 1);
-			float rowWidth = rowWidth(canvas, entry);
-			canvas.panel(0, 0, rowWidth, ROW);
-			if (canvas.alpha > 0.5F) canvas.item(entry.icon, 4, 0.5F);
+		for (Rows.Row<Entry> row : rows.all()) {
+			Entry entry = row.content();
+			canvas.alpha = row.seen();
+			canvas.pushWhole(-14 * (1 - row.seen()), row.place() * (ROW + 2), 1);
+			canvas.panel(0, 0, entry.wide.value(), ROW);
+			canvas.item(entry.icon, 4, 0.5F);
 			float x = 24;
-			x += canvas.text(Canvas.Type.BOLD, "+" + entry.gained, x, ROW / 2, canvas.style.accentText(0.4F)) + 4;
-			x += canvas.text(Canvas.Type.MEDIUM, Component.empty().append(entry.icon.getHoverName()).withStyle(entry.icon.getRarity().color()), x, ROW / 2, Style.TEXT) + 6;
+			String gained = "+" + entry.gained;
+			canvas.text(Canvas.Type.BOLD, gained, x, ROW / 2, canvas.style.accentText(0.4F));
+			x += canvas.width(Canvas.Type.BOLD, gained) + 4;
+			Component name = Component.empty().append(entry.icon.getHoverName()).withStyle(entry.icon.getRarity().color());
+			canvas.text(Canvas.Type.MEDIUM, name, x, ROW / 2, Style.TEXT);
+			x += canvas.width(Canvas.Type.MEDIUM, name) + 6;
 			if (total.on()) canvas.text(Canvas.Type.SMALL, String.valueOf(entry.total), x, ROW / 2, Colors.fade(Style.FAINT, 1));
 			canvas.pop();
 			canvas.alpha = 1;
-			y += ROW + 2;
 		}
 	}
 }

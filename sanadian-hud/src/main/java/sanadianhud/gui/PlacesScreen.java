@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 import net.minecraft.world.phys.Vec3;
 import sanadianhud.Canvas;
+import sanadianhud.Colors;
 import sanadianhud.Canvas.Type;
 import sanadianhud.Style;
 import sanadianhud.feature.Place;
@@ -34,7 +35,7 @@ public final class PlacesScreen extends WindowScreen {
 	private boolean justRenamed;
 	private Place removing;
 	private long removingSince;
-	private float scroll;
+	private final Scroll scroll = new Scroll();
 	private float listHeight;
 
 	public PlacesScreen(Places places) {
@@ -54,7 +55,7 @@ public final class PlacesScreen extends WindowScreen {
 		boolean hot = add(left + windowWidth - EDGE - ADD_WIDTH, top + 9, ADD_WIDTH, 18, button -> {
 			if (!justRenamed) save();
 		});
-		canvas.round(left + windowWidth - EDGE - ADD_WIDTH, top + 9, ADD_WIDTH, 18, 5, hot ? canvas.style.accent(1) : canvas.style.accent(0));
+		canvas.round(left + windowWidth - EDGE - ADD_WIDTH, top + 9, ADD_WIDTH, 18, 5, Colors.mix(canvas.style.accent(0), canvas.style.accent(1), motion("save", hot)));
 		canvas.centered(Type.BOLD, "Save here", left + windowWidth - EDGE - ADD_WIDTH / 2, top + 18, Style.TEXT);
 		canvas.fill(left, top + HEADER, windowWidth, windowHeight - HEADER - 6, Style.DEEP);
 		canvas.round(left, top + windowHeight - 12, windowWidth, 12, 5, Style.DEEP);
@@ -62,8 +63,7 @@ public final class PlacesScreen extends WindowScreen {
 		startScroll(graphics);
 		List<Place> all = List.copyOf(places.here());
 		listHeight = all.size() * (ROW + GAP) + GAP;
-		scroll = Math.clamp(scroll, 0, Math.max(0, listHeight - (clipBottom - clipTop)));
-		float y = clipTop + GAP - scroll;
+		float y = clipTop + GAP - scroll.at(listHeight);
 		for (Place place : all) {
 			if (y + ROW > clipTop && y < clipBottom) row(canvas, place, left + EDGE, y, windowWidth - 2 * EDGE);
 			y += ROW + GAP;
@@ -73,7 +73,7 @@ public final class PlacesScreen extends WindowScreen {
 			canvas.centered(Type.SMALL, "Give this spot a name and press Enter", left + windowWidth / 2, clipTop + 52, Style.DIM);
 		}
 		endScroll(graphics);
-		scrollbar(canvas, left + windowWidth - 4, scroll, listHeight);
+		scrollbar(canvas, left + windowWidth - 4, scroll.at(listHeight), listHeight);
 	}
 
 	private void field(Canvas canvas, String shown, boolean active, String hint, float x, float y, float width, float height, Runnable click) {
@@ -108,8 +108,9 @@ public final class PlacesScreen extends WindowScreen {
 			text = place.name;
 			typing = true;
 		});
-		canvas.round(x, y, width, ROW, 5, hot ? Style.CARD_HOT : Style.CARD);
-		float dot = overDot ? 9 : 7;
+		String key = place.x + "/" + place.y + "/" + place.z + "/" + place.name;
+		canvas.round(x, y, width, ROW, 5, Colors.mix(Style.CARD, Style.CARD_HOT, motion("row " + key, hot)));
+		float dot = 7 + 2 * motion("dot " + key, overDot);
 		canvas.round(x + 10 - dot / 2, middle - dot / 2, dot, dot, dot / 2, place.color);
 
 		String away = "";
@@ -122,7 +123,7 @@ public final class PlacesScreen extends WindowScreen {
 		else canvas.text(Type.MEDIUM, canvas.fit(Type.MEDIUM, place.name, room), x + 20, middle - 4.5F, place.hidden ? Style.DIM : Style.TEXT);
 		canvas.text(Type.SMALL, place.x + "  " + place.y + "  " + place.z + "   " + place.dimensionName(), x + 20, middle + 5, Style.DIM);
 		canvas.right(Type.MEDIUM, away, eye - 7, middle, Style.DIM);
-		toggle(canvas, place.x + "/" + place.y + "/" + place.z + "/" + place.name, !place.hidden, overEye, eye, middle);
+		toggle(canvas, key, !place.hidden, overEye, eye, middle);
 
 		boolean sure = isSure(place);
 		int color = sure || overCross ? Style.BAD : 0xFFF0F0F0;
@@ -157,7 +158,7 @@ public final class PlacesScreen extends WindowScreen {
 			places.write();
 		} else {
 			places.add(text);
-			scroll = 0;
+			scroll.toTop();
 		}
 		text = "";
 	}
@@ -172,7 +173,7 @@ public final class PlacesScreen extends WindowScreen {
 
 	@Override
 	public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-		scroll = Math.clamp(scroll - (float) scrollY * SCROLL_STEP, 0F, Math.max(0, listHeight - (windowHeight - HEADER - 1)));
+		scroll.by((float) -scrollY * SCROLL_STEP);
 		return true;
 	}
 

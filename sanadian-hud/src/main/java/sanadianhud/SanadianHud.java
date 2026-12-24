@@ -188,7 +188,8 @@ public final class SanadianHud implements ClientModInitializer {
 
 	private void layout(GuiGraphicsExtractor graphics) {
 		if (Minecraft.getInstance().player == null) return;
-		Smooth.nextFrame();
+		Smooth.checkFrame();
+		if (tabList.on) draw(tabList, graphics, tabList::prepare);
 		Layout.update(new Canvas(graphics), elements, tabList, Minecraft.getInstance().gui.screen() instanceof ArrangeScreen);
 	}
 }

@@ -17,6 +17,7 @@ import net.minecraft.world.level.GameType;
 import sanadianhud.Group;
 import sanadianhud.Option;
 import sanadianhud.SanadianHud;
+import sanadianhud.Smooth;
 import testtools.ClientTest;
 
 @SuppressWarnings("UnstableApiUsage")
@@ -93,6 +94,19 @@ abstract class HudTest extends ClientTest {
 			method.invoke(target, arguments);
 		} catch (ReflectiveOperationException e) {
 			throw new AssertionError(e);
+		}
+	}
+
+	/** Prints how long the HUD takes per frame, once the game has warmed up. */
+	protected void cost(String name) {
+		for (int part = 0; part < 4; part++) {
+			long before = context.computeOnClient(client -> {
+				Meter.take(1);
+				return Smooth.frame();
+			});
+			context.waitTicks(100);
+			String taken = context.computeOnClient(client -> Meter.take(Smooth.frame() - before));
+			System.out.println("RESULT timing " + name + ": " + taken);
 		}
 	}
 

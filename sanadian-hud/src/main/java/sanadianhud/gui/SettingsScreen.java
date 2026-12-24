@@ -108,9 +108,9 @@ public final class SettingsScreen extends WindowScreen {
 	private Card open;
 	private String search = "";
 	private boolean searching;
-	private float pageScroll;
-	private float cardScroll;
-	private float optionScroll;
+	private final Scroll pageScroll = new Scroll();
+	private final Scroll cardScroll = new Scroll();
+	private final Scroll optionScroll = new Scroll();
 	private float pageHeight;
 	private float cardHeight;
 	private float optionHeight;
@@ -161,14 +161,13 @@ public final class SettingsScreen extends WindowScreen {
 
 		startScroll(graphics);
 		List<Card> cards = cards();
-		cardScroll = Math.clamp(cardScroll, 0, Math.max(0, cards.size() * (CARD_HEIGHT + CARD_GAP) + CARD_GAP - (clipBottom - clipTop)));
 		pages(canvas, left + 6);
 		cards(canvas, cards, cardsLeft + 6, cardsWidth - 14);
 		if (!cards.isEmpty() && !cards.contains(open)) open = cards.getFirst();
 		details(canvas, optionsLeft + PADDING + 1, windowWidth - pagesWidth - cardsWidth - 2 * PADDING - 3);
 		endScroll(graphics);
-		scrollbar(canvas, optionsLeft - 2, cardScroll, cardHeight);
-		scrollbar(canvas, left + windowWidth - 3, optionScroll, optionHeight);
+		scrollbar(canvas, optionsLeft - 2, cardScroll.at(cardHeight), cardHeight);
+		scrollbar(canvas, left + windowWidth - 3, optionScroll.at(optionHeight), optionHeight);
 	}
 
 	// The header
@@ -196,7 +195,7 @@ public final class SettingsScreen extends WindowScreen {
 	// The pages
 
 	private void pages(Canvas canvas, float x) {
-		float y = clipTop + 5 - pageScroll;
+		float y = clipTop + 5 - pageScroll.at(pageHeight);
 		float start = y;
 		float rowWidth = pagesWidth - 12;
 		String heading = null;
@@ -212,8 +211,8 @@ public final class SettingsScreen extends WindowScreen {
 				open = listed.cards.getFirst();
 				search = "";
 				searching = false;
-				cardScroll = 0;
-				optionScroll = 0;
+				cardScroll.toTop();
+				optionScroll.toTop();
 			});
 		}
 		y = divider(canvas, x, y, rowWidth);
@@ -227,9 +226,10 @@ public final class SettingsScreen extends WindowScreen {
 
 	private float page(Canvas canvas, String name, float x, float y, float rowWidth, boolean chosen, Runnable click) {
 		boolean hot = add(x, y, rowWidth, PAGE_ROW, button -> click.run());
-		int color = chosen ? canvas.style.accent(0.5F) : hot ? 0xFFFFFFFF : 0xFFE4E4E6;
+		float warm = motion("page " + name, hot && !chosen);
+		int color = Colors.mix(Colors.mix(0xFFE4E4E6, 0xFFFFFFFF, warm), canvas.style.accent(0.5F), motion("chosen " + name, chosen));
 		canvas.round(x + 0.5F, y + PAGE_ROW / 2 - 1, 2, 2, 1, color);
-		canvas.text(Type.BOLD, canvas.fit(Type.BOLD, name, rowWidth - 4), x + 4 + (hot && !chosen ? 1 : 0), y + PAGE_ROW / 2, color);
+		canvas.text(Type.BOLD, canvas.fit(Type.BOLD, name, rowWidth - 4), x + 4 + warm, y + PAGE_ROW / 2, color);
 		return y + PAGE_ROW;
 	}
 
@@ -241,14 +241,13 @@ public final class SettingsScreen extends WindowScreen {
 	// The cards
 
 	private void cards(Canvas canvas, List<Card> cards, float x, float cardWidth) {
-		float y = clipTop + CARD_GAP - cardScroll;
-		float start = clipTop - cardScroll;
+		cardHeight = cards.size() * (CARD_HEIGHT + CARD_GAP) + CARD_GAP;
+		float y = clipTop + CARD_GAP - cardScroll.at(cardHeight);
 		for (Card card : cards) {
 			if (y + CARD_HEIGHT > clipTop && y < clipBottom) card(canvas, card, x, y, cardWidth);
 			y += CARD_HEIGHT + CARD_GAP;
 		}
 		if (cards.isEmpty()) canvas.centered(Type.MEDIUM, "Nothing found", x + cardWidth / 2, y + 12, Style.DIM);
-		cardHeight = y - start;
 	}
 
 	private void card(Canvas canvas, Card card, float x, float y, float cardWidth) {
@@ -259,11 +258,12 @@ public final class SettingsScreen extends WindowScreen {
 		boolean hot = add(x, y, cardWidth, CARD_HEIGHT, button -> {
 			if (button == RIGHT && card.hasSwitch()) card.flip();
 			open = card;
-			optionScroll = 0;
+			optionScroll.toTop();
 		});
+		String key = card.group.id + "/" + card.name();
 		boolean on = card.hasSwitch() && card.on();
-		canvas.round(x, y, cardWidth, CARD_HEIGHT, CARD_RADIUS, hot ? Style.CARD_HOT : Style.CARD);
-		int color = on ? canvas.style.accent(0.5F) : Style.TEXT;
+		canvas.round(x, y, cardWidth, CARD_HEIGHT, CARD_RADIUS, Colors.mix(Style.CARD, Style.CARD_HOT, motion("card " + key, hot)));
+		int color = Colors.mix(Style.TEXT, canvas.style.accent(0.5F), motion("name " + key, on));
 		float nameRoom = control - x - 13;
 		if (!card.hasSwitch()) {
 			String value = value(card.option);
@@ -271,8 +271,8 @@ public final class SettingsScreen extends WindowScreen {
 			nameRoom -= canvas.width(Type.SMALL, value) + 4;
 		}
 		canvas.text(Type.MEDIUM, canvas.fit(Type.MEDIUM, card.name(), nameRoom), x + 7.5F, middle, color);
-		if (card.hasSwitch()) toggle(canvas, card.group.id + "/" + card.name(), on, overSwitch, control, middle);
-		int dot = card.equals(open) ? canvas.style.accent(0.5F) : 0xFFF0F0F0;
+		if (card.hasSwitch()) toggle(canvas, key, on, overSwitch, control, middle);
+		int dot = Colors.mix(0xFFF0F0F0, canvas.style.accent(0.5F), motion("open " + key, card.equals(open)));
 		for (int i = -1; i <= 1; i++) canvas.round(dots + DOTS_WIDTH / 2 - 0.4F, middle - 0.9F + i * 5, 1.8F, 1.8F, 0.9F, dot);
 	}
 
@@ -288,8 +288,8 @@ public final class SettingsScreen extends WindowScreen {
 	// The options of the open card
 
 	private void details(Canvas canvas, float x, float detailWidth) {
-		float y = clipTop + PADDING - optionScroll;
-		float start = clipTop - optionScroll;
+		float start = clipTop - optionScroll.at(optionHeight);
+		float y = start + PADDING;
 		canvas.text(Type.BOLD, canvas.fit(Type.BOLD, open.name(), detailWidth), x, y + 4, Style.TEXT);
 		y += 11;
 		y = about(canvas, open.about(), x, y, detailWidth) + 5;
@@ -333,7 +333,7 @@ public final class SettingsScreen extends WindowScreen {
 					toggle.set(!toggle.on());
 					open.group.changed(toggle);
 				});
-				canvas.text(Type.MEDIUM, canvas.fit(Type.MEDIUM, toggle.name, room - SWITCH_WIDTH - 4), x, middle, toggle.on() ? canvas.style.accent(0.5F) : Style.TEXT);
+				canvas.text(Type.MEDIUM, canvas.fit(Type.MEDIUM, toggle.name, room - SWITCH_WIDTH - 4), x, middle, Colors.mix(Style.TEXT, canvas.style.accent(0.5F), motion("name " + toggle.key, toggle.on())));
 				toggle(canvas, open.group.id + "/" + toggle.key, toggle.on(), hot, switchX, middle);
 				return about(canvas, toggle.about, x, y + 11, room - SWITCH_WIDTH - 4);
 			}
@@ -371,10 +371,10 @@ public final class SettingsScreen extends WindowScreen {
 			dragWidth = room;
 			drag(mouseX);
 		}) || dragged == slider;
-		float part = (float) (slider.value() - slider.min) / (slider.max - slider.min);
+		float part = motion("part " + open.group.id + "/" + slider.key, (float) (slider.value() - slider.min) / (slider.max - slider.min));
 		canvas.bar(x, middle - 1.5F, room, 3, 0, 1, Style.FIELD, Style.FIELD);
 		canvas.bar(x, middle - 1.5F, room, 3, 0, part, canvas.style.accent(0), canvas.style.accent(1));
-		float knob = hot ? 8 : 7;
+		float knob = 7 + motion("knob " + slider.key, hot);
 		canvas.round(x + part * (room - knob), middle - knob / 2, knob, knob, knob / 2, 0xFFF4F4F4);
 	}
 
@@ -384,7 +384,7 @@ public final class SettingsScreen extends WindowScreen {
 			choice.set(choice.index() + (button == RIGHT || mouseX < x + room / 4 ? -1 : 1));
 			open.group.changed(choice);
 		});
-		canvas.round(x, y, room, FIELD_HEIGHT, 4, hot ? 0xFF434343 : Style.FIELD);
+		canvas.round(x, y, room, FIELD_HEIGHT, 4, Colors.mix(Style.FIELD, 0xFF434343, motion("choice " + choice.key, hot)));
 		float middle = y + FIELD_HEIGHT / 2;
 		canvas.centered(Type.MEDIUM, choice.chosen(), x + room / 2, middle, Style.TEXT);
 		canvas.text(Type.BOLD, "‹", x + 6, middle, Style.TEXT);
@@ -399,7 +399,7 @@ public final class SettingsScreen extends WindowScreen {
 				choice.set(index);
 				open.group.changed(choice);
 			});
-			canvas.round(x, y, room, FIELD_HEIGHT, 4, hot ? Style.CARD_HOT : Style.CARD);
+			canvas.round(x, y, room, FIELD_HEIGHT, 4, Colors.mix(Style.CARD, Style.CARD_HOT, motion("choice " + i, hot)));
 			canvas.text(Type.MEDIUM, choice.choices.get(i), x + 6, y + FIELD_HEIGHT / 2, choice.index() == i ? canvas.style.accent(0.5F) : Style.TEXT);
 			y += FIELD_HEIGHT + 3;
 		}
@@ -472,11 +472,8 @@ public final class SettingsScreen extends WindowScreen {
 
 	@Override
 	public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-		float room = windowHeight - HEADER - 1;
-		float step = (float) scrollY * SCROLL_STEP;
-		if (x / scale < left + pagesWidth) pageScroll = Math.clamp(pageScroll - step, 0F, Math.max(0, pageHeight - room));
-		else if (x / scale < left + pagesWidth + cardsWidth) cardScroll = Math.clamp(cardScroll - step, 0F, Math.max(0, cardHeight - room));
-		else optionScroll = Math.clamp(optionScroll - step, 0F, Math.max(0, optionHeight - room));
+		float step = (float) -scrollY * SCROLL_STEP;
+		(x / scale < left + pagesWidth ? pageScroll : x / scale < left + pagesWidth + cardsWidth ? cardScroll : optionScroll).by(step);
 		return true;
 	}
 
@@ -484,7 +481,7 @@ public final class SettingsScreen extends WindowScreen {
 	public boolean charTyped(CharacterEvent event) {
 		if (!searching || search.length() >= LONGEST_SEARCH || !event.isAllowedChatCharacter()) return false;
 		search += event.codepointAsString();
-		cardScroll = 0;
+		cardScroll.toTop();
 		return true;
 	}
 

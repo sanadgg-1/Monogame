@@ -3,6 +3,7 @@ package sanadianhud.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ChatComponent;
@@ -17,10 +18,9 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
-import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import sanadianhud.Canvas;
 import sanadianhud.Chat;
 import sanadianhud.ChatLines;
 import sanadianhud.SanadianHud;
@@ -37,6 +37,8 @@ abstract class ChatMixin implements ChatLines {
 	private static final int CHAT_BOTTOM = 40;
 	@Unique
 	private Component sanadianhud$original;
+	@Unique
+	private boolean sanadianhud$receiving;
 
 	@Shadow
 	private int chatScrollbarPos;
@@ -67,7 +69,14 @@ abstract class ChatMixin implements ChatLines {
 	private void sanadianhud$receive(Component contents, MessageSignature signature, GuiMessageSource source, GuiMessageTag tag, Operation<Void> original) {
 		Chat.Shown shown = SanadianHud.chat().receive(contents, tag, allMessages, trimmedMessages);
 		sanadianhud$original = contents;
+		int scrolled = chatScrollbarPos;
+		sanadianhud$receiving = true;
 		original.call(shown.content(), signature, source, shown.tag());
+		sanadianhud$receiving = false;
+		int added = 0;
+		while (added < trimmedMessages.size() && trimmedMessages.get(added).parent().content() == shown.content()) added++;
+		// Whoever reads old messages stays where they are.
+		SanadianHud.chat().moved(added - shown.removedLines() - (chatScrollbarPos - scrolled), getLinesPerPage());
 	}
 
 	/** The log keeps the message as it came. */
@@ -81,8 +90,30 @@ abstract class ChatMixin implements ChatLines {
 		return SanadianHud.chat().memory();
 	}
 
-	@Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V", at = @At(value = "INVOKE", target = "Lorg/joml/Matrix3x2fStack;pushMatrix()Lorg/joml/Matrix3x2fStack;", shift = At.Shift.AFTER))
-	private void sanadianhud$slide(GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY, ChatComponent.DisplayMode mode, boolean insertions, CallbackInfo info) {
-		graphics.pose().translate(0, SanadianHud.chat().slide() * getLineHeight());
+	@WrapMethod(method = "scrollChat")
+	private void sanadianhud$scroll(int lines, Operation<Void> original) {
+		int before = chatScrollbarPos;
+		original.call(lines);
+		if (!sanadianhud$receiving) SanadianHud.chat().moved(before - chatScrollbarPos, getLinesPerPage());
+	}
+
+	/** Draws the lines that are in view on the way to the new place, cut off where the chat ends. */
+	@WrapMethod(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V")
+	private void sanadianhud$slide(GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY, ChatComponent.DisplayMode mode, boolean insertions, Operation<Void> original) {
+		float offset = SanadianHud.chat().slide();
+		if (offset == 0) {
+			original.call(graphics, font, ticks, mouseX, mouseY, mode, insertions);
+			return;
+		}
+		int kept = chatScrollbarPos;
+		int whole = (int) Math.floor(offset);
+		chatScrollbarPos = Math.clamp(kept + whole, 0, Math.max(0, trimmedMessages.size() - 1));
+		boolean queue = Minecraft.getInstance().gui.chatListener().queueSize() > 0;
+		graphics.enableScissor(0, 0, graphics.guiWidth(), graphics.guiHeight() - CHAT_BOTTOM + (queue ? getLineHeight() : 0));
+		new Canvas(graphics).pushWhole(0, (offset - whole) * getLineHeight() * (float) getScale(), 1);
+		original.call(graphics, font, ticks, mouseX, mouseY, mode, insertions);
+		graphics.pose().popMatrix();
+		graphics.disableScissor();
+		chatScrollbarPos = kept;
 	}
 }

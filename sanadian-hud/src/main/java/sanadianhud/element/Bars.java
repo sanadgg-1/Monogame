@@ -5,7 +5,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
-import net.minecraft.util.Util;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -39,6 +38,12 @@ public final class Bars extends Element {
 	private final Smooth air = new Smooth(12);
 	private final Smooth mount = new Smooth(12);
 	private final Smooth experience = new Smooth(10);
+	private final Smooth saturation = new Smooth(12);
+	private final Smooth armor = new Smooth(14);
+	private final Smooth toughness = new Smooth(14);
+	private final Smooth armorSeen = new Smooth(18);
+	private final Smooth airSeen = new Smooth(18);
+	private final Smooth jump = new Smooth(30);
 
 	public Bars() {
 		super("bars", "Health, food and XP", "Smooth bars for health, food, armor, air, your mount and experience", Home.BOTTOM, 1, true);
@@ -96,13 +101,13 @@ public final class Bars extends Element {
 			float top = ROW - BAR_HEIGHT / 2F;
 			float barWidth = BAR_WIDTH - left;
 			boolean low = now + extra <= 0.3F * max;
-			if (low && warning.on()) canvas.glow(left, top, barWidth, BAR_HEIGHT, BAR_HEIGHT / 2F, 5, Colors.fade(0xFFFF2A3C, 0.45F + 0.4F * wave(500)));
+			if (low && warning.on()) canvas.glow(left, top, barWidth, BAR_HEIGHT, BAR_HEIGHT / 2F, 5, Colors.fade(0xFFFF2A3C, 0.45F + 0.4F * Smooth.wave(1000)));
 			canvas.bar(left, top, barWidth, BAR_HEIGHT, 0, 1, TRACK, TRACK);
 			canvas.bar(left, top, barWidth, BAR_HEIGHT, shownHealth / total, lost / total, 0xC0FFFFFF, 0xC0FFFFFF);
 			canvas.bar(left, top, barWidth, BAR_HEIGHT, 0, shownHealth / total, from, to);
 			canvas.bar(left, top, barWidth, BAR_HEIGHT, shownHealth / total, (shownHealth + shownExtra) / total, 0xFFE0A417, 0xFFFFD75E);
 			if (client.player.hasEffect(MobEffects.REGENERATION)) {
-				float shine = Util.getMillis() % 1200 / 1200F * 1.3F - 0.15F;
+				float shine = Smooth.cycle(1200) * 1.3F - 0.15F;
 				canvas.bar(left, top, barWidth, BAR_HEIGHT, Math.min(shownHealth / total, shine - 0.12F), Math.min(shownHealth / total, shine), 0x50FFFFFF, 0x50FFFFFF);
 			}
 			String hardcore = client.level.getLevelData().isHardcore() ? "hardcore_" : "";
@@ -116,7 +121,7 @@ public final class Bars extends Element {
 		at(canvas, () -> {
 			float now = client.player.getFoodData().getFoodLevel();
 			float shown = food.to(now) / FULL_FOOD;
-			float saturation = Math.min(client.player.getFoodData().getSaturationLevel(), now) / FULL_FOOD;
+			float filled = saturation.to(Math.min(client.player.getFoodData().getSaturationLevel(), now)) / FULL_FOOD;
 			boolean hungry = client.player.hasEffect(MobEffects.HUNGER);
 			int inner = hungry ? 0xFF8FA33B : 0xFFFFB45C;
 			int outer = hungry ? 0xFF5F7026 : 0xFFD9772B;
@@ -128,12 +133,12 @@ public final class Bars extends Element {
 			if (held == null) held = client.player.getOffhandItem().get(DataComponents.FOOD);
 			if (held != null && preview.on() && now < FULL_FOOD) {
 				float after = Math.min(1, (now + held.nutrition()) / FULL_FOOD);
-				int light = Colors.fade(0xFFFFD9A0, 0.25F + 0.45F * wave(900));
+				int light = Colors.fade(0xFFFFD9A0, 0.25F + 0.45F * Smooth.wave(1800));
 				canvas.bar(left, top, barWidth, BAR_HEIGHT, 1 - after, 1 - shown, light, light);
 			}
 			canvas.bar(left, top, barWidth, BAR_HEIGHT, 1 - shown, 1, inner, outer);
 			// Saturation is a brighter line along the bottom. Food only drops once it is used up.
-			canvas.bar(left, top + BAR_HEIGHT - 2, barWidth, 2, 1 - saturation, 1, 0xFFFFF0B8, 0xFFFFF0B8);
+			canvas.bar(left, top + BAR_HEIGHT - 2, barWidth, 2, 1 - filled, 1, 0xFFFFF0B8, 0xFFFFF0B8);
 			icon(canvas, hungry ? "food_empty_hunger" : "food_empty", WIDTH - ICON / 2F, ROW);
 			icon(canvas, hungry ? "food_full_hunger" : "food_full", WIDTH - ICON / 2F, ROW);
 			number(canvas, amount(now), left + barWidth / 2 - 1, ROW);
@@ -141,16 +146,19 @@ public final class Bars extends Element {
 	}
 
 	public void drawArmor(Canvas canvas) {
-		int armor = client.player.getArmorValue();
-		if (armor <= 0) return;
+		int worn = client.player.getArmorValue();
+		float seen = armorSeen.to(worn > 0 ? 1 : 0);
+		float shown = armor.to(worn);
+		float tough = toughness.to(Mth.floor(client.player.getAttributeValue(Attributes.ARMOR_TOUGHNESS)));
+		if (seen <= 0) return;
+		canvas.alpha = seen;
 		at(canvas, () -> {
-			int toughness = Mth.floor(client.player.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
 			float left = ICON / 2F;
 			canvas.bar(left, TOP_ROW - 2.5F, BAR_WIDTH - left, 5, 0, 1, TRACK, TRACK);
-			canvas.bar(left, TOP_ROW - 2.5F, BAR_WIDTH - left, 5, 0, armor / 20F, 0xFF7E8AA0, 0xFFD5DCE8);
-			if (toughness > 0) canvas.bar(left, TOP_ROW + 1.5F, BAR_WIDTH - left, 1, 0, toughness / 20F, canvas.style.accent(0), canvas.style.accent(1));
+			canvas.bar(left, TOP_ROW - 2.5F, BAR_WIDTH - left, 5, 0, shown / 20F, 0xFF7E8AA0, 0xFFD5DCE8);
+			if (tough > 0) canvas.bar(left, TOP_ROW + 1.5F, BAR_WIDTH - left, 1, 0, tough / 20F, canvas.style.accent(0), canvas.style.accent(1));
 			icon(canvas, "armor_full", ICON / 2F, TOP_ROW);
-			number(canvas, String.valueOf(armor), left + (BAR_WIDTH - left) / 2 + 1, TOP_ROW);
+			number(canvas, String.valueOf(worn), left + (BAR_WIDTH - left) / 2 + 1, TOP_ROW);
 		});
 	}
 
@@ -158,11 +166,13 @@ public final class Bars extends Element {
 		float max = client.player.getMaxAirSupply();
 		float now = Math.clamp(client.player.getAirSupply(), 0, max);
 		float shown = air.to(now / max);
-		if (!client.player.isEyeInFluid(FluidTags.WATER) && now >= max) return;
+		float seen = airSeen.to(client.player.isEyeInFluid(FluidTags.WATER) || now < max ? 1 : 0);
+		if (seen <= 0) return;
+		canvas.alpha = seen;
 		at(canvas, () -> {
 			float left = WIDTH - BAR_WIDTH;
 			float barWidth = BAR_WIDTH - ICON / 2F;
-			if (now < 0.25F * max) canvas.glow(left, TOP_ROW - 2.5F, barWidth, 5, 2.5F, 5, Colors.fade(0xFF4DA3FF, 0.4F + 0.4F * wave(500)));
+			if (now < 0.25F * max) canvas.glow(left, TOP_ROW - 2.5F, barWidth, 5, 2.5F, 5, Colors.fade(0xFF4DA3FF, 0.4F + 0.4F * Smooth.wave(1000)));
 			canvas.bar(left, TOP_ROW - 2.5F, barWidth, 5, 0, 1, TRACK, TRACK);
 			canvas.bar(left, TOP_ROW - 2.5F, barWidth, 5, 1 - shown, 1, 0xFF9BE8FF, 0xFF3B8CFF);
 			icon(canvas, "air", WIDTH - ICON / 2F, TOP_ROW);
@@ -194,7 +204,7 @@ public final class Bars extends Element {
 			canvas.bar(0, EXPERIENCE, WIDTH, 3, 0, 1, TRACK, TRACK);
 			if (jumping) {
 				boolean resting = client.player.jumpableVehicle() != null && client.player.jumpableVehicle().getJumpCooldown() > 0;
-				canvas.bar(0, EXPERIENCE, WIDTH, 3, 0, resting ? 1 : client.player.getJumpRidingScale(), resting ? 0xFF6B7280 : 0xFFFFC542, resting ? 0xFF6B7280 : 0xFFFF5B3C);
+				canvas.bar(0, EXPERIENCE, WIDTH, 3, 0, jump.to(resting ? 1 : client.player.getJumpRidingScale()), resting ? 0xFF6B7280 : 0xFFFFC542, resting ? 0xFF6B7280 : 0xFFFF5B3C);
 			} else {
 				float level = client.player.experienceLevel + client.player.experienceProgress;
 				if (level < experience.value()) experience.jump(level);
@@ -222,10 +232,5 @@ public final class Bars extends Element {
 	private static String amount(float value) {
 		float half = Math.round(value * 2) / 2F;
 		return half == (int) half ? String.valueOf((int) half) : String.valueOf(half);
-	}
-
-	/** Goes from 0 to 1 and back. */
-	private static float wave(int millis) {
-		return (Mth.sin(Util.getMillis() % (2L * millis) / (float) millis * Mth.PI) + 1) / 2;
 	}
 }

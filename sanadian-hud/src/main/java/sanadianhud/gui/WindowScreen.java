@@ -40,10 +40,31 @@ abstract class WindowScreen extends Screen {
 		}
 	}
 
+	/** How far a list is scrolled. */
+	final class Scroll {
+		private final Smooth shown = new Smooth(18);
+		private float goal;
+
+		void by(float distance) {
+			goal += distance;
+		}
+
+		void toTop() {
+			goal = 0;
+			shown.jump(0);
+		}
+
+		/** Where it is in this frame, on a whole pixel so that everything in the list moves together. */
+		float at(float contentHeight) {
+			goal = Math.clamp(goal, 0, Math.max(0, contentHeight - (clipBottom - clipTop)));
+			return Math.round(shown.to(goal) * pixels()) / pixels();
+		}
+	}
+
 	private final float mostWidth;
 	private final float mostHeight;
 	private final List<Spot> spots = new ArrayList<>();
-	private final Map<String, Smooth> switches = new HashMap<>();
+	private final Map<String, Smooth> motions = new HashMap<>();
 	float scale;
 	double mouseX;
 	double mouseY;
@@ -122,13 +143,22 @@ abstract class WindowScreen extends Screen {
 
 	void button(Canvas canvas, String text, float x, float y, float buttonWidth, Runnable click) {
 		boolean hot = add(x, y, buttonWidth, FIELD_HEIGHT, button -> click.run());
-		canvas.round(x, y, buttonWidth, FIELD_HEIGHT, 4, hot ? 0xFF434343 : Style.FIELD);
+		canvas.round(x, y, buttonWidth, FIELD_HEIGHT, 4, Colors.mix(Style.FIELD, 0xFF434343, motion("button " + text, hot)));
 		canvas.centered(Type.MEDIUM, text, x + buttonWidth / 2, y + FIELD_HEIGHT / 2, Style.TEXT);
+	}
+
+	/** Glides between 0 and 1 when something in the window goes on or off. */
+	float motion(String key, boolean on) {
+		return motions.computeIfAbsent(key, name -> new Smooth(20)).to(on ? 1 : 0);
+	}
+
+	float motion(String key, float goal) {
+		return motions.computeIfAbsent(key, name -> new Smooth(24)).to(goal);
 	}
 
 	/** A line around a pill with a dot that slides to the side. */
 	void toggle(Canvas canvas, String key, boolean on, boolean hot, float x, float middle) {
-		float at = switches.computeIfAbsent(key, name -> new Smooth(18)).to(on ? 1 : 0);
+		float at = motion(key, on);
 		int color = Colors.mix(hot ? 0xFFFFFFFF : 0xFFF0F0F0, canvas.style.accent(0.5F), at);
 		float y = middle - SWITCH_HEIGHT / 2;
 		canvas.outline(x, y, SWITCH_WIDTH, SWITCH_HEIGHT, SWITCH_HEIGHT / 2, Math.max(1, Math.round(1.1F * pixels())), color);

@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import sanadianhud.Canvas;
 import sanadianhud.Module;
+import sanadianhud.Smooth;
 
 /** Something on the screen that can be switched off, moved and resized. */
 public abstract class Element extends Module {
@@ -46,6 +47,17 @@ public abstract class Element extends Module {
 	protected float width;
 	protected float height;
 
+	// Where it is drawn, on its way to that place.
+	private final Smooth across = new Smooth(18);
+	private final Smooth down = new Smooth(18);
+	private final Smooth appear = new Smooth(18);
+	private float drawnX;
+	private float drawnY;
+	private long settledIn = -2;
+	private float settledWidth;
+	private float settledHeight;
+	private float settledScale;
+
 	protected Element(String id, String name, String about, Home home, float scale, boolean on) {
 		super(id, name, about, on);
 		this.home = home;
@@ -77,9 +89,38 @@ public abstract class Element extends Module {
 
 	public final void drawInPlace(Canvas canvas) {
 		if (!shown) return;
-		canvas.push(x, y, wholeScale());
+		canvas.seen(appear.value()).pushWhole(drawnX, drawnY, wholeScale());
 		draw(canvas);
 		canvas.pop();
+	}
+
+	/**
+	 * Slides it to the place it was given, once every element has one.
+	 *
+	 * @param hidden whether something is on top of it
+	 * @param sudden whether it should be there at once, such as while the player drags it
+	 */
+	void settle(float screenWidth, float screenHeight, boolean hidden, boolean sudden) {
+		if (!shown) return;
+		Home side = moved ? anchor : home;
+		// The edge or middle that it keeps when its size changes.
+		float acrossNow = x + side.x * drawnWidth();
+		float downNow = y + side.y * drawnHeight();
+		boolean stayed = settledIn == Smooth.frame() - 1;
+		if (sudden || !stayed || screenWidth != settledWidth || screenHeight != settledHeight || wholeScale() != settledScale) {
+			across.jump(acrossNow);
+			down.jump(downNow);
+		}
+		if (sudden) appear.jump(1);
+		else if (!stayed) appear.enter(0, 1);
+		drawnX = across.to(acrossNow) - side.x * drawnWidth();
+		drawnY = down.to(downNow) - side.y * drawnHeight();
+		appear.to(1);
+		settledIn = Smooth.frame();
+		settledWidth = screenWidth;
+		settledHeight = screenHeight;
+		settledScale = wholeScale();
+		if (hidden) hide();
 	}
 
 	// Place

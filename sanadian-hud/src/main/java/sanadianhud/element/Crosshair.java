@@ -46,7 +46,7 @@ public final class Crosshair extends Element {
 		canvas.push(canvas.graphics.guiWidth() / 2F, canvas.graphics.guiHeight() / 2F, 1);
 		draw(canvas, tint);
 		if (client.options.attackIndicator().get() == AttackIndicatorStatus.CROSSHAIR) {
-			float ready = client.player.getAttackStrengthScale(0);
+			float ready = client.player.getAttackStrengthScale(client.getDeltaTracker().getGameTimeDeltaPartialTick(false));
 			if (ready < 1) {
 				float y = Math.max(8, gap.value() + size.value() + 3);
 				canvas.bar(-8, y, 16, 2, 0, 1, SHADOW, SHADOW);

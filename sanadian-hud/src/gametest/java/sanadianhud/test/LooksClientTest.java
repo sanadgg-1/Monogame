@@ -26,6 +26,7 @@ public final class LooksClientTest extends HudTest {
 			busy();
 			context.waitTicks(20);
 			shot("busy");
+			cost("everything");
 			noOverlap("nothing overlaps at 1280 x 720 with GUI scale 3");
 			tabList();
 			for (int[] size : new int[][] {{1280, 720, 2}, {1920, 1080, 4}, {1920, 1080, 3}, {960, 720, 3}, {2560, 1440, 5}}) {
@@ -58,6 +59,7 @@ public final class LooksClientTest extends HudTest {
 		shot("tab-24");
 		fakePlayers(95);
 		shot("tab-95");
+		cost("everything and 96 players");
 		command("scoreboard objectives add points dummy");
 		command("scoreboard objectives setdisplay list points");
 		command("scoreboard players set Grian points 12");
@@ -69,6 +71,12 @@ public final class LooksClientTest extends HudTest {
 		});
 		size(1920, 1080, 3);
 		shot("tab-header");
+		context.getInput().releaseKey(options -> options.keyPlayerList);
+		context.waitTick();
+		context.takeScreenshot("tab-just-closed");
+		context.getInput().holdKey(options -> options.keyPlayerList);
+		context.waitTick();
+		context.takeScreenshot("tab-just-opened");
 		context.getInput().releaseKey(options -> options.keyPlayerList);
 		size(1280, 720, 3);
 	}

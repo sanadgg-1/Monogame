@@ -2,7 +2,6 @@ package sanadianhud;
 
 import java.util.List;
 import net.minecraft.util.Mth;
-import net.minecraft.util.Util;
 
 /** Colours and shapes that everything on the screen shares. */
 public final class Style extends Group {
@@ -50,7 +49,7 @@ public final class Style extends Group {
 	public final Option.Toggle shadow = toggle("shadow", "Text shadow", "A soft shadow that keeps the lettering readable on a bright sky", true);
 	public final Option.Choice font = choice("font", "Font", "The lettering of this mod's panels", "Modern", "Modern", "Minecraft");
 	public final Option.Toggle everywhere = toggle("everywhere", "Modern font everywhere", "Chat, menus and tooltips use the same lettering. Signs and names in the world stay the same", true);
-	public final Option.Toggle motion = toggle("motion", "Animations", "Things slide and fade instead of jumping", true);
+	public final Option.Toggle motion = toggle("motion", "Animations", "Panels, chat, menus and scrolling glide and fade instead of jumping", true);
 
 	Style() {
 		super("style", "Style", "Colours, corners and font of everything");
@@ -58,10 +57,10 @@ public final class Style extends Group {
 
 	/** The highlight colour, from 0 to 1 along its gradient. */
 	public int accent(float along) {
-		if (theme.is(RAINBOW)) return Mth.hsvToArgb((Util.getMillis() % (long) RAINBOW_MILLIS / RAINBOW_MILLIS + along * 0.25F) % 1, 0.62F, 1, 255);
+		if (theme.is(RAINBOW)) return Mth.hsvToArgb((Smooth.cycle(RAINBOW_MILLIS) + along * 0.25F) % 1, 0.62F, 1, 255);
 		Theme chosen = THEMES.get(theme.index());
 		if (moving.on() && motion.on()) {
-			float wave = (along + Util.getMillis() % (long) (2 * MOVING_MILLIS) / MOVING_MILLIS) % 2;
+			float wave = (along + 2 * Smooth.cycle(2 * MOVING_MILLIS)) % 2;
 			along = Math.min(wave, 2 - wave);
 		}
 		return Colors.mix(0xFF000000 | chosen.from, 0xFF000000 | chosen.to, along);

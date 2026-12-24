@@ -39,6 +39,10 @@ public final class Target extends Element {
 	private int detailColor;
 	private float health = -1;
 	private final Smooth shownHealth = new Smooth(14);
+	private final Smooth seen = new Smooth(20);
+	private final Smooth wide = new Smooth(24);
+	/** What the health belongs to. */
+	private Entity healthOf;
 
 	public Target() {
 		super("target", "Looking at", "Names the block or mob you look at, with its health or how far it has grown", Home.TOP, 1, true);
@@ -46,30 +50,41 @@ public final class Target extends Element {
 
 	@Override
 	public boolean measure(Canvas canvas, boolean preview) {
-		if (!read() && !preview) return false;
-		if (title.getString().isEmpty()) {
+		boolean found = read();
+		if (seen.to(found || preview ? 1 : 0) <= 0.01F) return false;
+		// While it fades, it keeps showing what was there.
+		if (!found && title.getString().isEmpty()) {
 			icon = new ItemStack(Items.WHEAT);
 			title = Component.literal("Wheat");
 			detail = "Grown 71%";
 			detailColor = Style.FAINT;
 			health = -1;
 		}
-		width = (icon.isEmpty() ? 7 : 25) + Math.max(canvas.width(Canvas.Type.BOLD, title), Math.max(health >= 0 ? 60 : 0, canvas.width(Canvas.Type.SMALL, detail))) + 7;
+		width = wide.to((icon.isEmpty() ? 7 : 25) + Math.max(canvas.width(Canvas.Type.BOLD, title), Math.max(health >= 0 ? 60 : 0, canvas.width(Canvas.Type.SMALL, detail))) + 7);
 		height = ROW;
 		return true;
 	}
 
 	private boolean read() {
+		HitResult hit = client.hitResult;
+		if (client.gui.screen() != null && hit != null && !client.gui.screen().isInGameUi()) return false;
+		if (hit instanceof EntityHitResult entity && mobs.on()) {
+			forget();
+			return entity(entity.getEntity());
+		}
+		if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK && blocks.on() && !client.level.getBlockState(block.getBlockPos()).isAir()) {
+			forget();
+			return block(block.getBlockPos());
+		}
+		return false;
+	}
+
+	private void forget() {
 		icon = ItemStack.EMPTY;
 		title = Component.empty();
 		detail = "";
 		detailColor = Style.FAINT;
 		health = -1;
-		HitResult hit = client.hitResult;
-		if (client.gui.screen() != null && hit != null && !client.gui.screen().isInGameUi()) return false;
-		if (hit instanceof EntityHitResult entity && mobs.on()) return entity(entity.getEntity());
-		if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK && blocks.on()) return block(block.getBlockPos());
-		return false;
 	}
 
 	private boolean entity(Entity entity) {
@@ -80,6 +95,8 @@ public final class Target extends Element {
 		}
 		if (!(entity instanceof LivingEntity living)) return true;
 		health = living.getHealth() / living.getMaxHealth();
+		if (healthOf != living) shownHealth.jump(health);
+		healthOf = living;
 		detail = number(living.getHealth()) + " / " + number(living.getMaxHealth());
 		if (living instanceof AbstractHorse horse) {
 			// The same formulas the game uses to turn its numbers into blocks.
@@ -134,7 +151,9 @@ public final class Target extends Element {
 
 	@Override
 	protected void draw(Canvas canvas) {
+		canvas.alpha = seen.value();
 		canvas.panel(0, 0, width, height);
+		canvas.graphics.enableScissor(0, 0, Math.round(width), (int) height);
 		float x = 7;
 		if (!icon.isEmpty()) {
 			canvas.item(icon, 5, 3);
@@ -151,5 +170,6 @@ public final class Target extends Element {
 		} else if (two) {
 			canvas.text(Canvas.Type.SMALL, detail, x, 15.5F, detailColor);
 		}
+		canvas.graphics.disableScissor();
 	}
 }

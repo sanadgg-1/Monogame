@@ -24,7 +24,6 @@ import sanadianhud.Canvas;
 import sanadianhud.Colors;
 import sanadianhud.Option;
 import sanadianhud.ServerWatch;
-import sanadianhud.Smooth;
 import sanadianhud.Style;
 
 /** The player list, with the server's name and picture, player heads, ping and columns that fit the screen. */
@@ -41,16 +40,21 @@ public final class TabList extends Element {
 	private static final int ICON_SIZE = 64;
 	private static final Identifier ICON = Identifier.fromNamespaceAndPath("sanadianhud", "server_icon");
 
+	/** Sorting and measuring a hundred players takes a while, so the same list is drawn for this long. The pings in it are always new. */
+	private static final long KEEP_NANOS = 100_000_000;
+
+	/** Everything that decides how large the list is. */
+	private record Sheet(long madeAt, int screenWidth, int screenHeight, List<Row> rows, Objective objective, int lines, int left, float scale, float cell, float before, float pingWidth, List<FormattedCharSequence> above, List<FormattedCharSequence> below, String title,
+			String players, float width, float height) {}
+
 	private record Row(PlayerInfo player, Component name, Component score, float nameWidth, float scoreWidth) {}
 
 	private final Option.Toggle heads = toggle("heads", "Player heads", "The face of every player in front of the name", true);
 	private final Option.Toggle pings = toggle("pings", "Ping in numbers", "Milliseconds instead of bars", true);
 	private final Option.Toggle serverText = toggle("text", "Text from the server", "What the server writes above and below its list", true);
 	private final Option.Toggle status = toggle("status", "Server status", "Your ping, the server's speed and how long you have been on", true);
-	private final Smooth open = new Smooth(18);
-	/** Half the width and the bottom of the list while it is open. */
-	private float halfWidth;
-	private float bottom;
+	/** The list of this frame, or null while it is closed. */
+	private Sheet sheet;
 	private byte[] iconBytes;
 	private boolean hasIcon;
 
@@ -77,15 +81,19 @@ public final class TabList extends Element {
 
 	/** Whether the open list would lie on top of something else. */
 	boolean covers(Element element) {
+		if (!on || sheet == null) return false;
 		float center = client.getWindow().getGuiScaledWidth() / 2F;
-		return on && isOpen() && element.y() < bottom && element.x() < center + halfWidth && element.x() + element.drawnWidth() > center - halfWidth;
+		float halfWidth = sheet.width * sheet.scale / 2;
+		return element.y() < TOP + sheet.height * sheet.scale && element.x() < center + halfWidth && element.x() + element.drawnWidth() > center - halfWidth;
 	}
 
-	public void drawList(Canvas canvas) {
+	/** Works out the list before anything is drawn, so that it stands complete in the very first frame. */
+	public void prepare(Canvas canvas) {
 		PlayerTabOverlay vanilla = client.gui.hud.getTabList();
 		vanilla.setVisible(isOpen());
-		float shown = open.to(isOpen() ? 1 : 0);
-		if (shown < 0.02F) return;
+		long now = System.nanoTime();
+		if (!isOpen()) sheet = null;
+		if (!isOpen() || sheet != null && now - sheet.madeAt < KEEP_NANOS && sheet.screenWidth == canvas.graphics.guiWidth() && sheet.screenHeight == canvas.graphics.guiHeight()) return;
 
 		Scoreboard scoreboard = client.level.getScoreboard();
 		Objective objective = scoreboard.getDisplayObjective(DisplaySlot.LIST);
@@ -138,27 +146,29 @@ public final class TabList extends Element {
 		float panelWidth = inner + 2 * PADDING;
 		float panelHeight = HEADER + PADDING + lines * (ROW + GAP) - GAP + textHeight + PADDING + (left > 0 ? MORE : 0);
 
-		halfWidth = panelWidth * scale / 2;
-		bottom = TOP + panelHeight * scale;
-		canvas.alpha = shown;
-		canvas.push((screenWidth - panelWidth * scale) / 2, TOP - (1 - shown) * 10, scale);
-		canvas.glow(0, 0, panelWidth, panelHeight, canvas.style.corners.value(), 8, 0x60000000);
-		canvas.panel(0, 0, panelWidth, panelHeight);
-		header(canvas, title, players, panelWidth);
+		sheet = new Sheet(now, canvas.graphics.guiWidth(), canvas.graphics.guiHeight(), rows, objective, lines, left, scale, cell, before, pingWidth, above, below, title, players, panelWidth, panelHeight);
+	}
 
-		float y = HEADER + PADDING;
-		y = serverLines(canvas, above, panelWidth, y);
-		for (int i = 0; i < rows.size(); i++) {
-			row(canvas, rows.get(i), PADDING + i / lines * (cell + GAP), y + i % lines * (ROW + GAP), cell, before, pingWidth, objective);
+	/** There is no opening animation on purpose: whoever presses the key wants to read the list right away. */
+	public void drawList(Canvas canvas) {
+		Sheet sheet = this.sheet;
+		if (sheet == null) return;
+		canvas.push((canvas.graphics.guiWidth() - sheet.width * sheet.scale) / 2, TOP, sheet.scale);
+		canvas.glow(0, 0, sheet.width, sheet.height, canvas.style.corners.value(), 8, 0x60000000);
+		canvas.panel(0, 0, sheet.width, sheet.height);
+		header(canvas, sheet.title, sheet.players, sheet.width);
+
+		float y = serverLines(canvas, sheet.above, sheet.width, HEADER + PADDING);
+		for (int i = 0; i < sheet.rows.size(); i++) {
+			row(canvas, sheet.rows.get(i), PADDING + i / sheet.lines * (sheet.cell + GAP), y + i % sheet.lines * (ROW + GAP), sheet.cell, sheet.before, sheet.pingWidth, sheet.objective);
 		}
-		y += lines * (ROW + GAP) - GAP;
-		if (left > 0) {
-			canvas.centered(Canvas.Type.SMALL, "and " + left + " more", panelWidth / 2, y + 7, Style.FAINT);
+		y += sheet.lines * (ROW + GAP) - GAP;
+		if (sheet.left > 0) {
+			canvas.centered(Canvas.Type.SMALL, "and " + sheet.left + " more", sheet.width / 2, y + 7, Style.FAINT);
 			y += MORE;
 		}
-		serverLines(canvas, below, panelWidth, y + 5);
+		serverLines(canvas, sheet.below, sheet.width, y + 5);
 		canvas.pop();
-		canvas.alpha = 1;
 	}
 
 	private void header(Canvas canvas, String title, String players, float panelWidth) {
