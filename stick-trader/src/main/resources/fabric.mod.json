@@ -1,0 +1,18 @@
+{
+	"schemaVersion": 1,
+	"id": "sticktrader",
+	"version": "${version}",
+	"name": "Stick Trader",
+	"description": "Turns logs into sticks and sells them to fletchers the moment you open their trades.",
+	"license": "All-Rights-Reserved",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["sticktrader.StickTrader"]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.0",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

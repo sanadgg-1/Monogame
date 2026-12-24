@@ -1,0 +1,382 @@
+package sticktrader;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import java.util.List;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraft.world.phys.EntityHitResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import sticktrader.CraftPlanner.Kind;
+import sticktrader.CraftPlanner.Slot;
+import sticktrader.CraftPlanner.Step;
+
+/**
+ * Crafts logs into sticks in the 2x2 grid while no screen is open, then sells them the moment a
+ * fletcher's trades open. If the wood outlasts the free slots, it closes the trades, crafts another
+ * load and opens the same fletcher again until they are sold out.
+ */
+public final class StickTrader implements ClientModInitializer {
+	static final Logger LOGGER = LoggerFactory.getLogger("sticktrader");
+
+	private static final int PAYMENT_SLOT = 0;
+	private static final int TRADE_RESULT_SLOT = 2;
+	// A 2x2 grid has no room for the stick recipe except straight down one column.
+	private static final int GRID_TOP = InventoryMenu.CRAFT_SLOT_START;
+	private static final int GRID_BOTTOM = InventoryMenu.CRAFT_SLOT_START + 2;
+	private static final int LEFT_CLICK = 0;
+	private static final int RIGHT_CLICK = 1;
+
+	private static final int CRAFT_TIMEOUT_TICKS = 60;
+	private static final int OPEN_TIMEOUT_TICKS = 20;
+	private static final int FIRST_RETRY_TICKS = 5;
+	private static final int RETRY_TICKS = 100;
+
+	private final PacketBudget budget = new PacketBudget();
+	private final KeyMapping toggleKey = new KeyMapping("key.sticktrader.toggle", InputConstants.KEY_H,
+			KeyMapping.Category.register(Identifier.fromNamespaceAndPath("sticktrader", "main")));
+	private Config config;
+
+	/** A craft already sent to the server, finished once {@code output} reaches {@code target}. */
+	private record PendingCraft(Kind output, int target) {}
+
+	private PendingCraft pending;
+	private int pendingTicks;
+	private int craftPause;
+	private boolean lastCraftFailed;
+
+	private Entity villager;
+	private boolean sneakClicked;
+	/** Trades left alone: wrong villager, sneak-clicked, or nothing to sell. */
+	private MerchantMenu skippedMenu;
+	private boolean reopenVillager;
+	private int sticksToReopen;
+
+	private int soldHere;
+	private int soldTotal;
+
+	@Override
+	public void onInitializeClient() {
+		config = Config.load();
+		KeyMappingHelper.registerKeyMapping(toggleKey);
+		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+			// In singleplayer this also fires on the server thread.
+			if (level.isClientSide()) onVillagerClicked(entity, player.isShiftKeyDown());
+			return InteractionResult.PASS;
+		});
+	}
+
+	private void onVillagerClicked(Entity entity, boolean sneaking) {
+		soldHere = 0;
+		villager = entity;
+		sneakClicked = sneaking;
+		reopenVillager = false;
+		// Once the server opens the trades it ignores clicks in the crafting grid.
+		if (entity instanceof AbstractVillager) craftPause = OPEN_TIMEOUT_TICKS;
+	}
+
+	private void tick(Minecraft client) {
+		LocalPlayer player = client.player;
+		if (player == null) {
+			pending = null;
+			villager = null;
+			skippedMenu = null;
+			reopenVillager = false;
+			soldTotal = 0;
+			return;
+		}
+		while (toggleKey.consumeClick()) toggle(player);
+		budget.refill(Math.max(1, config.packetsPerSecond));
+		if (!config.enabled || player.isSpectator() || !player.isAlive()) return;
+
+		if (player.containerMenu instanceof MerchantMenu menu) {
+			trade(client, player, menu);
+		} else if (client.gui.screen() == null && player.containerMenu == player.inventoryMenu) {
+			craft(client, player);
+		}
+	}
+
+	private void toggle(LocalPlayer player) {
+		boolean enable = !config.enabled;
+		config = Config.load();
+		config.enabled = enable;
+		config.save();
+		say(player, enable ? "on" : "off");
+	}
+
+	// Trading
+
+	private void trade(Minecraft client, LocalPlayer player, MerchantMenu menu) {
+		// The server answers in order, so by the time trades open the last craft has landed.
+		pending = null;
+		craftPause = 0;
+		MerchantOffers offers = menu.getOffers();
+		// The offers arrive just after the screen opens.
+		if (menu == skippedMenu || offers.isEmpty()) return;
+		int index = stickOffer(offers);
+		if (index < 0 || sneakClicked) {
+			skippedMenu = menu;
+			return;
+		}
+		if (hasSpecialStick(player)) {
+			skip(player, menu, "nothing sold, a named or custom stick would be sold too");
+			return;
+		}
+
+		MerchantOffer offer = offers.get(index);
+		int price = offer.getCostA().getCount();
+		int soldBefore = soldHere;
+		while (wants(offer) && plainSticks(menu.getSlot(PAYMENT_SLOT).getItem()) + count(player, Kind.STICK) >= price) {
+			if (!budget.ready()) return;
+			int usesBefore = offer.getUses();
+			menu.setSelectionHint(index);
+			menu.tryMoveItems(index);
+			player.connection.send(new ServerboundSelectTradePacket(index));
+			budget.spend();
+			// Repeats the trade for as long as the 64 sticks in the payment slot last.
+			click(client, player, menu, TRADE_RESULT_SLOT, LEFT_CLICK, ContainerInput.QUICK_MOVE);
+			int sold = offer.getUses() - usesBefore;
+			if (sold == 0) {
+				skip(player, menu, "no room for emeralds");
+				return;
+			}
+			soldHere += sold;
+			soldTotal += sold;
+		}
+		if (menu.getSlot(PAYMENT_SLOT).hasItem()) {
+			click(client, player, menu, PAYMENT_SLOT, LEFT_CLICK, ContainerInput.QUICK_MOVE);
+		}
+
+		boolean canCraftMore = CraftPlanner.next(slots(player)) != null;
+		boolean hasWood = canCraftMore || count(player, Kind.LOG) > 0;
+		if (soldHere == soldBefore && !hasWood && count(player, Kind.STICK) < price) {
+			// Nothing to sell, so this is an ordinary visit.
+			skippedMenu = menu;
+			return;
+		}
+		if (wants(offer) && !canCraftMore && hasWood && soldHere == soldBefore) {
+			skip(player, menu, "no room for sticks, leave about 9 slots empty");
+			return;
+		}
+
+		reopenVillager = wants(offer) && canCraftMore;
+		sticksToReopen = (tradeLimit(offer) - offer.getUses()) * price;
+		if (soldHere > 0) {
+			say(player, "+" + soldHere + " emeralds (" + soldTotal + " total)");
+		} else if (!wants(offer)) {
+			say(player, offer.isOutOfStock() ? "sold out" : "skipped at " + price + " sticks");
+		}
+		player.closeContainer();
+	}
+
+	private static int stickOffer(MerchantOffers offers) {
+		for (int i = 0; i < offers.size(); i++) {
+			MerchantOffer offer = offers.get(i);
+			if (offer.getCostA().is(Items.STICK) && offer.getCostB().isEmpty() && offer.getResult().is(Items.EMERALD)) return i;
+		}
+		return -1;
+	}
+
+	private boolean wants(MerchantOffer offer) {
+		return !offer.isOutOfStock() && offer.getUses() < tradeLimit(offer)
+				&& offer.getCostA().getCount() <= config.maxSticksPerEmerald;
+	}
+
+	private int tradeLimit(MerchantOffer offer) {
+		return config.maxTradesPerRestock > 0 ? Math.min(config.maxTradesPerRestock, offer.getMaxUses()) : offer.getMaxUses();
+	}
+
+	private void skip(LocalPlayer player, MerchantMenu menu, String reason) {
+		skippedMenu = menu;
+		say(player, reason);
+	}
+
+	// Crafting
+
+	private void craft(Minecraft client, LocalPlayer player) {
+		InventoryMenu menu = player.inventoryMenu;
+		boolean clear = menu.getCarried().isEmpty() && menu.getInputGridSlots().stream().noneMatch(slot -> slot.hasItem());
+		if (pending != null) {
+			boolean done = clear && count(player, pending.output()) >= pending.target();
+			if (!done && ++pendingTicks < CRAFT_TIMEOUT_TICKS) return;
+			if (done) lastCraftFailed = false;
+			pending = null;
+		}
+		if (craftPause > 0) {
+			craftPause--;
+			return;
+		}
+		if (!clear) {
+			// The server ignored a craft, usually because a chest or other screen opened first.
+			// Put everything back and try again, but give up for a while if it keeps happening.
+			putBack(client, player, menu);
+			craftPause = lastCraftFailed ? RETRY_TICKS : FIRST_RETRY_TICKS;
+			lastCraftFailed = true;
+			return;
+		}
+		if (!budget.ready()) return;
+
+		Step step = CraftPlanner.next(slots(player));
+		if (reopenVillager && (step == null || count(player, Kind.STICK) >= sticksToReopen)) {
+			reopen(client, player);
+			return;
+		}
+		if (step != null && (reopenVillager || nearFletcher(player))) run(client, player, menu, step);
+	}
+
+	/**
+	 * Sends one whole craft without waiting for the server to show the result, which saves a round
+	 * trip. The client shows the logs in the grid until the server's answer arrives.
+	 */
+	private void run(Minecraft client, LocalPlayer player, InventoryMenu menu, Step step) {
+		switch (step) {
+			case Step.Planks planks -> {
+				int from = menuSlot(planks.from());
+				int leftOver = menu.getSlot(from).getItem().getCount() - planks.logs();
+				click(client, player, menu, from, LEFT_CLICK, ContainerInput.PICKUP);
+				// Count out whichever part is smaller, one right-click each.
+				if (planks.logs() < leftOver) {
+					rightClick(client, player, menu, GRID_TOP, planks.logs());
+					click(client, player, menu, from, LEFT_CLICK, ContainerInput.PICKUP);
+				} else {
+					rightClick(client, player, menu, from, leftOver);
+					click(client, player, menu, GRID_TOP, LEFT_CLICK, ContainerInput.PICKUP);
+				}
+				expect(player, Kind.PLANK, planks.logs() * CraftPlanner.PLANKS_PER_LOG);
+			}
+			case Step.Sticks sticks -> {
+				int from = menuSlot(sticks.from());
+				int count = menu.getSlot(from).getItem().getCount();
+				click(client, player, menu, from, LEFT_CLICK, ContainerInput.PICKUP);
+				if (sticks.crafts() == count / 2) {
+					drag(client, player, menu, GRID_TOP, GRID_BOTTOM);
+				} else {
+					rightClick(client, player, menu, GRID_TOP, sticks.crafts());
+					rightClick(client, player, menu, GRID_BOTTOM, sticks.crafts());
+				}
+				if (!menu.getCarried().isEmpty()) click(client, player, menu, from, LEFT_CLICK, ContainerInput.PICKUP);
+				expect(player, Kind.STICK, sticks.crafts() * CraftPlanner.STICKS_PER_CRAFT);
+			}
+			case Step.SticksFromPair pair -> {
+				click(client, player, menu, menuSlot(pair.first()), LEFT_CLICK, ContainerInput.PICKUP);
+				click(client, player, menu, GRID_TOP, LEFT_CLICK, ContainerInput.PICKUP);
+				click(client, player, menu, menuSlot(pair.second()), LEFT_CLICK, ContainerInput.PICKUP);
+				click(client, player, menu, GRID_BOTTOM, LEFT_CLICK, ContainerInput.PICKUP);
+				expect(player, Kind.STICK, pair.crafts() * CraftPlanner.STICKS_PER_CRAFT);
+			}
+		}
+		click(client, player, menu, InventoryMenu.RESULT_SLOT, LEFT_CLICK, ContainerInput.QUICK_MOVE);
+	}
+
+	private void expect(LocalPlayer player, Kind output, int amount) {
+		pending = new PendingCraft(output, count(player, output) + amount);
+		pendingTicks = 0;
+	}
+
+	private void putBack(Minecraft client, LocalPlayer player, InventoryMenu menu) {
+		if (!menu.getCarried().isEmpty()) {
+			int empty = player.getInventory().getFreeSlot();
+			if (empty >= 0) click(client, player, menu, menuSlot(empty), LEFT_CLICK, ContainerInput.PICKUP);
+		}
+		for (int slot = InventoryMenu.CRAFT_SLOT_START; slot < InventoryMenu.CRAFT_SLOT_END; slot++) {
+			if (menu.getSlot(slot).hasItem()) click(client, player, menu, slot, LEFT_CLICK, ContainerInput.QUICK_MOVE);
+		}
+	}
+
+	private void reopen(Minecraft client, LocalPlayer player) {
+		reopenVillager = false;
+		if (villager == null || !villager.isAlive() || !player.isWithinEntityInteractionRange(villager, 0)) return;
+		int soldSoFar = soldHere;
+		client.gameMode.interact(player, villager, new EntityHitResult(villager), InteractionHand.MAIN_HAND);
+		budget.spend();
+		// Fabric only reports the player's own clicks. This one continues the same visit.
+		onVillagerClicked(villager, false);
+		soldHere = soldSoFar;
+	}
+
+	private boolean nearFletcher(LocalPlayer player) {
+		if (config.convertRange <= 0) return true;
+		return !player.level().getEntitiesOfClass(Villager.class, player.getBoundingBox().inflate(config.convertRange),
+				near -> near.getVillagerData().profession().is(VillagerProfession.FLETCHER)).isEmpty();
+	}
+
+	// Clicks and slots
+
+	private void click(Minecraft client, LocalPlayer player, AbstractContainerMenu menu, int slot, int button, ContainerInput input) {
+		client.gameMode.handleContainerInput(menu.containerId, slot, button, input, player);
+		budget.spend();
+	}
+
+	private void rightClick(Minecraft client, LocalPlayer player, AbstractContainerMenu menu, int slot, int times) {
+		for (int i = 0; i < times; i++) click(client, player, menu, slot, RIGHT_CLICK, ContainerInput.PICKUP);
+	}
+
+	/** Splits the carried stack evenly between slots, like dragging with the left button held. */
+	private void drag(Minecraft client, LocalPlayer player, AbstractContainerMenu menu, int... slots) {
+		int type = AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE;
+		int start = AbstractContainerMenu.getQuickcraftMask(AbstractContainerMenu.QUICKCRAFT_HEADER_START, type);
+		int add = AbstractContainerMenu.getQuickcraftMask(AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE, type);
+		int end = AbstractContainerMenu.getQuickcraftMask(AbstractContainerMenu.QUICKCRAFT_HEADER_END, type);
+		click(client, player, menu, AbstractContainerMenu.SLOT_CLICKED_OUTSIDE, start, ContainerInput.QUICK_CRAFT);
+		for (int slot : slots) click(client, player, menu, slot, add, ContainerInput.QUICK_CRAFT);
+		click(client, player, menu, AbstractContainerMenu.SLOT_CLICKED_OUTSIDE, end, ContainerInput.QUICK_CRAFT);
+	}
+
+	/** Inventory slots 0 to 8 are the hotbar, which the inventory menu puts last. */
+	private static int menuSlot(int inventorySlot) {
+		return inventorySlot < 9 ? InventoryMenu.USE_ROW_SLOT_START + inventorySlot : inventorySlot;
+	}
+
+	private static List<Slot> slots(LocalPlayer player) {
+		return player.getInventory().getNonEquipmentItems().stream().map(stack -> new Slot(kind(stack), stack.getCount())).toList();
+	}
+
+	private static Kind kind(ItemStack stack) {
+		if (stack.isEmpty()) return Kind.EMPTY;
+		// Named or custom items are somebody's keepsake or a server's special item.
+		if (!stack.getComponentsPatch().isEmpty()) return Kind.OTHER;
+		if (stack.is(ItemTags.LOGS)) return Kind.LOG;
+		if (stack.is(ItemTags.PLANKS)) return Kind.PLANK;
+		return stack.is(Items.STICK) ? Kind.STICK : Kind.OTHER;
+	}
+
+	private static int plainSticks(ItemStack stack) {
+		return kind(stack) == Kind.STICK ? stack.getCount() : 0;
+	}
+
+	private static int count(LocalPlayer player, Kind kind) {
+		return slots(player).stream().filter(slot -> slot.kind() == kind).mapToInt(Slot::count).sum();
+	}
+
+	private static boolean hasSpecialStick(LocalPlayer player) {
+		return player.getInventory().getNonEquipmentItems().stream().anyMatch(stack -> stack.is(Items.STICK) && !stack.getComponentsPatch().isEmpty());
+	}
+
+	private static void say(LocalPlayer player, String message) {
+		player.sendOverlayMessage(Component.literal("Stick Trader: " + message));
+	}
+}

@@ -1,0 +1,45 @@
+# Stick Trader
+
+A client-side Fabric mod for Minecraft 26.3. Carry logs into your trading hall and right-click fletchers. It turns the logs into sticks and sells them for emeralds, then closes the trades so you can click the next fletcher.
+
+## Install
+
+1. Install Fabric Loader for 26.3.
+2. Put `stick-trader-1.0.0+26.3.jar` and Fabric API for 26.3 in your `mods` folder.
+
+The server does not need the mod.
+
+## Use
+
+- Any logs work. They turn into sticks when a fletcher is within 16 blocks, so logs stay logs elsewhere.
+- Planks in your inventory are turned into sticks too.
+- Right-click a fletcher once. If your sticks run out, it crafts more and opens the same fletcher again until they are sold out.
+- Keep about 9 slots empty. One stack of logs makes 8 stacks of sticks, which is one full fletcher.
+- Sneak and right-click to use the trades yourself.
+- Press `H` to turn the mod on or off. You can change the key in Controls.
+- It never sells while you carry a named or custom stick, because the fletcher would take that too.
+
+## Settings
+
+Edit `config/sticktrader.json`, then press `H` twice to load it.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `convertRange` | 16 | How close a fletcher must be before logs become sticks. 0 means anywhere |
+| `maxTradesPerRestock` | 0 | Trades per fletcher per restock. 0 sells out, 8 keeps the price from climbing |
+| `maxSticksPerEmerald` | 64 | Skips fletchers that ask for more sticks than this |
+| `packetsPerSecond` | 25 | How fast the mod clicks. Higher is faster, but servers can kick for too many packets |
+
+## Before you join a server
+
+The mod sends real clicks, only much faster than a person. Some servers ban that, and an anticheat may flag it, so check the rules first.
+
+## Build
+
+Needs Java 25. The jar lands in `build/libs`.
+
+```
+./gradlew build
+```
+
+`./gradlew runClientGameTest` plays the mod in a real client on a real server and checks that no items are lost.
