@@ -62,6 +62,8 @@ public final class AutoReplant implements ClientModInitializer {
 	private final KeyMapping toggleKey = new KeyMapping("key.autoreplant.toggle", InputConstants.KEY_N, category);
 	private final KeyMapping boneMealKey = new KeyMapping("key.autoreplant.bonemeal", InputConstants.KEY_RBRACKET, category);
 	private Config config;
+	/** The server that the player is on, or null in the menus. */
+	private String server;
 	private ClientLevel level;
 	private long now;
 	private long lastBoneMeal;
@@ -79,7 +81,7 @@ public final class AutoReplant implements ClientModInitializer {
 	}
 
 	private void broke(ClientLevel level, LocalPlayer player, BlockPos pos, BlockState state) {
-		if (!config.enabled) return;
+		if (server == null || !config.isOn(server)) return;
 		enter(level);
 		Trunk known = trunks.stream().filter(trunk -> trunk.spots.contains(pos)).findFirst().orElse(null);
 		// Breaking a new sapling, or sneaking, means the player wants the spot empty.
@@ -105,25 +107,36 @@ public final class AutoReplant implements ClientModInitializer {
 		if (player == null) {
 			trunks.clear();
 			level = null;
+			server = null;
 			return;
 		}
+		if (server == null) joined(client, player);
 		enter(client.level);
 		now++;
 		while (toggleKey.consumeClick()) {
-			config.enabled = !config.enabled;
+			boolean enable = !config.isOn(server);
+			config.servers.put(server, enable);
 			config.save();
 			trunks.clear();
-			say(player, config.enabled ? "on" : "off");
+			say(player, enable ? "on" : "off");
 		}
 		while (boneMealKey.consumeClick()) {
 			config.boneMeal = !config.boneMeal;
 			config.save();
 			say(player, config.boneMeal ? "uses your bone meal on new saplings" : "keeps your bone meal");
 		}
-		if (!config.enabled || !player.isAlive() || !player.mayBuild()) return;
+		if (!config.isOn(server) || !player.isAlive() || !player.mayBuild()) return;
 		trunks.removeIf(trunk -> finished(trunk, player));
 		for (Trunk trunk : trunks) if (now - trunk.lastTry >= RETRY_TICKS) replant(client, player, trunk);
 		if (config.boneMeal && now - lastBoneMeal >= BONE_MEAL_TICKS) trunks.stream().filter(trunk -> wantsBoneMeal(player, trunk)).findFirst().ifPresent(trunk -> grow(client, player, trunk));
+	}
+
+	private void joined(Minecraft client, LocalPlayer player) {
+		server = client.getCurrentServer() == null ? "singleplayer" : Config.host(client.getCurrentServer().ip);
+		if (Config.isStrict(server) && !config.isOn(server)) {
+			player.sendSystemMessage(Component.literal("Auto Replant is off here, because " + server + " does not allow mods that place blocks for you. "
+					+ toggleKey.getTranslatedKeyMessage().getString() + " switches it on anyway."));
+		}
 	}
 
 	private boolean allPlanted(Trunk trunk) {

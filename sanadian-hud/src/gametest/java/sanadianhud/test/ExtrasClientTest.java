@@ -45,6 +45,7 @@ public final class ExtrasClientTest extends HudTest {
 			locks();
 			finder();
 			refill();
+			strictServer();
 			preview();
 			fakeMenu();
 			addLag(100);
@@ -349,6 +350,41 @@ public final class ExtrasClientTest extends HudTest {
 		eventually("another pickaxe comes when one breaks", 100, () -> server.computeOnServer(s -> player().getInventory().getItem(0).is(Items.IRON_PICKAXE)));
 		context.getInput().releaseKey(options -> options.keyAttack);
 		command("kill @e[type=item]");
+	}
+
+	/** As if the address in the server list was a different one. */
+	private void address(String address) {
+		context.runOnClient(client -> client.getCurrentServer().ip = address);
+		context.waitTicks(2);
+	}
+
+	private void strictServer() {
+		String real = context.computeOnClient(client -> client.getCurrentServer().ip);
+		address("eu.DonutSMP.net:25565");
+		give(new ItemStack(Items.STONE, 1));
+		onServer(() -> {
+			player().getInventory().setItem(20, new ItemStack(Items.STONE, 30));
+			player().getInventory().setItem(30, new ItemStack(Items.DIRT, 3));
+		});
+		context.runOnClient(client -> client.player.getInventory().setSelectedSlot(0));
+		context.waitTicks(5);
+		aim(new BlockPos(2, 100, 3));
+		use();
+		context.waitTicks(10);
+		check("no refill on a server that bans clicking mods", () -> server.computeOnServer(s -> player().getInventory().getItem(0).isEmpty() && player().getInventory().getItem(20).getCount() == 30));
+		context.setScreen(() -> new InventoryScreen(Minecraft.getInstance().player));
+		context.waitTicks(3);
+		context.getInput().pressKey(InputConstants.KEY_R);
+		context.waitTicks(10);
+		check("no sorting there either", () -> server.computeOnServer(s -> player().getInventory().getItem(20).getCount() == 30 && player().getInventory().getItem(30).getCount() == 3));
+		shot("strict-server");
+		((Module) group("strict")).on = false;
+		context.getInput().pressKey(InputConstants.KEY_R);
+		eventually("both work there after the player allows it", 20, () -> server.computeOnServer(s -> player().getInventory().getItem(9).getCount() > 0 && player().getInventory().getItem(20).isEmpty()));
+		((Module) group("strict")).on = true;
+		close();
+		address(real);
+		clearChest();
 	}
 
 	private void preview() {

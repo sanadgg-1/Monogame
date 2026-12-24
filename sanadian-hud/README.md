@@ -84,7 +84,7 @@ You can change the keys in Controls. There is also one for full brightness, with
 
 ## Good to know
 
-- Sorting and moving stacks, hotbar refill and best tool click for you. Some servers don't allow that. Each has its own switch under Extras, and with those three off the mod only changes what you see.
+- Sorting and moving stacks, hotbar refill and best tool click for you. Some servers don't allow that. On DonutSMP all three do nothing, unless you turn off **Off on strict servers**. The mod can't know the rules of other servers. Each of the three has its own switch under Extras, and with them off the mod only changes what you see.
 - A shop or menu that a server shows as a chest is never sorted.
 - With `F3` open, the panels at the top hide so you can read it.
 - On a small window or a large GUI scale, the panels on the right get smaller, and the last ones hide when there is no room.

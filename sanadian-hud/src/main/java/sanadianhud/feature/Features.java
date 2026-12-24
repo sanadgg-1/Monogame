@@ -35,6 +35,7 @@ public final class Features {
 	public final Places places;
 	public final Screenshots screenshots = new Screenshots();
 	public final Reconnect reconnect = new Reconnect();
+	public final Strict strict = new Strict();
 
 	public Features(KeyMapping.Category category) {
 		sorting = new Sorting(key("sort", InputConstants.KEY_R, category), locks, finder);
@@ -42,6 +43,7 @@ public final class Features {
 		places = new Places(key("places", InputConstants.KEY_Y, category));
 		lightLevels = new LightLevels(key("light", InputConstants.KEY_F7, category));
 		brightKey = key("bright", InputConstants.UNKNOWN.getValue(), category);
+		for (Feature clicking : List.of(sorting, refill, bestTool)) clicking.restsWhere(strict);
 	}
 
 	private static KeyMapping key(String name, int standard, KeyMapping.Category category) {
@@ -49,7 +51,7 @@ public final class Features {
 	}
 
 	public List<Feature> all() {
-		return List.of(locks, finder, sorting, refill, preview, facts, saver, bestTool, lightLevels, zoom, bright, blockFrame, lowFire, totemPop, sky, places, screenshots, reconnect);
+		return List.of(locks, finder, sorting, refill, preview, facts, saver, bestTool, lightLevels, zoom, bright, blockFrame, lowFire, totemPop, sky, places, screenshots, reconnect, strict);
 	}
 
 	/** The slot lock comes first, so its clicks do not reach the rest. */
