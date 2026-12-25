@@ -392,7 +392,7 @@ final class Run extends Job {
 			tell(sums.describe());
 			Step sale = stickSale(plan);
 			int best = sale == null ? 0 : (int) sellers.forStep(sale).stream().mapToDouble(Seller::price).min().orElse(0);
-			if (best > 0 && sums.price() > best + 0.5) tell("Fletchers ask for more sticks each time they sold out. So I count " + Math.round(sums.price()) + " for an emerald, not " + best);
+			if (best > 0 && sums.price() > best + 0.5) tell("The cheapest fletcher takes " + best + " sticks for an emerald. Others ask for more, and so do all of them after they sold out, so I count " + Math.round(sums.price()));
 			warnOfAnvil(plan);
 		}
 		if (wood(plan) || sell(plan, false) || buy(plan) || shelves(plan) || make(plan) || goToVillagers()) return;
