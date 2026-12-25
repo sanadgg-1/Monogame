@@ -20,7 +20,6 @@ public final class Pickup {
 	private static final int MOST_FALLING_TICKS = 60;
 	private static final double FALLING = 0.1;
 	private static final int TRIES = 2;
-	private static final double PICKUP_REACH = 1.4;
 	/** How long the server takes to drop something, on top of the way there and back. */
 	private static final int DROP_TICKS = 8;
 	private static final int MOST_DROP_TICKS = 40;
@@ -66,7 +65,7 @@ public final class Pickup {
 			if (target == null) return items.isEmpty() ? client.player.tickCount < expectedUntil : ++fallingTicks <= MOST_FALLING_TICKS;
 			fallingTicks = 0;
 			ticks = 0;
-			goal = Goal.near(target.blockPosition(), PICKUP_REACH);
+			goal = Goal.pickup(target);
 		}
 		switch (walker.go(goal)) {
 			case STUCK -> {
@@ -75,7 +74,7 @@ public final class Pickup {
 			}
 			// It rolled on.
 			case THERE -> {
-				if (target.distanceTo(client.player) > PICKUP_REACH + 0.5) goal = Goal.near(target.blockPosition(), 0.5);
+				if (!client.player.getBoundingBox().inflate(1, 0.5, 1).intersects(target.getBoundingBox())) goal = Goal.pickup(target);
 			}
 			case WALKING -> {}
 		}

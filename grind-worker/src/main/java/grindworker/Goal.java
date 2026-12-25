@@ -6,6 +6,7 @@ import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -13,6 +14,8 @@ import net.minecraft.world.phys.Vec3;
 public interface Goal {
 	/** From further away the player can not reach it anyway. */
 	double REACH = 5;
+	/** The body and a block to each side, less a little as nobody stops exactly in the middle. */
+	double PICKUP_WIDTH = 0.6 + 2 - 0.25;
 
 	boolean reached(BlockPos feet);
 
@@ -67,6 +70,15 @@ public interface Goal {
 	/** Where the player can stand to click this villager or other entity. */
 	static Goal reach(Entity entity) {
 		return where(entity.blockPosition(), REACH, feet -> !entity.getBoundingBox().intersects(new AABB(feet)) && Sight.see(eyes(feet), entity) != null);
+	}
+
+	/** Where the player can stand to pick this up. The game looks one block around the body and half a block up and down. */
+	static Goal pickup(ItemEntity item) {
+		AABB lies = item.getBoundingBox();
+		return where(item.blockPosition(), 2.5, feet -> {
+			Vec3 stands = Stance.on(feet, new Terrain(Minecraft.getInstance().level).at(feet).floor()).feet();
+			return AABB.ofSize(stands.add(0, 0.9, 0), PICKUP_WIDTH, 2.6, PICKUP_WIDTH).intersects(lies);
+		});
 	}
 
 	private static Vec3 eyes(BlockPos feet) {

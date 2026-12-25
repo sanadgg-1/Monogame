@@ -3,7 +3,9 @@ package grindworker.test;
 import grindworker.Fish;
 import grindworker.GoTo;
 import grindworker.GrindWorker;
+import grindworker.Job;
 import grindworker.Mend;
+import grindworker.Pickup;
 import grindworker.PutAway;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +16,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -31,6 +34,8 @@ public final class ErrandsClientTest extends WorkerTest {
 	@Override
 	protected void run() {
 		joined(() -> {
+			picksUp();
+			if ("pickup".equals(System.getenv("SAMPLES"))) return;
 			flat();
 			maze();
 			tight();
@@ -48,6 +53,57 @@ public final class ErrandsClientTest extends WorkerTest {
 
 	private boolean isAt(double x, double y, double z, double within) {
 		return server.computeOnServer(s -> player().position().distanceTo(new Vec3(x, y, z)) <= within);
+	}
+
+	/** Collects sticks around the player, and nothing else. */
+	private static final class Collect extends Job {
+		private final BlockPos around = new BlockPos(12, 101, 0);
+		private Pickup pickup;
+
+		@Override
+		public String name() {
+			return "Collect";
+		}
+
+		@Override
+		public String progress() {
+			return "collects";
+		}
+
+		@Override
+		protected String begin() {
+			pickup = new Pickup(walker, hands);
+			return null;
+		}
+
+		@Override
+		protected void tick() {
+			if (!pickup.collect(around, 14, stack -> stack.is(Items.STICK))) done("everything it can get to");
+		}
+	}
+
+	/** Things at the edges of low nooks, where the player only gets next to them. */
+	private void picksUp() {
+		fresh(0.5, 0.5, -90);
+		int count = server.computeOnServer(s -> {
+			int dropped = 0;
+			for (int x = 3; x <= 21; x += 3) {
+				for (int z = -6; z <= 6; z += 3) {
+					// A block at head height keeps the player out.
+					level().setBlock(new BlockPos(x, 102, z), Blocks.STONE.defaultBlockState(), 3);
+					double across = dropped % 5 * 0.24 + 0.02;
+					double along = dropped / 5 % 5 * 0.24 + 0.02;
+					ItemEntity item = new ItemEntity(level(), x + across, 101, z + along, new ItemStack(Items.STICK), 0, 0, 0);
+					level().addFreshEntity(item);
+					dropped++;
+				}
+			}
+			return dropped;
+		});
+		context.waitTicks(5);
+		start(Collect::new);
+		await("picking up " + count + " things", 700);
+		check("everything is picked up", () -> carried(Items.STICK) == count && server.computeOnServer(s -> dropped()) == 0);
 	}
 
 	private void flat() {
