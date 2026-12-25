@@ -99,7 +99,7 @@ final class Visit extends Opened {
 			case CUT_OFF -> fail("I can't get to " + who);
 			case HIDDEN -> {
 				String what = approach.inTheWay();
-				fail("I can't click " + who + " from anywhere I can walk to" + (what.isEmpty() ? "" : ". In the way: " + what));
+				fail("I can't click " + who + " from anywhere I can walk to" + (what.isEmpty() ? ", they are too far away from there" : ". In the way: " + what));
 			}
 			case THERE -> {
 				if (Goods.carriedSticks() < sticks) {

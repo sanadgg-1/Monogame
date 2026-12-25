@@ -79,13 +79,11 @@ public final class Approach {
 	private static final int REPLAN_TICKS = 20;
 	/** How often it goes through all of the places, and how long it waits in between. */
 	private static final int ROUNDS = 4;
-	/** What has room to walk around may well come closer. */
-	private static final int ROUNDS_FOR_WALKERS = 15;
 	private static final int WAIT_TICKS = 30;
 	private static final double CLOSE_BY = 3;
 	/** So long it tries once it is close by. */
 	private static final int MOST_TICKS = 20 * 60;
-	/** The same for what was not in sight from anywhere in all that time. */
+	/** The same for what is behind something and was not in sight from anywhere in all that time. */
 	private static final int MOST_BLIND_TICKS = 20 * 30;
 	/** A bigger place than this surely has a way out. */
 	private static final int MOST_POCKET = 300;
@@ -120,7 +118,8 @@ public final class Approach {
 	private int looking;
 	private int waiting;
 	private int rounds;
-	private int mostRounds = ROUNDS;
+	/** Whether it has room to walk around, and may well come closer. */
+	private boolean roams;
 	private int ticks;
 	private boolean gotThere;
 	private boolean everInSight;
@@ -249,7 +248,10 @@ public final class Approach {
 			return State.THERE;
 		}
 		LocalPlayer player = client.player;
-		if (target.box().distanceToSqr(player.position()) < RANGE * RANGE && ++ticks > (everInSight ? MOST_TICKS : MOST_BLIND_TICKS)) return end();
+		if (closest || target.box().distanceToSqr(player.position()) < RANGE * RANGE) {
+			ticks++;
+			if (ticks > MOST_TICKS || ticks == MOST_BLIND_TICKS && !everInSight && !inTheWay().isEmpty()) return end();
+		}
 		sincePlanned++;
 		if (plannedFor != null && sincePlanned > REPLAN_TICKS && target.box().getCenter().distanceTo(plannedFor) > MOVED) {
 			failed.clear();
@@ -263,7 +265,7 @@ public final class Approach {
 			stand();
 			return State.COMING;
 		}
-		if (goal == null && !plan()) return waiting > 0 || rounds < mostRounds ? State.COMING : end();
+		if (goal == null && !plan()) return waiting > 0 || hasRounds() ? State.COMING : end();
 		if (goal == null) return State.COMING;
 		switch (walker.go(goal)) {
 			case WALKING -> {}
@@ -280,6 +282,10 @@ public final class Approach {
 			}
 		}
 		return State.COMING;
+	}
+
+	private boolean hasRounds() {
+		return roams || rounds < ROUNDS;
 	}
 
 	private State end() {
@@ -343,7 +349,7 @@ public final class Approach {
 			edges = null;
 			plannedFor = target.box().getCenter();
 			sincePlanned = 0;
-			mostRounds = target.isAlive() && !ways(new Terrain(client.level), target.pos()).isEmpty() ? ROUNDS_FOR_WALKERS : ROUNDS;
+			roams = target.isAlive() && !ways(new Terrain(client.level), target.pos()).isEmpty();
 		}
 		Terrain terrain = new Terrain(client.level);
 		if (tier == Tier.EDGE) return planEdges(terrain);
@@ -459,7 +465,7 @@ public final class Approach {
 		if (!found.isEmpty()) return take(Tier.EDGE, found);
 		rounds++;
 		tier = null;
-		if (rounds < mostRounds) waiting = WAIT_TICKS;
+		if (hasRounds()) waiting = WAIT_TICKS;
 		return false;
 	}
 
