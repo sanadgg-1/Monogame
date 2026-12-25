@@ -445,11 +445,12 @@ public final class Lumberjack extends Job {
 		return ground == null ? 0 : Math.max(0, feet().getY() - ground.getY());
 	}
 
-	/** Saplings and sticks up in the leaves come down by themselves, and most of them are not needed. */
+	/** Logs, and saplings as long as there are not enough to plant everything twice. A log is worth eight sticks, so those are only taken in passing. Saplings up in the leaves come down by themselves. */
 	private boolean isWorthTheWay(ItemEntity item) {
 		ItemStack stack = item.getItem();
 		if (stack.is(ItemTags.LOGS)) return true;
-		return (stack.is(ItemTags.SAPLINGS) || stack.is(Items.STICK) || stack.is(Items.APPLE)) && item.getY() < base.getFirst().getY() + LOW;
+		if (!stack.is(ItemTags.SAPLINGS) || item.getY() >= base.getFirst().getY() + LOW) return false;
+		return hands.count(held -> held.is(stack.getItem())) < 2 * Math.max(base.size(), patch.stream().mapToInt(List::size).sum());
 	}
 
 	// Finding
