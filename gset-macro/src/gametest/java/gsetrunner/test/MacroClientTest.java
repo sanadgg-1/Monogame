@@ -3,11 +3,15 @@ package gsetrunner.test;
 import grindworker.GrindWorker;
 import gsetrunner.PartHelp;
 import gsetrunner.Spot;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
@@ -42,6 +46,7 @@ public final class MacroClientTest extends RunTest {
 			if (isChosen("places")) findsPlaces();
 			if (isChosen("barrels")) barrels();
 			if (isChosen("enough")) enough();
+			if (isChosen("spare")) spare();
 		});
 	}
 
@@ -239,6 +244,37 @@ public final class MacroClientTest extends RunTest {
 		check("fills the whole rectangle with saplings", () -> server.computeOnServer(s -> BlockPos.betweenClosedStream(-24, 101, -7, -17, 101, -2).allMatch(pos -> level().getBlockState(pos).is(BlockTags.SAPLINGS))));
 		check("makes all of them", () -> inChest(STASH, stack -> isLike(stack, helmet())) == 6);
 		check("nothing was dropped", () -> dropped(stack -> !stack.is(ItemTags.LOGS) && !stack.is(ItemTags.SAPLINGS) && !stack.is(Items.STICK) && !stack.is(Items.APPLE)) == 0);
+	}
+
+	/** Six helmets are more than an anvil is sure to last for. */
+	private void spare() {
+		check("warns when nothing is there to replace the anvil", () -> isWarnedOfAnvil(new ItemStack(Items.IRON_INGOT, 30)));
+		check("does not when there is enough iron", () -> !isWarnedOfAnvil(new ItemStack(Items.IRON_BLOCK, 4)));
+	}
+
+	private boolean isWarnedOfAnvil(ItemStack there) {
+		fresh();
+		hall();
+		workshop();
+		chest(WOOD, Blocks.CHEST, false, new ItemStack(Items.SPRUCE_LOG, 64));
+		chest(STASH, Blocks.CHEST, false, new ItemStack(Items.DIAMOND_HELMET, 1), there);
+		kit(6, helmet());
+		places();
+		int before = chat().size();
+		startRun();
+		await("the sums", 2000, () -> {
+			if (sums() != null && chat().stream().skip(before).anyMatch(line -> line.contains("The kit takes"))) press("key.gsetrunner.run");
+		});
+		return chat().stream().skip(before).anyMatch(line -> line.contains("Put a spare one or 31 iron ingots in your stash chest"));
+	}
+
+	/** What the macro has said so far. */
+	private static List<String> chat() {
+		try (var lines = Files.lines(FabricLoader.getInstance().getGameDir().resolve("logs/latest.log"))) {
+			return lines.filter(line -> line.contains("[CHAT] [GSET Macro]")).toList();
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 
 	/** The wood chest has enough, so every tree stays. */
