@@ -23,6 +23,8 @@ import net.minecraft.world.level.block.state.BlockState;
 /** Gets things from the player's bag into the hand, and the hotbar back in order afterwards. */
 public final class Hands {
 	private static final int NONE = -1;
+	/** Gear that no job wears down as long as the player has a tool of their own. */
+	private static Predicate<ItemStack> spared = stack -> false;
 
 	private final Minecraft client = Minecraft.getInstance();
 	private final Config config;
@@ -44,6 +46,20 @@ public final class Hands {
 	/** Slots that the player locked in Sanadian HUD. */
 	public static boolean isLocked(int index) {
 		return FabricLoader.getInstance().getObjectShare().get("sanadianhud:locked") instanceof IntPredicate locked && locked.test(index);
+	}
+
+	/** Leaves this gear alone while there is another tool. Null lifts it. */
+	public static void spare(Predicate<ItemStack> gear) {
+		spared = gear == null ? stack -> false : gear;
+	}
+
+	public static boolean isSpared(ItemStack stack) {
+		return spared.test(stack);
+	}
+
+	/** What a job eats when the player gets hungry. */
+	public static boolean isMeal(ItemStack stack) {
+		return Eater.isFood(stack);
 	}
 
 	void begin() {
@@ -173,7 +189,10 @@ public final class Hands {
 	int toolFor(BlockState state) {
 		// Silk Touch gives the shelf back instead of its books.
 		boolean noSilk = state.is(Blocks.BOOKSHELF);
-		int found = best(stack -> isSound(stack) && !(noSilk && level(stack, Enchantments.SILK_TOUCH) > 0) && (!state.requiresCorrectToolForDrops() || stack.isCorrectToolForDrops(state)) && stack.getDestroySpeed(state) > 1, stack -> {
+		Predicate<ItemStack> fits = stack -> !(noSilk && level(stack, Enchantments.SILK_TOUCH) > 0) && (!state.requiresCorrectToolForDrops() || stack.isCorrectToolForDrops(state)) && stack.getDestroySpeed(state) > 1;
+		// A worn one of the player's does not make it fine to use up the others.
+		boolean own = has(fits.and(stack -> !isSpared(stack)));
+		int found = best(fits.and(stack -> isSound(stack) && !(own && isSpared(stack))), stack -> {
 			int efficiency = level(stack, Enchantments.EFFICIENCY);
 			double speed = stack.getDestroySpeed(state) + (efficiency > 0 ? efficiency * efficiency + 1 : 0);
 			return speed + level(stack, Enchantments.FORTUNE) * 0.5;

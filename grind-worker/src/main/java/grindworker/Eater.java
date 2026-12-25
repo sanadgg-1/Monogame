@@ -28,7 +28,7 @@ final class Eater {
 		this.hands = hands;
 	}
 
-	private static boolean isFood(ItemStack stack) {
+	static boolean isFood(ItemStack stack) {
 		return stack.has(DataComponents.FOOD) && stack.has(DataComponents.CONSUMABLE) && !NOT_FOR_WORK.contains(stack.getItem());
 	}
 

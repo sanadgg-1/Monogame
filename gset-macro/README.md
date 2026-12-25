@@ -37,7 +37,7 @@ This is a macro that plays for you, and many servers ban that. Read the rules fi
 | Stash chest | Look at the chest with your gear, books and iron. Finished sets go here |
 | XP farm | Stand where you use it and look at where the silverfish come out |
 
-3. **Place a few barrels within 7 blocks of the workshop.** Books, armour and everything else that is not needed yet wait there while it chops and sells.
+3. **Place a few barrels within 7 blocks of the workshop.** When the bag is too small for the next load of wood, books, armour and everything else that is not needed yet wait there. If there is room, nothing is put away.
 4. Choose how you get emeralds on the **Emeralds** page.
 
 Right-click a place to forget it. What you leave out, you do yourself, and it tells you when.
@@ -56,10 +56,10 @@ Right-click a place to forget it. What you leave out, you do yourself, and it te
 
 1. **Index.** It opens your wood chest and then every villager once, and remembers what they sell. On the **Villagers** page you can choose to do that yourself: every villager you have not clicked yet glows, the box counts them, and the macro starts after the last one.
 2. **Sums.** It tells you in the chat how many emeralds the kits take with these villagers, how many you have, what your wood brings, and how many logs are missing. Villagers raise a price each time they sold out and restocked, and the sums count that in.
-3. **Wood.** Only if the wood chest does not have enough. Before the first tree it brings books and gear to the barrels. A full bag goes into the wood chest.
+3. **Wood.** Only if the wood chest does not have enough. It works out how many slots the logs take. Only if they don't fit does it bring books and gear to the barrels first. A full bag goes into the wood chest.
 4. **Emeralds.** It sells sticks from fletcher to fletcher, cheapest first. It never goes there without a proper load.
 5. **Trades.** It buys the books, and bookshelves that it breaks for three books each.
-6. **XP and anvil.** It brings the gear and the books from the barrels, gets the levels, combines, and puts finished gear in the stash.
+6. **XP and anvil.** It gets the gear, and the books if they went to the barrels, then the levels, combines everything, and puts finished gear in the stash.
 
 It looks at what is there before every step. You can stop, die, log out or help at any time and just start again.
 
@@ -72,7 +72,8 @@ While it runs, a box at the top right shows the stage, what it is doing, emerald
 - **It works with what you have.** Only villagers in your hall count, with the prices they really ask. If nobody sells a level IV book but someone sells III, it buys two and combines them. A book nobody sells is listed under **Needs you**, and everything else still gets done.
 - **Sold out?** It waits near the villagers until they restock, or until your trees are back. Switch **Wait for restocks** off and it stops instead.
 - **A broken anvil** is replaced from your chest, or crafted from 3 iron blocks and 4 iron ingots. Keep some iron in the stash. If a big order starts without any, it tells you.
-- **Lock your own things.** Anything the plan can use counts as material: loose emeralds, books, clean diamond gear. Alt+click a slot in Sanadian HUD to lock it, or leave it at home.
+- **Your own tools stay with you.** Gear in your bag that is used, enchanted or named when you press start is yours: it never goes into a chest, onto the anvil or into the kit. The axe it chops with is yours too, even a plain new one. If a piece like that is meant for the kit, put it in the stash chest.
+- **Everything else counts as material** if the plan can use it: loose emeralds, books, clean diamond gear. Alt+click a slot in Sanadian HUD to lock it, or leave it at home.
 - **Damaged gear with Mending eats your XP.** Take it off at the farm.
 - It clicks only within normal reach and only what you could see yourself. A villager in a cell needs an opening through which you can click them.
 - It stops when something hurts you, when your health is low, or when another player comes close. The **Settings** page has all of these.

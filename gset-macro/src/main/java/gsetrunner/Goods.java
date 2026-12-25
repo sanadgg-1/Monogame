@@ -92,7 +92,7 @@ final class Goods {
 
 	/** Slots in the bag with something like this in them. */
 	int slots(Predicate<ItemStack> item) {
-		return (int) bag().stream().filter(stack -> !stack.isEmpty() && item.test(stack)).count();
+		return (int) free().stream().filter(stack -> !stack.isEmpty() && item.test(stack)).count();
 	}
 
 	private static List<ItemStack> bag() {
@@ -100,8 +100,13 @@ final class Goods {
 		return bag.getNonEquipmentItems();
 	}
 
+	/** Without what the player keeps. */
+	private List<ItemStack> free() {
+		return bag().stream().filter(stack -> !tracker.isKept(stack)).toList();
+	}
+
 	int carried(Predicate<ItemStack> item) {
-		return count(bag(), item);
+		return count(free(), item);
 	}
 
 	private static int count(List<ItemStack> stacks, Predicate<ItemStack> item) {

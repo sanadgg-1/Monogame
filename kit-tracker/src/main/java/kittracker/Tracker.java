@@ -68,6 +68,8 @@ public final class Tracker {
 	/** Villagers whose trades are only a guess so far. */
 	private List<Trader> likely = List.of();
 	private Map<String, Double> extra = Map.of();
+	/** Stacks in the bag that the player keeps. */
+	private Predicate<ItemStack> kept = stack -> false;
 	/** How many sticks an emerald takes on average, or 0 for the best price there is. */
 	private int stickPrice;
 	/** Methods with the trades of known villagers, and which version of them. */
@@ -85,6 +87,7 @@ public final class Tracker {
 		likely = List.of();
 		extra = Map.of();
 		stickPrice = 0;
+		keep(null);
 	}
 
 	/** Keeps the last plan, because a screen may be drawn once more after a kick. */
@@ -193,6 +196,17 @@ public final class Tracker {
 		outdated = true;
 	}
 
+	/** Plans without these stacks in the bag, because the player needs them, such as the axe in use. Null counts everything again. */
+	public void keep(Predicate<ItemStack> kept) {
+		this.kept = kept == null ? stack -> false : kept;
+		outdated = true;
+	}
+
+	/** Whether this stack in the bag is not for the kits. */
+	public boolean isKept(ItemStack stack) {
+		return kept.test(stack);
+	}
+
 	public RegistryAccess registries() {
 		return registries;
 	}
@@ -297,7 +311,7 @@ public final class Tracker {
 
 	private Stream<ItemStack> carried() {
 		if (!settings.countInventory) return Stream.empty();
-		return Stream.concat(client.player.getInventory().getNonEquipmentItems().stream(), Stream.of(client.player.getOffhandItem()));
+		return Stream.concat(client.player.getInventory().getNonEquipmentItems().stream(), Stream.of(client.player.getOffhandItem())).filter(stack -> !isKept(stack));
 	}
 
 	/** XP points, worked out from the level because the game's own total does not go down when spent. */

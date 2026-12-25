@@ -16,10 +16,10 @@ import net.minecraft.world.item.ItemStack;
 final class Slots {
 	private Slots() {}
 
-	/** The 36 slots the player carries. */
+	/** The 36 slots the player carries, without those that are not for the kits. */
 	static List<Slot> carried(AbstractContainerMenu menu) {
 		Inventory inventory = Minecraft.getInstance().player.getInventory();
-		return menu.slots.stream().filter(slot -> slot.container == inventory && slot.getContainerSlot() < Inventory.INVENTORY_SIZE).toList();
+		return menu.slots.stream().filter(slot -> slot.container == inventory && slot.getContainerSlot() < Inventory.INVENTORY_SIZE && !KitAutopilot.tracker().isKept(slot.getItem())).toList();
 	}
 
 	static List<Slot> container(AbstractContainerMenu menu) {

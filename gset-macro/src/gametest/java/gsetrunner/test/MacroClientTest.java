@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -35,6 +36,8 @@ public final class MacroClientTest extends RunTest {
 	private static final BlockPos VILLAGERS = new BlockPos(3, 101, 8);
 	private static final BlockPos WORKSHOP = new BlockPos(14, 101, -2);
 
+	private static final int MARK = 7;
+
 	private final List<Villager> hall = new ArrayList<>();
 
 	@Override
@@ -47,6 +50,11 @@ public final class MacroClientTest extends RunTest {
 			if (isChosen("barrels")) barrels();
 			if (isChosen("enough")) enough();
 			if (isChosen("spare")) spare();
+			if (isChosen("axe")) {
+				keepsTheAxe("an axe just like the one in the kit", kitAxe());
+				keepsTheAxe("a plain axe", new ItemStack(Items.DIAMOND_AXE));
+			}
+			if (isChosen("axe") || isChosen("broken")) losesTheAxe();
 		});
 	}
 
@@ -180,7 +188,89 @@ public final class MacroClientTest extends RunTest {
 		context.waitTicks(5);
 	}
 
-	/** Books and helmets fill half the bag. They have to be in the barrels before the first tree falls. */
+	private ItemStack kitAxe() {
+		return enchant(enchant(new ItemStack(Items.DIAMOND_AXE), Enchantments.EFFICIENCY, 5), Enchantments.UNBREAKING, 3);
+	}
+
+	/** The bag has plenty of room, so nothing has to go to the barrels. And the axe in use is not the one for the kit. */
+	private void keepsTheAxe(String test, ItemStack axe) {
+		bringAxe(axe);
+		int before = chat().size();
+		int[] least = {1};
+		int[] stowed = {0};
+		boolean[] stopped = {false};
+		startRun();
+		Runnable watch = () -> {
+			least[0] = Math.min(least[0], carried(MacroClientTest::isMarked));
+			stowed[0] = Math.max(stowed[0], inChest(BARREL, stack -> true) + inChest(BARREL.south(), stack -> true) + inChest(WOOD, stack -> !stack.is(Items.SPRUCE_SAPLING)));
+			// Somebody stops it while the other axe is in the bag too.
+			if (stopped[0] || carried(stack -> stack.is(Items.DIAMOND_AXE) && !isMarked(stack) && stack.isEnchanted()) == 0) return;
+			// The anvil may still be open, and keys do nothing then.
+			if (context.computeOnClient(client -> client.gui.screen() != null)) return;
+			press("key.gsetrunner.run");
+			context.waitTicks(2);
+			stopped[0] = !isBusy();
+		};
+		await(test, 6000, watch);
+		check(test + ": was stopped with both axes in the bag", () -> stopped[0] && result().contains("stopped") && inChest(STASH, stack -> stack.is(Items.DIAMOND_AXE)) == 0);
+		startRun();
+		await(test + ", again", 6000, watch);
+		fells = false;
+		context.runOnClient(client -> GrindWorker.config().treePlugin = false);
+		check(test + ": stays in the bag all the time", () -> least[0] == 1);
+		check(test + ": nothing goes to the barrels", () -> stowed[0] == 0);
+		check(test + ": the other one is ready", () -> inChest(STASH, stack -> isLike(stack, kitAxe()) && !isMarked(stack)) == 1);
+		check(test + ": so is the helmet", () -> inChest(STASH, stack -> isLike(stack, helmet())) == 1);
+		check(test + ": the kit is complete", () -> result().contains("your kit is ready"));
+		check(test + ": says that it does not count", () -> chat().stream().skip(before).anyMatch(line -> line.contains("I leave these in your bag") && line.contains("Diamond Axe")));
+		check(test + ": cuts one log", () -> cut == 1);
+	}
+
+	/** A kit with an axe, and one of the player's in the bag. */
+	private void bringAxe(ItemStack axe) {
+		fresh();
+		patch(-24, -7, 2, 2);
+		hall();
+		hall.add(villager(12.5, 10.5, VillagerProfession.LIBRARIAN, 5, sells(9, book(Enchantments.EFFICIENCY, 5), 12)));
+		workshop();
+		chest(WOOD, Blocks.CHEST, false, new ItemStack(Items.SPRUCE_SAPLING, 16));
+		chest(STASH, Blocks.CHEST, false, new ItemStack(Items.DIAMOND_AXE));
+		kit(1, helmet(), kitAxe());
+		// Nobody but the test looks at this.
+		axe.set(DataComponents.REPAIR_COST, MARK);
+		give(axe, new ItemStack(Items.COOKED_BEEF, 32), new ItemStack(Items.DIAMOND_HELMET), book(Enchantments.PROTECTION, 4), new ItemStack(Items.BOOK, 8));
+		onServer(() -> player().setExperienceLevels(200));
+		places();
+		context.runOnClient(client -> GrindWorker.config().treePlugin = true);
+		fells = true;
+		cut = 0;
+	}
+
+	/** When the player's axe breaks, the new one for the kit must not take its place. */
+	private void losesTheAxe() {
+		String test = "an axe that breaks";
+		ItemStack worn = kitAxe();
+		worn.setDamageValue(worn.getMaxDamage() - 60);
+		bringAxe(worn);
+		boolean[] broke = {false};
+		startRun();
+		await(test, 6000, () -> {
+			if (broke[0] || !status().contains("Trades")) return;
+			broke[0] = true;
+			onServer(() -> player().getInventory().getNonEquipmentItems().stream().filter(MacroClientTest::isMarked).forEach(stack -> stack.setCount(0)));
+		});
+		fells = false;
+		context.runOnClient(client -> GrindWorker.config().treePlugin = false);
+		check(test + ": broke before the other one was made", () -> broke[0] && carried(MacroClientTest::isMarked) == 0);
+		check(test + ": the one for the kit is ready", () -> inChest(STASH, stack -> isLike(stack, kitAxe()) && !isMarked(stack)) == 1);
+		check(test + ": the kit is complete", () -> result().contains("your kit is ready"));
+	}
+
+	private static boolean isMarked(ItemStack stack) {
+		return stack.is(Items.DIAMOND_AXE) && stack.getOrDefault(DataComponents.REPAIR_COST, 0) == MARK;
+	}
+
+	/** Books and helmets are in the way in a bag that is half full. They have to be in the barrels before the first tree falls. */
 	private void barrels() {
 		fresh();
 		patch(-24, -7, 4, 3);
@@ -196,6 +286,7 @@ public final class MacroClientTest extends RunTest {
 		for (int i = 0; i < 2; i++) bag.add(book(Enchantments.PROTECTION, 4));
 		for (int i = 0; i < 3; i++) bag.add(book(Enchantments.UNBREAKING, 3));
 		bag.add(new ItemStack(Items.BOOK, 20));
+		for (int i = 0; i < 14; i++) bag.add(new ItemStack(Items.SAND, 64));
 		give(bag.toArray(ItemStack[]::new));
 		onServer(() -> player().setExperienceLevels(200));
 		places();

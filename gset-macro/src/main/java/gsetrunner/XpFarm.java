@@ -272,10 +272,10 @@ final class XpFarm extends Job {
 
 	// Weapon
 
-	/** The strongest sword, or axe without one. Mending would eat the XP, so it only counts when there is no other. */
+	/** The strongest sword, or axe without one, but gear for the kit only when there is nothing else. Mending would eat the XP, so it only counts when there is no other. */
 	private int weapon() {
 		return hands.best(stack -> (stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES)) && hands.isSound(stack), stack ->
-				(stack.is(ItemTags.SWORDS) ? 100 : 0) + (stack.isDamaged() && Hands.level(stack, Enchantments.MENDING) > 0 ? 0 : 50) + tier(stack) + Hands.level(stack, Enchantments.SWEEPING_EDGE) * 2 + Hands.level(stack, Enchantments.SHARPNESS));
+				(Hands.isSpared(stack) ? 0 : 200) + (stack.is(ItemTags.SWORDS) ? 100 : 0) + (stack.isDamaged() && Hands.level(stack, Enchantments.MENDING) > 0 ? 0 : 50) + tier(stack) + Hands.level(stack, Enchantments.SWEEPING_EDGE) * 2 + Hands.level(stack, Enchantments.SHARPNESS));
 	}
 
 	private static double tier(ItemStack stack) {

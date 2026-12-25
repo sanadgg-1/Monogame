@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import net.fabricmc.loader.api.FabricLoader;
@@ -26,6 +27,8 @@ public final class Config {
 
 	/** By server and dimension. */
 	public Map<String, Map<Spot, Place>> places = new TreeMap<>();
+	/** Gear for the kits that was in the bag when the last run ended, by server and dimension. Everything else there is the player's. */
+	public Map<String, List<String>> kitGear = new TreeMap<>();
 	/** Waits for villagers to restock and trees to grow when nothing else is left to do. */
 	public boolean waits = true;
 	/** Goes to the XP farm and the anvil with what is ready before it waits. Otherwise only at the very end. */
@@ -55,6 +58,8 @@ public final class Config {
 
 	private Config checked() {
 		if (places == null) places = new TreeMap<>();
+		if (kitGear == null) kitGear = new TreeMap<>();
+		kitGear.values().removeIf(there -> there == null);
 		places.values().removeIf(there -> there == null);
 		// Names that are not known, such as from a newer version.
 		places.values().forEach(there -> there.entrySet().removeIf(place -> place.getKey() == null || place.getValue() == null));
