@@ -214,6 +214,8 @@ public final class LumberjackClientTest extends WorkerTest {
 			plugin = how == null ? Plugin.NONE : how;
 		});
 		boolean byHand = how == null || how == Plugin.NONE;
+		// Every log by hand takes so long that the first new trees would be back before the last old one is gone.
+		command("gamerule random_tick_speed " + (byHand ? 0 : 3));
 		System.out.println("RESULT timing " + name + ": " + trees + " trees, " + all + " logs");
 		context.takeScreenshot("patch-" + key);
 		int grew = trees - missing.size();
