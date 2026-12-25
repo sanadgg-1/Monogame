@@ -48,9 +48,10 @@ final class Patch {
 		return found;
 	}
 
-	/** Big trees next to each other all stand on one grid. The right one of the four has the most full squares. */
+	/** Big trees next to each other all stand on one grid. The right one of the four has the most trunks in full squares, and needs the fewest squares for them. */
 	private static List<List<BlockPos>> squares(Set<BlockPos> spots, Predicate<BlockPos> log) {
 		List<List<BlockPos>> best = new ArrayList<>();
+		long most = 0;
 		for (int shift = 0; shift < SQUARE; shift++) {
 			Set<BlockPos> corners = new HashSet<>();
 			for (BlockPos spot : spots) corners.add(new BlockPos(spot.getX() - Math.floorMod(spot.getX() + shift % 2, 2), spot.getY(), spot.getZ() - Math.floorMod(spot.getZ() + shift / 2, 2)));
@@ -59,7 +60,11 @@ final class Patch {
 				List<BlockPos> square = square(corner);
 				if (square.stream().allMatch(spot -> spots.contains(spot) || isCutOff(spot, log))) squares.add(square);
 			}
-			if (squares.size() > best.size()) best = squares;
+			// Hanging branches, as dark oaks have them, look like a trunk that was cut from below.
+			long standing = squares.stream().flatMap(List::stream).filter(spots::contains).count();
+			if (standing < most || standing == most && squares.size() >= best.size()) continue;
+			most = standing;
+			best = squares;
 		}
 		return best;
 	}
