@@ -184,7 +184,7 @@ public final class MacroClientTest extends RunTest {
 		hall.add(villager(-5.5, 10.5, VillagerProfession.FLETCHER, 5, buys(32, Items.STICK)));
 		workshop();
 		chest(WOOD, Blocks.CHEST, false, new ItemStack(Items.SPRUCE_LOG, 40), new ItemStack(Items.SPRUCE_SAPLING, 64));
-		chest(STASH, Blocks.CHEST, false, new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.DIAMOND_HELMET));
+		chest(STASH, Blocks.CHEST, false, new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.ANVIL, 2));
 		kit(6, helmet());
 		List<ItemStack> bag = new ArrayList<>(List.of(enchant(new ItemStack(Items.DIAMOND_AXE), Enchantments.EFFICIENCY, 5), new ItemStack(Items.COOKED_BEEF, 32)));
 		for (int i = 0; i < 4; i++) bag.add(new ItemStack(Items.DIAMOND_HELMET));
@@ -208,8 +208,8 @@ public final class MacroClientTest extends RunTest {
 		double[] pace = {0, 0};
 		await("six helmets", 12000, () -> {
 			String stage = stage();
-			// A minute is long enough for a test.
-			if (stage.equals("Waiting") && ++waits[0] % 100 == 0) onServer(() -> hall.forEach(Villager::restock));
+			// Once each time, because a restock without a trade before it makes everything cheaper again.
+			if (stage.equals("Waiting") && ++waits[0] % 100 == 0) onServer(() -> hall.stream().filter(villager -> villager.getOffers().stream().anyMatch(offer -> offer.getUses() > 0)).forEach(Villager::restock));
 			if (stage.equals("Wood") && !last[0].equals("Wood")) trips[0]++;
 			last[0] = stage;
 			if (stages.add(stage)) {
