@@ -54,17 +54,17 @@ public final class Pickup {
 
 	/** Goes for the nearest item. @return false when there are none left */
 	public boolean collect(BlockPos around, double range, Predicate<ItemStack> wanted) {
-		return collect(around, new Vec3(range, range, range), wanted);
+		return collect(around, new Vec3(range, range, range), item -> wanted.test(item.getItem()));
 	}
 
 	/** @param range how far to the sides, up and down */
-	public boolean collect(BlockPos around, Vec3 range, Predicate<ItemStack> wanted) {
+	public boolean collect(BlockPos around, Vec3 range, Predicate<ItemEntity> wanted) {
 		if (target != null && (!target.isAlive() || ++ticks > MOST_TICKS)) {
 			if (target.isAlive()) giveUp();
 			target = null;
 		}
 		if (target == null) {
-			List<ItemEntity> items = client.level.getEntitiesOfClass(ItemEntity.class, new AABB(around).inflate(range.x, range.y, range.z), item -> item.isAlive() && tries(item) < TRIES && wanted.test(item.getItem()) && hasRoom(item.getItem()));
+			List<ItemEntity> items = client.level.getEntitiesOfClass(ItemEntity.class, new AABB(around).inflate(range.x, range.y, range.z), item -> item.isAlive() && tries(item) < TRIES && wanted.test(item) && hasRoom(item.getItem()));
 			// What it has not tried yet goes first. Something in the air has no spot to walk to yet.
 			target = items.stream().filter(item -> !isFalling(item)).min(Comparator.comparingInt(this::tries).thenComparingDouble(item -> item.distanceToSqr(client.player))).orElse(null);
 			if (target == null) return items.isEmpty() ? client.player.tickCount < expectedUntil : ++fallingTicks <= MOST_FALLING_TICKS;

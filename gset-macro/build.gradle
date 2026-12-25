@@ -30,9 +30,17 @@ dependencies {
 	localRuntime files(partJar('stick-trader'))
 }
 
-// The finished jar holds everything it needs, so that the player installs one file. Baritone stays as it was published.
+// Baritone asks for the loader it was built with, but runs on older ones too. Fabric API for 26.3 needs this one anyway.
+def baritone = tasks.register('baritone', Zip) {
+	from zipTree('bundled/baritone/baritone-api-fabric-1.20.0.jar')
+	filesMatching('fabric.mod.json') { filter { line -> line.replace('\\u003e\\u003d0.19.5', '>=0.19.3') } }
+	archiveFileName = 'baritone-api-fabric-1.20.0-changed.jar'
+	destinationDirectory = layout.buildDirectory.dir('baritone')
+}
+
+// The finished jar holds everything it needs, so that the player installs one file.
 tasks.named('jar') {
-	def nested = files(parts.collect { partJar(it) }) + fileTree('bundled/baritone') { include '*.jar' }
+	def nested = files(parts.collect { partJar(it) }) + files(baritone)
 	into('META-INF/jars') { from nested }
 	into('META-INF/licenses/baritone') { from 'bundled/baritone/LICENSE', 'bundled/baritone/COPYING.GPL-3', 'bundled/baritone/README.md' }
 	inputs.files nested

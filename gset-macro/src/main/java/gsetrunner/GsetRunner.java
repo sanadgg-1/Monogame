@@ -28,7 +28,7 @@ public final class GsetRunner implements ClientModInitializer {
 	static final Logger LOGGER = LoggerFactory.getLogger(Run.NAME);
 
 	/** The oldest one that the Baritone inside this mod runs on. */
-	private static final String LOADER = "0.19.5";
+	private static final String LOADER = "0.19.3";
 	private static Config config;
 	/** A villager further away than this is no reason to set up the hall here. */
 	private static final int HALL_SEARCH = 64;

@@ -180,7 +180,7 @@ public final class LoadClientTest extends RunTest {
 		context.runOnClient(client -> GrindWorker.config().baritone = true);
 		String problem = context.computeOnClient(client -> gsetrunner.GsetRunner.start());
 		System.out.println("RESULT log start says " + problem);
-		check("says which loader it takes", () -> problem != null && problem.contains("Fabric Loader 0.19.5") && status().isEmpty());
+		check("says which loader it takes", () -> problem != null && problem.contains("Fabric Loader 0.19.3") && status().isEmpty());
 		context.runOnClient(client -> GrindWorker.config().baritone = false);
 		String chosen = context.computeOnClient(client -> gsetrunner.GsetRunner.start());
 		check("starts with the built-in path finder once that is chosen", () -> chosen == null);

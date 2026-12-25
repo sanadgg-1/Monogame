@@ -93,6 +93,8 @@ final class Run extends Job {
 	private static final double USUAL_XP_RATE = 10;
 	private static final int SETTLE_TICKS = 4;
 	private static final int LOOK_TICKS = 40;
+	/** Dearer books take more emeralds, and more emeralds make the sticks dearer. */
+	private static final int PRICE_ROUNDS = 2;
 	/** Walking, carrying and trading never take so long at one thing. */
 	private static final int LONGEST_STEP = 20 * 60 * 5;
 
@@ -128,6 +130,8 @@ final class Run extends Job {
 	private static final Set<String> EMPTY = new HashSet<>();
 	private boolean beenThere;
 	private Sums sums;
+	/** Emeralds that the villagers will ask for on top of their best prices. */
+	private double dearer;
 	/** Whether the player has read what the kits take. */
 	private boolean toldSums;
 	private Pace pace;
@@ -284,10 +288,28 @@ final class Run extends Job {
 
 	/** Also in the middle of something, so that the panel is right. */
 	private void lookAtPlan() {
-		tracker.refresh();
+		expectPrices();
 		sums = Sums.of(tracker.plan(), tracker, logsMissing(tracker.plan()));
 		pace.rest(current instanceof Rest);
 		pace.update(tracker.plan(), config.treePlugin, sellers);
+	}
+
+	/** The plan takes the best price for everything. This tells it what the villagers will ask for all of it, because it goes up whenever they sold out. */
+	private void expectPrices() {
+		for (int i = 0; i < PRICE_ROUNDS; i++) {
+			tracker.refresh();
+			double more = 0;
+			int sticks = 0;
+			for (Step step : tracker.plan().steps()) {
+				if (step.times() < 1e-6) continue;
+				if (step.method().kind() == Kind.BUY) more += Math.max(0, sellers.total(step) - step.times() * step.method().inputs().getOrDefault(Keys.EMERALD, 0.0));
+				else if (step.method().kind() == Kind.SELL && isSticks(step)) sticks = (int) Math.ceil(sellers.total(step) / Math.ceil(step.times()) - 1e-6);
+			}
+			if (sticks > 0) tracker.expectStickPrice(sticks);
+			dearer = Math.ceil(more - 1e-6);
+			alsoNeed();
+		}
+		tracker.refresh();
 	}
 
 	private boolean takesTooLong() {
@@ -365,6 +387,9 @@ final class Run extends Job {
 			toldSums = true;
 			pace.begin();
 			tell(sums.describe());
+			Step sale = stickSale(plan);
+			int best = sale == null ? 0 : (int) sellers.forStep(sale).stream().mapToDouble(Seller::price).min().orElse(0);
+			if (best > 0 && sums.price() > best + 0.5) tell("Fletchers ask for more sticks each time they sold out. So I count " + Math.round(sums.price()) + " for an emerald, not " + best);
 		}
 		if (wood(plan) || sell(plan, false) || buy(plan) || shelves(plan) || make(plan) || goToVillagers()) return;
 		if (sellers.sleeping() > 0) waitFor(SLEEP_TICKS, "the villagers are awake");
@@ -940,6 +965,7 @@ final class Run extends Job {
 		Map<String, Double> things = new HashMap<>();
 		for (Station station : wanted) things.put(station.item, 1.0);
 		if (wantsPotions) things.put(INFESTATION, (double) INFESTATION_POTIONS);
+		if (dearer > 0) things.put(Keys.EMERALD, dearer);
 		tracker.alsoNeed(things);
 	}
 

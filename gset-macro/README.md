@@ -4,7 +4,7 @@ A client-side Fabric mod for Minecraft 26.3. One key makes your god sets: it loo
 
 ## Install
 
-1. Install **Fabric Loader 0.19.5** or newer for 26.3.
+1. Install Fabric Loader 0.19.3 or newer for 26.3.
 2. Put [`gset-macro-26.3.jar`](download/gset-macro-26.3.jar) and Fabric API for 26.3 in your `mods` folder.
 
 That one jar has everything inside: Kit Tracker, Kit Autopilot, Grind Worker, Stick Trader and Baritone. **Take the old jars of these mods out of the folder**, and `gset-runner-26.3.jar` too.
@@ -55,7 +55,7 @@ Right-click a place to forget it. What you leave out, you do yourself, and it te
 ## What it does
 
 1. **Index.** It opens your wood chest and then every villager once, and remembers what they sell. On the **Villagers** page you can choose to do that yourself: every villager you have not clicked yet glows, the box counts them, and the macro starts after the last one.
-2. **Sums.** It tells you in the chat how many emeralds the kits take with these villagers, how many you have, what your wood brings, and how many logs are missing.
+2. **Sums.** It tells you in the chat how many emeralds the kits take with these villagers, how many you have, what your wood brings, and how many logs are missing. Villagers raise a price each time they sold out and restocked, and the sums count that in.
 3. **Wood.** Only if the wood chest does not have enough. Before the first tree it brings books and gear to the barrels. A full bag goes into the wood chest.
 4. **Emeralds.** It sells sticks from fletcher to fletcher, cheapest first. It never goes there without a proper load.
 5. **Trades.** It buys the books, and bookshelves that it breaks for three books each.
@@ -89,11 +89,11 @@ It works with an Infestation farm: a mob in a cell, a dispenser with splash poti
 
 ## Baritone
 
-[Baritone](https://github.com/cabaletta/baritone) finds every way. It is inside the jar, unchanged, under the LGPL-3.0. The licence and a link to its source are in [`bundled/baritone`](bundled/baritone).
+[Baritone](https://github.com/cabaletta/baritone) finds every way. It is inside the jar, under the LGPL-3.0. One line is changed: it accepts Fabric Loader 0.19.3, so that it also runs where you cannot choose the loader. The licence, the original file and a link to its source are in [`bundled/baritone`](bundled/baritone).
 
 - While it walks for the macro it breaks and places nothing. Your own Baritone settings come back afterwards.
 - Baritone reads chat for commands, so a message such as `stop` or `goto` may not reach the server. Type `#set chatControl false` once to end that. Commands with `#` still work.
-- With a Fabric Loader older than 0.19.5 the game starts without Baritone. Update the loader, or switch off **Walk with Baritone** on the Settings page. The built-in path finder gets stuck more easily.
+- Switch off **Walk with Baritone** on the Settings page to use the built-in path finder instead. It gets stuck more easily.
 
 Settings are saved in `config/gsetrunner.json`.
 

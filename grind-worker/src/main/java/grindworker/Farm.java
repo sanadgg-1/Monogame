@@ -117,7 +117,7 @@ public final class Farm extends Job {
 
 	/** What dropped late or rolled away when the player was already further on. */
 	private boolean sweep() {
-		return field != null && pickup.collect(BlockPos.containing(field.getCenter()), new Vec3(field.getXsize() / 2 + ROLLS, HEIGHT, field.getZsize() / 2 + ROLLS), Farm::isCrop);
+		return field != null && pickup.collect(BlockPos.containing(field.getCenter()), new Vec3(field.getXsize() / 2 + ROLLS, HEIGHT, field.getZsize() / 2 + ROLLS), item -> isCrop(item.getItem()));
 	}
 
 	private static boolean isCrop(ItemStack stack) {

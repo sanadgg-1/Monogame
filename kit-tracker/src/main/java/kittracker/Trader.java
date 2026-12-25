@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
 import kittracker.plan.Deal;
+import kittracker.plan.Price;
 import kittracker.plan.Restock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -92,6 +93,13 @@ public final class Trader {
 			trade.add("gives", gives);
 			trade.addProperty("uses", offer.uses());
 			trade.addProperty("maxUses", offer.maxUses());
+			Price price = offer.price();
+			if (price.multiplier() > 0) {
+				trade.addProperty("base", price.base());
+				trade.addProperty("demand", price.demand());
+				trade.addProperty("multiplier", price.multiplier());
+				trade.addProperty("special", price.special());
+			}
 			saved.add(trade);
 		}
 		json.add("offers", saved);
@@ -105,7 +113,8 @@ public final class Trader {
 			ItemStack cost = SaveFiles.decode(trade.get("cost"), registries);
 			ItemStack gives = SaveFiles.decode(trade.get("gives"), registries);
 			ItemStack extra = trade.has("extra") ? SaveFiles.decode(trade.get("extra"), registries) : ItemStack.EMPTY;
-			if (!cost.isEmpty() && !gives.isEmpty()) offers.add(new Offer(cost, extra, gives, trade.get("uses").getAsInt(), trade.get("maxUses").getAsInt()));
+			Price price = trade.has("base") ? new Price(trade.get("base").getAsInt(), trade.get("demand").getAsInt(), trade.get("multiplier").getAsFloat(), trade.get("special").getAsInt(), cost.getMaxStackSize()) : null;
+			if (!cost.isEmpty() && !gives.isEmpty()) offers.add(new Offer(cost, extra, gives, trade.get("uses").getAsInt(), trade.get("maxUses").getAsInt(), price));
 		}
 		Restock restock = json.has("soldOutAt") ? new Restock(json.get("soldOutAt").getAsLong(), json.get("day").getAsLong(), json.get("dayTick").getAsInt(), json.get("restocks").getAsInt()) : new Restock(0, 0, 0, 0);
 		return new Trader(UUID.fromString(json.get("id").getAsString()), json.get("dimension").getAsString(),

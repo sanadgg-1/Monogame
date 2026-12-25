@@ -5,10 +5,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import kittracker.plan.Anvil;
+import kittracker.plan.Deal;
 import kittracker.plan.GameData;
 import kittracker.plan.Gear;
 import kittracker.plan.Keys;
@@ -32,6 +34,8 @@ import net.minecraft.world.level.storage.LevelResource;
 
 /** Everything the mod knows while connected: kits, storage and the current plan. */
 public final class Tracker {
+	private static final String STICK = "minecraft:stick";
+
 	private record Data(GameData game, Methods cured, Methods uncured) {
 		static Data load() {
 			GameData game = GameData.load();
@@ -64,6 +68,8 @@ public final class Tracker {
 	/** Villagers whose trades are only a guess so far. */
 	private List<Trader> likely = List.of();
 	private Map<String, Double> extra = Map.of();
+	/** How many sticks an emerald takes on average, or 0 for the best price there is. */
+	private int stickPrice;
 	/** Methods with the trades of known villagers, and which version of them. */
 	private Methods real;
 	private int realVersion;
@@ -78,6 +84,7 @@ public final class Tracker {
 		sellers = null;
 		likely = List.of();
 		extra = Map.of();
+		stickPrice = 0;
 	}
 
 	/** Keeps the last plan, because a screen may be drawn once more after a kick. */
@@ -140,7 +147,7 @@ public final class Tracker {
 		if (usesRealTrades()) {
 			if (real == null || realVersion != traders.version()) {
 				realVersion = traders.version();
-				real = new Methods(loaded.game(), Stream.concat(traders.all().stream().filter(trader -> sellers == null || sellers.test(trader)), likely.stream()).flatMap(Trader::deals).toList(), sellers != null);
+				real = new Methods(loaded.game(), Stream.concat(traders.all().stream().filter(trader -> sellers == null || sellers.test(trader)), likely.stream()).flatMap(Trader::deals).map(this::withStickPrice).toList(), sellers != null);
 			}
 			return real;
 		}
@@ -161,8 +168,22 @@ public final class Tracker {
 	public void tradeOnlyWith(Predicate<Trader> sellers, List<Trader> likely) {
 		this.sellers = sellers;
 		this.likely = List.copyOf(likely);
+		if (sellers == null) stickPrice = 0;
 		real = null;
 		outdated = true;
+	}
+
+	/** Has the plan count on this many sticks for an emerald, because the price goes up while many are sold. */
+	public void expectStickPrice(int sticks) {
+		if (stickPrice == sticks) return;
+		stickPrice = sticks;
+		real = null;
+		outdated = true;
+	}
+
+	private Deal withStickPrice(Deal deal) {
+		if (stickPrice == 0 || !deal.output().equals(Keys.EMERALD) || !deal.inputs().keySet().equals(Set.of(STICK))) return deal;
+		return new Deal(deal.output(), deal.count(), Map.of(STICK, stickPrice * deal.count()), deal.villager(), deal.perRestock());
 	}
 
 	/** Adds things to the plan that are not part of a kit, such as an anvil. Replaces what was added before. */

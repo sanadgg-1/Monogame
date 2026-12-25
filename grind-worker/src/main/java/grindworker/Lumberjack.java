@@ -282,7 +282,7 @@ public final class Lumberjack extends Job {
 				pickup.expect();
 			}
 			case COLLECT -> {
-				if (hands.freeSlots() == 0 || !gather(base.getFirst().above(LOW), this::isFromTree) && !shakeDown() && !isMoreToCome()) {
+				if (hands.freeSlots() == 0 || !gather(base.getFirst().above(LOW), this::isWorthTheWay) && !shakeDown() && !isMoreToCome()) {
 					beginPlanting();
 				}
 			}
@@ -332,13 +332,13 @@ public final class Lumberjack extends Job {
 	/** Has another look where the trees were, for logs that came down from the leaves later on. @return whether it is still at it */
 	private boolean sweep(double range) {
 		for (BlockPos stump : stumps(range)) {
-			if (gather(stump, this::isWanted)) return true;
+			if (gather(stump, item -> isWanted(item.getItem()))) return true;
 		}
 		return false;
 	}
 
 	/** Picks up what lies around there, and cuts leaves as soon as they keep it from something. */
-	private boolean gather(BlockPos around, Predicate<ItemStack> what) {
+	private boolean gather(BlockPos around, Predicate<ItemEntity> what) {
 		return (buried != null || pickup.hasFailed()) && openUp(around) || pickup.collect(around, new Vec3(COLLECT_RANGE, LOW + 1, COLLECT_RANGE), what) || openUp(around);
 	}
 
@@ -410,8 +410,11 @@ public final class Lumberjack extends Job {
 		return ground == null ? 0 : Math.max(0, feet().getY() - ground.getY());
 	}
 
-	private boolean isFromTree(ItemStack stack) {
-		return stack.is(ItemTags.LOGS) || stack.is(ItemTags.SAPLINGS) || stack.is(Items.STICK) || stack.is(Items.APPLE);
+	/** Saplings and sticks up in the leaves come down by themselves, and most of them are not needed. */
+	private boolean isWorthTheWay(ItemEntity item) {
+		ItemStack stack = item.getItem();
+		if (stack.is(ItemTags.LOGS)) return true;
+		return (stack.is(ItemTags.SAPLINGS) || stack.is(Items.STICK) || stack.is(Items.APPLE)) && item.getY() < base.getFirst().getY() + LOW;
 	}
 
 	// Finding
@@ -725,7 +728,8 @@ public final class Lumberjack extends Job {
 			goal = null;
 		}
 		if (canCut(lowest)) {
-			switch (miner.mine(lowest, this::isInTheWay)) {
+			Miner.State mined = miner.mine(lowest, this::isInTheWay);
+			switch (mined) {
 				case MINING -> {}
 				case DONE -> {
 					left.remove(lowest);
@@ -735,7 +739,10 @@ public final class Lumberjack extends Job {
 					waited = 0;
 					before = standing();
 				}
-				case REFUSED, NO_TOOL, HIDDEN -> byHand = true;
+				case REFUSED, NO_TOOL, HIDDEN -> {
+					GrindWorker.LOGGER.info("The lowest log at {} can't be cut from {} ({}), so it tries the others", lowest.toShortString(), player().position(), mined);
+					byHand = true;
+				}
 			}
 			return;
 		}
@@ -772,7 +779,7 @@ public final class Lumberjack extends Job {
 		if (height() == 0 && !tower.isBusy()) {
 			ground = null;
 			if (gathering) {
-				if (pickup.collect(base.getFirst().above(LOW), new Vec3(COLLECT_RANGE, LOW + 1, COLLECT_RANGE), this::isFromTree)) return;
+				if (pickup.collect(base.getFirst().above(LOW), new Vec3(COLLECT_RANGE, LOW + 1, COLLECT_RANGE), this::isWorthTheWay)) return;
 				gathering = false;
 				goal = null;
 				walker.reset();

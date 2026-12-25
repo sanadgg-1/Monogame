@@ -13,6 +13,7 @@ import kittracker.Trader;
 import kittracker.Tracker;
 import kittracker.plan.Method.Kind;
 import kittracker.plan.Planner.Step;
+import kittracker.plan.Price;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -45,11 +46,12 @@ final class Sellers {
 	private static final double MUCH_MORE = 2;
 
 	private static final String FLETCHER = "minecraft:fletcher";
-	/** Until somebody has looked, a fletcher gives an emerald for this many sticks, 16 times. */
 	/** Villagers restock twice in a day of twenty minutes. */
 	private static final double RESTOCK_SECONDS = 600;
+	/** Until somebody has looked, a fletcher gives an emerald for this many sticks, 16 times. */
 	static final int USUAL_STICKS = 32;
 	private static final int USUAL_USES = 16;
+	private static final Price USUAL_PRICE = new Price(USUAL_STICKS, 0, 0.05F, 0, 64);
 
 	private final Tracker tracker;
 	private final BlockPos middle;
@@ -95,7 +97,7 @@ final class Sellers {
 				before.pos = villager.blockPosition();
 				continue;
 			}
-			Offer sticks = new Offer(new ItemStack(Items.STICK, USUAL_STICKS), ItemStack.EMPTY, new ItemStack(Items.EMERALD), 0, USUAL_USES);
+			Offer sticks = new Offer(new ItemStack(Items.STICK, USUAL_STICKS), ItemStack.EMPTY, new ItemStack(Items.EMERALD), 0, USUAL_USES, USUAL_PRICE);
 			likely.put(villager.getUUID(), Trader.likely(villager.getUUID(), dimension, villager.blockPosition(), FLETCHER, villager.getVillagerData().level(), List.of(sticks)));
 			changed = true;
 		}
@@ -172,9 +174,19 @@ final class Sellers {
 		return (int) nearby().stream().filter(villager -> villager.isSleeping() && !isKnown(tracker, villager)).count();
 	}
 
+	/** What it looks like by now, if they had time to restock since somebody looked. */
+	private static Offer expected(Trader trader, Offer offer) {
+		return offer.uses() > 0 && trader.restocksIn() == 0 ? offer.restocked() : offer;
+	}
+
+	/** What all the trades of this step cost together. Villagers who sold out ask for more afterwards. */
+	double total(Step step) {
+		return Price.total(forStep(step).stream().map(seller -> new Price.Trade(seller.offer().price(), seller.offer().uses(), seller.offer().maxUses())).toList(), (int) Math.ceil(step.times() - SAME));
+	}
+
 	/** Everyone with a trade for this step, cheapest first and then the nearest. */
 	List<Seller> forStep(Step step) {
-		return all().flatMap(trader -> trader.offers.stream().filter(offer -> tracker.wants(step, offer)).map(offer -> new Seller(trader, offer)))
+		return all().flatMap(trader -> trader.offers.stream().filter(offer -> tracker.wants(step, offer)).map(offer -> new Seller(trader, expected(trader, offer))))
 				.sorted(Comparator.comparingDouble((Seller seller) -> seller.price()).thenComparingDouble(seller -> seller.pos().distToCenterSqr(Minecraft.getInstance().player.position()))).toList();
 	}
 

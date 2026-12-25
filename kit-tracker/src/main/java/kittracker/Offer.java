@@ -5,6 +5,7 @@ import java.util.Map;
 import kittracker.plan.Deal;
 import kittracker.plan.Gear;
 import kittracker.plan.Keys;
+import kittracker.plan.Price;
 import kittracker.plan.Thing;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -14,10 +15,24 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * One trade as the villager showed it.
  *
  * @param extra the second item it asks for, or an empty stack
+ * @param price where the count of the first item comes from
  */
-public record Offer(ItemStack cost, ItemStack extra, ItemStack gives, int uses, int maxUses) {
+public record Offer(ItemStack cost, ItemStack extra, ItemStack gives, int uses, int maxUses, Price price) {
+	public Offer {
+		// Some servers have their own prices.
+		if (price == null || price.now() != cost.getCount()) price = Price.fixed(cost.getCount());
+	}
+
 	public static Offer of(MerchantOffer offer) {
-		return new Offer(offer.getCostA().copy(), offer.getCostB().copy(), offer.getResult().copy(), offer.getUses(), offer.getMaxUses());
+		ItemStack cost = offer.getCostA().copy();
+		Price price = new Price(offer.getBaseCostA().getCount(), offer.getDemand(), offer.getPriceMultiplier(), offer.getSpecialPriceDiff(), cost.getMaxStackSize());
+		return new Offer(cost, offer.getCostB().copy(), offer.getResult().copy(), offer.getUses(), offer.getMaxUses(), price);
+	}
+
+	/** What it asks for once the villager has restocked. */
+	public Offer restocked() {
+		Price next = price.afterRestock(uses, maxUses);
+		return new Offer(cost.copyWithCount(next.now()), extra, gives, 0, maxUses, next);
 	}
 
 	public boolean soldOut() {

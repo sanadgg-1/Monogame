@@ -28,13 +28,11 @@ These are inside GSET Macro, and you use them the same way as before:
 
 ## Install on plain Fabric
 
-1. Install **Fabric Loader 0.19.5** or newer for 26.3.
+1. Install Fabric Loader 0.19.3 or newer for 26.3.
 2. Take the old jars of these mods, and Baritone, out of your `mods` folder.
 3. Unpack the zip into it, and add Fabric API for 26.3.
 
 For the Build job of Grind Worker you also need [Litematica](https://modrinth.com/mod/litematica) and MaLiLib for 26.3.
-
-With an older Fabric Loader the game starts without Baritone, and the macro tells you so. Update the loader, or switch off **Walk with Baritone** on its Settings page.
 
 ## Before you join a server
 

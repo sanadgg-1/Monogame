@@ -178,8 +178,10 @@ public final class MacroClientTest extends RunTest {
 	/** Books and helmets fill half the bag. They have to be in the barrels before the first tree falls. */
 	private void barrels() {
 		fresh();
-		patch(-24, -7, 3, 2);
+		patch(-24, -7, 4, 3);
 		hall();
+		// All of them together don't buy enough before they restock, and then they ask for more.
+		hall.add(villager(-5.5, 10.5, VillagerProfession.FLETCHER, 5, buys(32, Items.STICK)));
 		workshop();
 		chest(WOOD, Blocks.CHEST, false, new ItemStack(Items.SPRUCE_LOG, 40), new ItemStack(Items.SPRUCE_SAPLING, 64));
 		chest(STASH, Blocks.CHEST, false, new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.DIAMOND_HELMET));
@@ -200,12 +202,16 @@ public final class MacroClientTest extends RunTest {
 		int[] most = {0};
 		int[] stowed = {0};
 		int[] waits = {0};
+		int[] trips = {0};
+		String[] last = {""};
 		int[][] first = {null};
 		double[] pace = {0, 0};
 		await("six helmets", 12000, () -> {
 			String stage = stage();
 			// A minute is long enough for a test.
 			if (stage.equals("Waiting") && ++waits[0] % 100 == 0) onServer(() -> hall.forEach(Villager::restock));
+			if (stage.equals("Wood") && !last[0].equals("Wood")) trips[0]++;
+			last[0] = stage;
 			if (stages.add(stage)) {
 				context.waitTicks(10);
 				context.takeScreenshot("panel-" + stage.toLowerCase().replace(' ', '-'));
@@ -223,12 +229,14 @@ public final class MacroClientTest extends RunTest {
 		System.out.println("RESULT log stages " + stages + ", at the first tree " + Arrays.toString(first[0]) + ", per hour " + pace[0] + " to " + pace[1] + ", cut " + cut + ", in the barrels " + stowed[0]);
 		check("carries no books or gear while it chops", () -> most[0] == 0);
 		check("they wait in the barrels", () -> stowed[0] == 4 + 5 + 20);
-		// Four books with Protection and three with Unbreaking are missing. 40 logs and nothing else make 320 sticks.
-		check("knows what the kits take", () -> first[0][0] == 4 * 20 + 3 * 12 && first[0][1] == 0 && first[0][2] == 10);
-		check("chops only what is missing", () -> first[0][3] > 0 && first[0][3] <= Math.ceil((116 * 32 / 8.0 - 40) * 1.05));
+		// Four books with Protection and three with Unbreaking are missing. The fletchers buy 64 times for 32 sticks, and 52 times for 57 after that.
+		int price = Math.ceilDiv(64 * 32 + 52 * 57, 116);
+		check("knows what the kits take", () -> first[0][0] == 4 * 20 + 3 * 12 && first[0][1] == 0 && first[0][2] == 40 * 8 / price);
+		check("chops only what is missing", () -> first[0][3] == (int) Math.ceil((116 * price / 8.0 - 40) * 1.05 - 1e-6));
+		check("goes to the trees once", () -> trips[0] == 1);
 		check("says how many an hour gives", () -> pace[0] > 0 && pace[1] > 0);
 		check("cuts one log", () -> cut == 1);
-		check("fills the whole rectangle with saplings", () -> server.computeOnServer(s -> BlockPos.betweenClosedStream(-24, 101, -7, -19, 101, -4).allMatch(pos -> level().getBlockState(pos).is(BlockTags.SAPLINGS))));
+		check("fills the whole rectangle with saplings", () -> server.computeOnServer(s -> BlockPos.betweenClosedStream(-24, 101, -7, -17, 101, -2).allMatch(pos -> level().getBlockState(pos).is(BlockTags.SAPLINGS))));
 		check("makes all of them", () -> inChest(STASH, stack -> isLike(stack, helmet())) == 6);
 		check("nothing was dropped", () -> dropped(stack -> !stack.is(ItemTags.LOGS) && !stack.is(ItemTags.SAPLINGS) && !stack.is(Items.STICK) && !stack.is(Items.APPLE)) == 0);
 	}
