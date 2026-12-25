@@ -18,6 +18,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -354,8 +355,8 @@ public final class Lumberjack extends Job {
 		}
 		BlockPos leaf = null;
 		if (buried.isAlive()) {
-			BlockPos below = buried.blockPosition().below();
-			leaf = below.getY() > feet().getY() && isLeaves(state(below)) ? below : firstLeaves(feet(), buried.blockPosition());
+			BlockPos below = holder(buried);
+			leaf = below != null && below.getY() > feet().getY() ? below : firstLeaves(feet(), buried.blockPosition());
 		}
 		if (leaf != null) {
 			var hit = Sight.first(player().getEyePosition(), leaf);
@@ -398,12 +399,20 @@ public final class Lumberjack extends Job {
 	private boolean shakeDown() {
 		Vec3 eyes = player().getEyePosition();
 		for (ItemEntity item : client.level.getEntitiesOfClass(ItemEntity.class, new AABB(player().blockPosition()).inflate(5), item -> item.onGround() && item.getY() > base.getFirst().getY() + LOW && item.getItem().is(ItemTags.LOGS))) {
-			BlockPos leaves = item.blockPosition().below();
-			if (!isLeaves(state(leaves)) || Sight.first(eyes, leaves) == null || miner.isRefused(leaves)) continue;
+			BlockPos leaves = holder(item);
+			if (leaves == null || Sight.first(eyes, leaves) == null || miner.isRefused(leaves)) continue;
 			if (miner.mine(leaves, Lumberjack::isLeaves) != Miner.State.MINING) continue;
 			return true;
 		}
 		return false;
+	}
+
+	/** The leaves that it lies on, or null. It can hang on the very edge of them, with its middle over nothing. */
+	private BlockPos holder(ItemEntity item) {
+		AABB box = item.getBoundingBox();
+		int y = Mth.floor(box.minY - 0.1);
+		return BlockPos.betweenClosedStream(Mth.floor(box.minX), y, Mth.floor(box.minZ), Mth.floor(box.maxX), y, Mth.floor(box.maxZ))
+				.filter(pos -> isLeaves(state(pos))).map(BlockPos::immutable).min(Comparator.comparingDouble(pos -> pos.distToCenterSqr(item.position()))).orElse(null);
 	}
 
 	/** How far up it is. */
