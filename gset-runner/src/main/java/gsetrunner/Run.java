@@ -345,12 +345,17 @@ final class Run extends Job {
 	/** Makes room. @param all also when the bag is not full yet */
 	private boolean putAway(boolean all) {
 		int free = hands.freeSlots();
-		if (!all && free + stickSlots() > CROWDED) return false;
-		boolean wood = goods.carried(Goods::isWood) > 0;
+		// The fletchers take the sticks, but only as long as emeralds are missing.
+		if (!all && free + (stickSale(tracker.plan()) == null ? 0 : stickSlots()) > CROWDED) return false;
 		Spot woodChest = places.containsKey(Spot.WOOD) ? Spot.WOOD : Spot.STASH;
-		if (wood && places.containsKey(woodChest) && store(woodChest, "wood", Goods::isWood)) return true;
+		Predicate<ItemStack> wood = stack -> Goods.isWood(stack) || Goods.isStick(stack);
+		if (goods.carried(wood) > 0 && places.containsKey(woodChest) && store(woodChest, "wood", wood)) return true;
 		Spot stash = places.containsKey(Spot.STASH) ? Spot.STASH : Spot.WOOD;
-		if (places.containsKey(stash) && goods.carried(this::isForPlan) > 0 && store(stash, "goods", this::isForPlan)) return true;
+		if (goods.carried(this::isForPlan) > 0) {
+			if (places.containsKey(stash) && store(stash, "goods", this::isForPlan)) return true;
+			// The stash chest is full.
+			if (places.containsKey(Spot.WOOD) && stash != Spot.WOOD && store(Spot.WOOD, "goods with the wood", this::isForPlan)) return true;
+		}
 		if (!all && free <= 1) needsYou.add("Your bag is full. Empty it a little" + (places.containsKey(stash) ? "" : " or show me a stash chest"));
 		return false;
 	}
@@ -532,6 +537,11 @@ final class Run extends Job {
 		return Math.clamp(slotsForSticks() * 2 / 3, CROWDED + 1, SPARE_FOR_STICKS);
 	}
 
+	/** The same, when the sticks in the bag already take some of it. */
+	private int spareNow() {
+		return Math.max(CROWDED, spareForSticks() - stickSlots());
+	}
+
 	/** How many sticks' worth of logs fit in the bag. */
 	private int roomForSticks() {
 		return Math.max(0, slotsForSticks() - spareForSticks()) * STACK * STICKS_PER_LOG;
@@ -541,7 +551,7 @@ final class Run extends Job {
 	private boolean isLoaded(int sticks) {
 		int carried = sticksCarried();
 		int room = roomForSticks();
-		return carried >= (sticks < room ? sticks : room * LOADED) || carried >= Sellers.USUAL_STICKS && hands.freeSlots() + stickSlots() <= spareForSticks();
+		return carried >= (sticks < room ? sticks : room * LOADED) || carried >= Sellers.USUAL_STICKS && hands.freeSlots() <= spareNow();
 	}
 
 	/** Brings what is in the chests for this many sticks. @return whether it is on the way */
@@ -556,8 +566,8 @@ final class Run extends Job {
 		int stored = goods.stored(item);
 		int missing = sticks - sticksCarried();
 		if (stored <= 0 || missing <= 0) return false;
-		if (hands.freeSlots() <= spareForSticks() && putAway(true)) return true;
-		return fetch("Emeralds", List.of(new Want(name, item, goods.carried(item) + Math.min(stored, Math.ceilDiv(missing, worth)))), spareForSticks());
+		if (hands.freeSlots() <= spareNow() && putAway(true)) return true;
+		return fetch("Emeralds", List.of(new Want(name, item, goods.carried(item) + Math.min(stored, Math.ceilDiv(missing, worth)))), spareNow());
 	}
 
 	/** Before the villagers here are known: as much wood as fits, or as the plan takes at usual prices. */
@@ -808,6 +818,11 @@ final class Run extends Job {
 			broughtGear = false;
 			return true;
 		}
+		// The gear is still in the chest because the bag has no room for it.
+		if (needsAnvil(plan) && hands.freeSlots() <= CROWDED + 2 && work.stream().noneMatch(next -> next.missing() == null || next.onlyLevels())) {
+			if (putAway(true)) return true;
+			needsYou.add("Your bag is too full for the gear, and so are the chests. Empty them a little");
+		}
 		List<Integer> levels = work.stream().filter(Autopilot.Work::onlyLevels).map(Autopilot.Work::levels).sorted().toList();
 		return !levels.isEmpty() && farm(levels);
 	}
@@ -818,7 +833,7 @@ final class Run extends Job {
 
 	/** Brings gear and books for as many pieces as fit in the bag. */
 	private boolean fetchForAnvil(KitPlan plan) {
-		int room = hands.freeSlots() - CROWDED;
+		int room = hands.freeSlots() - CROWDED - 1;
 		List<Want> wants = new ArrayList<>();
 		Map<String, Double> stock = new HashMap<>(tracker.stock().plain());
 		Map<Gear, Integer> pieces = new HashMap<>();
