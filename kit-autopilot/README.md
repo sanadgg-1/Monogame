@@ -24,6 +24,7 @@ Sneak while you click a villager to trade yourself. Blocks need an empty hand fo
 - Click a villager. It buys what your plan still needs, sells what the plan wants sold, and closes the trades.
 - It never buys more than you need. There is no price limit unless you set one: **Highest price** in the Autopilot tab leaves trades alone that cost more emeralds per item. Use - and +, or click the number to switch the limit off and on.
 - Out of emeralds with emerald blocks on you? It breaks up as many as it needs and goes back to the villager.
+- After it bought something it asks the server what is really in your bag, so a trade that did not go through does not count.
 - Switch on **Buy while walking past** and it opens every villager in reach that has a trade for your plan. It looks at villagers it does not know yet once, so Kit Tracker learns them too.
 
 **Auto Crafter**

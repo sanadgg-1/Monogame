@@ -65,7 +65,7 @@ It looks at what is there before every step. You can stop, die, log out or help 
 
 ## The box
 
-While it runs, a box at the top right shows the stage, what it is doing, emeralds, gsets done, **gsets per hour** and the time left. The estimate counts the work that a whole kit takes, how fast that work went so far on your base, and how often your villagers have to restock for it. It gets better after the first few minutes. Switch the box off on the **Settings** page.
+While it runs, a box at the top right shows the stage, what it is doing, emeralds there and needed, emeralds in your bag, gsets done, **gsets per hour** and the time left. The estimate counts the work that a whole kit takes, how fast that work went so far on your base, and how often your villagers have to restock for it. It gets better after the first few minutes. Switch the box off on the **Settings** page.
 
 ## Good to know
 
@@ -75,6 +75,8 @@ While it runs, a box at the top right shows the stage, what it is doing, emerald
 - **Your own tools stay with you.** Gear in your bag that is used, enchanted or named when you press start is yours: it never goes into a chest, onto the anvil or into the kit. The axe it chops with is yours too, even a plain new one. If a piece like that is meant for the kit, put it in the stash chest.
 - **Everything else counts as material** if the plan can use it: loose emeralds, books, clean diamond gear. Alt+click a slot in Sanadian HUD to lock it, or leave it at home.
 - **Damaged gear with Mending eats your XP.** Take it off at the farm.
+- **It counts the emeralds that are really there.** After every trade and every chest it asks the server what is in your bag, so a trade that did not go through never counts. Emeralds in an ender chest, a shulker box, another dimension or more than 96 blocks away don't count either, because it can't get to them. It tells you how many those are.
+- **It walks to every spot from which a villager can be clicked**, one after the other, up to the edge of a block if it has to look past something. If none works, it does everything else first and comes back up to three times, as villagers move. Only then it says so, and what is in the way.
 - It clicks only within normal reach and only what you could see yourself. A villager in a cell needs an opening through which you can click them.
 - It stops when something hurts you, when your health is low, or when another player comes close. The **Settings** page has all of these.
 - Bring an axe, a sword and food. A stack of dirt helps where a plugin leaves the top of big trees hanging.

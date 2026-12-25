@@ -1,9 +1,8 @@
 package gsetrunner;
 
+import grindworker.Approach;
 import grindworker.Clicker;
 import grindworker.Goal;
-import grindworker.Sight;
-import grindworker.Walker;
 import java.util.UUID;
 import kittracker.KitTracker;
 import kittracker.Trader;
@@ -15,12 +14,13 @@ final class Visit extends Opened {
 	static final String SLEEPS = " sleeps";
 	static final String NO_STICKS = "Stick Trader makes no sticks out of the wood in the bag";
 
-	private static final int MOST_WALKS = 3;
 	private static final int NEAR = 4;
 	/** So long the server gets to show who is there. */
 	private static final int LOOK_TICKS = 40;
 	/** Making sticks of a full bag takes a few seconds. */
 	private static final int STICK_TICKS = 20 * 12;
+	/** So long it is in sight but can't be clicked, before the player takes another place. */
+	private static final int CLICK_TICKS = 60;
 
 	private final UUID id;
 	private final BlockPos lastSeen;
@@ -30,9 +30,10 @@ final class Visit extends Opened {
 	private final int sticks;
 	private int waited;
 	private Goal goal;
-	private int walks;
+	private Approach approach;
+	private Villager approached;
+	private int clicking;
 	private int looked;
-	private boolean found;
 	private long clickedAt;
 
 	/**
@@ -65,8 +66,7 @@ final class Visit extends Opened {
 
 	@Override
 	boolean isThere() {
-		Villager villager = villager();
-		return villager != null && Sight.see(player().getEyePosition(), villager) != null;
+		return villager() != null && approach != null && approached == villager() && approach.isThere();
 	}
 
 	@Override
@@ -83,34 +83,38 @@ final class Visit extends Opened {
 			}
 			return false;
 		}
-		if (!found) {
-			found = true;
-			goal = null;
-			walker.reset();
-		}
 		if (villager.isSleeping()) {
 			fail(who + SLEEPS);
 			return false;
 		}
-		if (isThere()) {
+		if (approached != villager) {
+			// It is another object after it was out of sight.
+			approached = villager;
+			approach = approach(villager);
+			goal = null;
 			walker.reset();
-			if (Goods.carriedSticks() < sticks) {
-				if (++waited > STICK_TICKS) fail(NO_STICKS);
-				return false;
-			}
-			if (clicker.click(villager) != Clicker.State.CLICKED) return false;
-			clickedAt = System.currentTimeMillis();
-			return true;
 		}
-		if (goal == null) goal = Goal.reach(villager);
-		switch (walker.go(goal)) {
-			case WALKING -> {}
-			case STUCK -> fail("I can't get to " + who + " within normal reach");
+		switch (approach.go()) {
+			case COMING -> clicking = 0;
+			case CUT_OFF -> fail("I can't get to " + who);
+			case HIDDEN -> {
+				String what = approach.inTheWay();
+				fail("I can't click " + who + " from anywhere I can walk to" + (what.isEmpty() ? "" : ". In the way: " + what));
+			}
 			case THERE -> {
-				// It moved, or looks different from here than expected.
-				goal = null;
-				walker.reset();
-				if (++walks >= MOST_WALKS) fail("I can't click " + who + " from anywhere near it");
+				if (Goods.carriedSticks() < sticks) {
+					if (++waited > STICK_TICKS) fail(NO_STICKS);
+					return false;
+				}
+				if (clicker.click(villager) == Clicker.State.CLICKED) {
+					clicking = 0;
+					clickedAt = System.currentTimeMillis();
+					return true;
+				}
+				if (++clicking > CLICK_TICKS) {
+					clicking = 0;
+					approach.refuse();
+				}
 			}
 		}
 		return false;

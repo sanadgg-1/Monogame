@@ -6,7 +6,9 @@
 	"entrypoints": {
 		"fabric-client-gametest": ["gsetrunner.test.PartsClientTest", "gsetrunner.test.WholeRunClientTest", "gsetrunner.test.AvailableClientTest",
 			"gsetrunner.test.GodSetClientTest",
-			"gsetrunner.test.HallClientTest", "gsetrunner.test.LoadClientTest", "gsetrunner.test.MacroClientTest"]
+			"gsetrunner.test.HallClientTest",
+			"gsetrunner.test.CellsClientTest",
+			"gsetrunner.test.EmeraldClientTest", "gsetrunner.test.LoadClientTest", "gsetrunner.test.MacroClientTest"]
 	},
 	"depends": {
 		"gsetmacro": "*"

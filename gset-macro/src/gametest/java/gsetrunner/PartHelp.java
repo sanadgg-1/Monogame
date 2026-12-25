@@ -2,6 +2,7 @@ package gsetrunner;
 
 import grindworker.Job;
 import java.util.List;
+import java.util.UUID;
 import kittracker.KitTracker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
@@ -23,6 +24,11 @@ public final class PartHelp {
 
 	public static Job store(BlockPos chest, ItemStack like) {
 		return new Store(chest, "the test chest", stack -> stack.is(like.getItem()));
+	}
+
+	/** Opens a villager without buying or selling. */
+	public static Job visit(UUID id, BlockPos pos) {
+		return new Visit(id, pos, "the test villager", "opens the test villager", 0);
 	}
 
 	public static Job shelves(int count) {

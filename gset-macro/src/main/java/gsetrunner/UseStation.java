@@ -1,9 +1,7 @@
 package gsetrunner;
 
+import grindworker.Approach;
 import grindworker.Clicker;
-import grindworker.Goal;
-import grindworker.Sight;
-import grindworker.Walker;
 import net.minecraft.core.BlockPos;
 
 /** Walks up to a workstation and opens it. */
@@ -11,7 +9,7 @@ final class UseStation extends Opened {
 	private final BlockPos pos;
 	private final String what;
 	private final String doing;
-	private Goal goal;
+	private Approach approach;
 
 	/**
 	 * @param what such as "anvil"
@@ -35,18 +33,20 @@ final class UseStation extends Opened {
 
 	@Override
 	boolean isThere() {
-		return Sight.see(player().getEyePosition(), pos) != null;
+		return approach != null && approach.isThere();
 	}
 
 	@Override
 	boolean click() {
-		if (isThere()) {
-			walker.reset();
-			return clicker.click(pos) == Clicker.State.CLICKED;
-		}
-		if (goal == null) goal = Goal.reach(pos);
-		if (walker.go(goal) == Walker.State.STUCK) fail("I can't get to the " + what + " at " + pos.toShortString());
-		return false;
+		if (approach == null) approach = approach(pos);
+		return switch (approach.go()) {
+			case COMING -> false;
+			case THERE -> clicker.click(pos) == Clicker.State.CLICKED;
+			case CUT_OFF, HIDDEN -> {
+				fail("I can't get to the " + what + " at " + pos.toShortString());
+				yield false;
+			}
+		};
 	}
 
 	@Override

@@ -92,21 +92,46 @@ public final class Sight {
 	// Entities
 
 	/** Spots on the box of an entity, its face first. */
-	private static final double[] HEIGHTS = {0.85, 0.65, 0.4, 0.95, 0.15};
+	private static final double[] HEIGHTS = {0.85, 0.65, 0.4, 0.95, 0.15, 0.75, 0.55, 0.25};
 	private static final double[][] SIDES = {{0.5, 0.5}, {0.15, 0.5}, {0.85, 0.5}, {0.5, 0.15}, {0.5, 0.85}, {0.1, 0.1}, {0.9, 0.1}, {0.1, 0.9}, {0.9, 0.9}};
+
+	static double entityReach() {
+		return Minecraft.getInstance().player.entityInteractionRange() - SPARE_REACH;
+	}
 
 	/** Where the player could click this entity, or null if it is too far away or behind something. */
 	public static Vec3 see(Vec3 eyes, Entity entity) {
-		double reach = Minecraft.getInstance().player.entityInteractionRange() - SPARE_REACH;
 		AABB box = entity.getBoundingBox();
-		if (box.distanceToSqr(eyes) > reach * reach) return null;
+		if (box.distanceToSqr(eyes) > entityReach() * entityReach()) return null;
 		for (double height : HEIGHTS) {
 			for (double[] side : SIDES) {
 				Vec3 spot = new Vec3(lerp(box.minX, box.maxX, side[0]), lerp(box.minY, box.maxY, height), lerp(box.minZ, box.maxZ, side[1]));
-				if (entity(eyes, eyes.add(spot.subtract(eyes).normalize().scale(reach))) == entity) return spot;
+				if (isFirst(eyes, spot, entity)) return spot;
 			}
 		}
-		return null;
+		// At the very end of the reach only the nearest edge will do.
+		Vec3 nearest = nearest(eyes, box);
+		return isFirst(eyes, nearest, entity) ? nearest : null;
+	}
+
+	private static Vec3 nearest(Vec3 eyes, AABB box) {
+		AABB inside = box.deflate(0.02);
+		return new Vec3(Math.clamp(eyes.x, inside.minX, inside.maxX), Math.clamp(eyes.y, inside.minY, inside.maxY), Math.clamp(eyes.z, inside.minZ, inside.maxZ));
+	}
+
+	private static boolean isFirst(Vec3 eyes, Vec3 spot, Entity entity) {
+		return entity(eyes, eyes.add(spot.subtract(eyes).normalize().scale(entityReach()))) == entity;
+	}
+
+	/** What the player would hit instead of this entity, such as "Oak Trapdoor", or an empty string. */
+	static String inTheWay(Vec3 eyes, Entity entity) {
+		AABB box = entity.getBoundingBox();
+		Vec3 face = new Vec3(box.getCenter().x, lerp(box.minY, box.maxY, HEIGHTS[0]), box.getCenter().z);
+		BlockHitResult block = clip(eyes, face);
+		Vec3 last = block == null ? face : block.getLocation();
+		EntityHitResult hit = ProjectileUtil.getEntityHitResult(Minecraft.getInstance().player, eyes, last, new AABB(eyes, last).inflate(1), EntitySelector.CAN_BE_PICKED, eyes.distanceToSqr(last));
+		if (hit != null && hit.getEntity() != entity) return hit.getEntity().getName().getString();
+		return block == null ? "" : Minecraft.getInstance().level.getBlockState(block.getBlockPos()).getBlock().getName().getString();
 	}
 
 	/** The entity in the middle of the screen, or null. */

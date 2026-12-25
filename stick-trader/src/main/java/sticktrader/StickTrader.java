@@ -1,6 +1,7 @@
 package sticktrader;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -14,7 +15,9 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.HashedStack;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
@@ -93,6 +96,13 @@ public final class StickTrader implements ClientModInitializer {
 	/** A craft already sent to the server, finished once {@code output} reaches {@code target}. */
 	private record PendingCraft(Kind output, int target) {}
 
+	/** So long the server may take to say what is really in the bag. */
+	private static final int RECOUNT_TIMEOUT_TICKS = 100;
+
+	/** The number of the inventory's contents before the server was asked for them, or -1 when it was not. */
+	private int recountFrom = -1;
+	private int recountTicks;
+
 	private PendingCraft pending;
 	private int pendingTicks;
 	private int craftPause;
@@ -146,6 +156,7 @@ public final class StickTrader implements ClientModInitializer {
 		LocalPlayer player = client.player;
 		if (player == null) {
 			pending = null;
+			recountFrom = -1;
 			villager = null;
 			skippedMenu = null;
 			reopenVillager = false;
@@ -170,7 +181,7 @@ public final class StickTrader implements ClientModInitializer {
 		} else if (client.gui.screen() == null && player.containerMenu == player.inventoryMenu) {
 			craft(client, player);
 		}
-		share(BUSY_KEY, pending != null || craftPause > 0 || reopenVillager);
+		share(BUSY_KEY, pending != null || craftPause > 0 || reopenVillager || recountFrom >= 0);
 	}
 
 	private void joined(Minecraft client, LocalPlayer player) {
@@ -201,6 +212,7 @@ public final class StickTrader implements ClientModInitializer {
 	private void trade(Minecraft client, LocalPlayer player, MerchantMenu menu) {
 		// The server answers in order, so by the time trades open the last craft has landed.
 		pending = null;
+		recountFrom = -1;
 		craftPause = 0;
 		MerchantOffers offers = menu.getOffers();
 		// The offers arrive just after the screen opens.
@@ -271,6 +283,22 @@ public final class StickTrader implements ClientModInitializer {
 			say(player, offer.isOutOfStock() ? "sold out" : "skipped at " + price + " sticks");
 		}
 		player.closeContainer();
+		if (soldHere > soldBefore) recount(player);
+	}
+
+	/**
+	 * Has the server send what is really in the bag. Trades show their result at once, also one that the server then
+	 * does not do, and nothing corrects that after the trades have closed.
+	 */
+	private void recount(LocalPlayer player) {
+		InventoryMenu menu = player.inventoryMenu;
+		// A click outside with an empty hand does nothing, and an old state number makes the server send everything.
+		if (!menu.getCarried().isEmpty()) return;
+		recountFrom = menu.getStateId();
+		recountTicks = 0;
+		player.connection.send(new ServerboundContainerClickPacket(menu.containerId, recountFrom + 10_000 & 0x7FFF, (short) AbstractContainerMenu.SLOT_CLICKED_OUTSIDE, (byte) LEFT_CLICK,
+				ContainerInput.PICKUP, Int2ObjectMaps.emptyMap(), HashedStack.EMPTY));
+		budget.spend();
 	}
 
 	private void takeBack(Minecraft client, LocalPlayer player, MerchantMenu menu) {
@@ -345,6 +373,11 @@ public final class StickTrader implements ClientModInitializer {
 
 	private void craft(Minecraft client, LocalPlayer player) {
 		InventoryMenu menu = player.inventoryMenu;
+		// A craft in between would be undone by the answer.
+		if (recountFrom >= 0) {
+			if (menu.getStateId() == recountFrom && ++recountTicks < RECOUNT_TIMEOUT_TICKS) return;
+			recountFrom = -1;
+		}
 		boolean clear = menu.getCarried().isEmpty() && menu.getInputGridSlots().stream().noneMatch(slot -> slot.hasItem());
 		if (pending != null) {
 			boolean done = clear && count(player, pending.output()) >= pending.target();

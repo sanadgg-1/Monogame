@@ -123,6 +123,7 @@ final class ChestWatcher {
 				if (!stack.isEmpty()) items.add(stack.copy());
 			}
 			openItems = menu instanceof BrewingStandMenu brewing ? tracker.afterBrewing(brewing) : items;
+			if (remembers(open)) tracker.storage().peek(open, openItems);
 		}
 	}
 
@@ -131,9 +132,13 @@ final class ChestWatcher {
 				|| menu instanceof BrewingStandMenu;
 	}
 
+	private boolean remembers(Place place) {
+		return tracker.settings().rememberNew || tracker.storage().get(place.id()) != null;
+	}
+
 	/** Saves the open container, if any. */
 	void finish() {
-		if (open != null && openItems != null && (tracker.settings().rememberNew || tracker.storage().get(open.id()) != null)) {
+		if (open != null && openItems != null && remembers(open)) {
 			tracker.storage().update(open, openItems);
 			missing.remove(open.id());
 		}

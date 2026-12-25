@@ -98,6 +98,8 @@ final class Run extends Job {
 	private static final double USUAL_XP_RATE = 10;
 	private static final int SETTLE_TICKS = 4;
 	private static final int LOOK_TICKS = 40;
+	/** So long an open screen may keep it from asking the server what is in the bag. */
+	private static final int MOST_ASKING = 100;
 	private static final String TREES_BACK = "the trees are back";
 	/** An anvil rarely breaks before that. */
 	private static final int SAFE_USES = 8;
@@ -106,6 +108,8 @@ final class Run extends Job {
 	private static final int PRICE_ROUNDS = 2;
 	/** Walking, carrying and trading never take so long at one thing. */
 	private static final int LONGEST_STEP = 20 * 60 * 5;
+	/** How often it goes back to the villagers it did not get to, as long as nothing else changes. */
+	private static final int SECOND_CHANCES = 3;
 
 	private record Blocked(long until, String reason) {}
 
@@ -123,6 +127,17 @@ final class Run extends Job {
 
 	private Job current;
 	private Consumer<Outcome> after;
+	/** How the last step went, until the bag is known for certain. */
+	private Outcome outcome;
+	/** Whether the server still has to say what is really in the bag. */
+	private boolean unsure = true;
+	private boolean asked;
+	private int asking;
+	private int emeraldsShown;
+	private boolean toldDifference;
+	private boolean toldOutOfReach;
+	/** When this run began, in milliseconds since 1970. */
+	private final long begun = System.currentTimeMillis();
 	private String stage = "";
 	private String doing = "gets ready";
 	private int settle;
@@ -136,6 +151,7 @@ final class Run extends Job {
 	private final Map<String, Integer> tries = new HashMap<>();
 	private Stock before;
 	private long changedAt;
+	private int secondChances;
 	private final Set<BlockPos> looked = new HashSet<>();
 	/** Chests that were empty when they were last opened. Kit Tracker does not remember those. */
 	private static final Set<String> EMPTY = new HashSet<>();
@@ -246,6 +262,7 @@ final class Run extends Job {
 		sellers.tellPlan();
 		pace = new Pace(tracker);
 		tracker.alsoNeed(Map.of());
+		tracker.reach(goods::reaches);
 		own = new Own(settings.kitGear.getOrDefault(GsetRunner.world(), List.of()), places.containsKey(Spot.TREES));
 		tracker.keep(own::has);
 		Hands.spare(stack -> Own.isGear(stack) && !own.has(stack));
@@ -264,6 +281,7 @@ final class Run extends Job {
 	@Override
 	protected void end() {
 		noteGear();
+		tracker.reach(null);
 		tracker.keep(null);
 		Hands.spare(null);
 		tracker.tradeOnlyWith(null);
@@ -298,18 +316,55 @@ final class Run extends Job {
 				drop();
 				outcome = new Outcome(false, "gave up after a while: " + current.progress());
 			}
+			unsure |= !(current instanceof Go || current instanceof Rest);
+			doing = current.progress();
 			current = null;
 			stepTicks = 0;
 			settle = SETTLE_TICKS;
 			Autopilot.holdSticks(true);
-			after.accept(outcome);
+			this.outcome = outcome;
 			return;
 		}
-		if (settle-- > 0) return;
+		if (settle-- > 0 || unsure && !isBagCertain()) return;
+		if (outcome != null) {
+			Outcome last = outcome;
+			outcome = null;
+			after.accept(last);
+		}
 		sellers.look(beenThere);
 		lookAtPlan();
 		noteChanges();
 		decide();
+	}
+
+	/**
+	 * Asks the server what is really in the bag. Clicks show their result at once, also a trade that the server then
+	 * does not do, and nothing corrects that after the trades have closed.
+	 */
+	private boolean isBagCertain() {
+		if (!asked) {
+			if (player().containerMenu != player().inventoryMenu || !player().inventoryMenu.getCarried().isEmpty()) return ++asking > MOST_ASKING;
+			if (!clicks.ready()) return false;
+			asked = true;
+			asking = 0;
+			emeraldsShown = emeraldsCarried();
+			clicks.sync();
+			return false;
+		}
+		if (!clicks.ready()) return false;
+		asked = unsure = false;
+		int real = emeraldsCarried();
+		if (real != emeraldsShown) {
+			GsetRunner.LOGGER.info("The bag showed {} emeralds, but the server says {}", emeraldsShown, real);
+			if (!toldDifference) tell("Your bag showed " + emeraldsShown + " emeralds, but the server says " + real + ". Some trades did not go through, so I count " + real);
+			toldDifference = true;
+		}
+		return true;
+	}
+
+	/** How many are in the bag right now. */
+	int emeraldsCarried() {
+		return goods.carried(stack -> stack.is(Items.EMERALD));
 	}
 
 	/** Also in the middle of something, so that the panel is right. */
@@ -354,6 +409,7 @@ final class Run extends Job {
 		if (tracker.stock().equals(before)) return;
 		before = tracker.stock();
 		changedAt = ticks;
+		secondChances = 0;
 		tries.clear();
 		noteGear();
 	}
@@ -420,6 +476,7 @@ final class Run extends Job {
 			if (best > 0 && sums.price() > best + 0.5) tell("The cheapest fletcher takes " + best + " sticks for an emerald. Others ask for more, and so do all of them after they sold out, so I count " + Math.round(sums.price()));
 			warnOfAnvil(plan);
 			tellWhatIsKept(plan);
+			tellOutOfReach();
 		}
 		if (wood(plan) || sell(plan, false) || buy(plan) || shelves(plan) || make(plan) || goToVillagers()) return;
 		if (hands.freeSlots() <= 1) needsYou.add("Your bag is full. Empty it a little, or show me a stash chest");
@@ -428,6 +485,7 @@ final class Run extends Job {
 		boolean waits = settings.waits && waitReason != null && ticks - changedAt < LONGEST_WAIT;
 		if (sell(plan, true)) return;
 		if ((!waits || settings.xpBeforeWaiting) && combine(plan)) return;
+		if (goBackToVillagers()) return;
 		if (waits) {
 			// They only restock while somebody is around.
 			if (!pos(Spot.VILLAGERS).closerToCenterThan(player().position(), IN_SIGHT) && !isBlocked("go to villagers")) {
@@ -440,6 +498,14 @@ final class Run extends Job {
 			return;
 		}
 		finish();
+	}
+
+	/** Emeralds that the player may have thought of, but that no villager gets to see. */
+	private void tellOutOfReach() {
+		int emeralds = tracker.outOfReach(Keys.EMERALD);
+		if (emeralds <= 0 || toldOutOfReach || sums.needed() <= sums.have()) return;
+		toldOutOfReach = true;
+		tell(count(emeralds, "more emerald is", "more emeralds are") + " in an ender chest, a shulker box or far away. I can't get to those, so they don't count. Put them in a chest here to use them");
 	}
 
 	// Chests
@@ -556,6 +622,8 @@ final class Run extends Job {
 				if (lookInto(chest, "the chest at " + pos.toShortString(), spot == Spot.WOOD && goods.isIn(chest, stack -> Goods.isWood(stack) || Goods.isStick(stack)))) return true;
 			}
 		}
+		// What the plan counts on has to be there. Others may have been at it, or it was moved with another client.
+		if (sums.needed() > emeraldsCarried()) for (BlockPos chest : goods.notSeenSince(begun, stack -> stack.is(Items.EMERALD))) if (looked.size() < MOST_CHESTS && lookInto(chest, "the chest at " + chest.toShortString(), true)) return true;
 		if (depot.isSeen()) for (BlockPos barrel : depot.chests()) if (lookInto(barrel, "the barrel at " + barrel.toShortString(), false)) return true;
 		return false;
 	}
@@ -609,6 +677,22 @@ final class Run extends Job {
 			if (outcome.good() && !goods.isKnown(chest)) EMPTY.add(empty);
 			else EMPTY.remove(empty);
 		});
+		return true;
+	}
+
+	/** Villagers move around, so the ones it did not get to get another chance once everything else is done. */
+	private boolean goBackToVillagers() {
+		if (sellers.leftOut().isEmpty() || secondChances >= SECOND_CHANCES) return false;
+		secondChances++;
+		GsetRunner.LOGGER.info("Another try with {} villagers", sellers.leftOut().size());
+		for (UUID id : sellers.leftOut().keySet()) {
+			for (String key : List.of("look " + id, "visit " + id)) {
+				blocked.remove(key);
+				tries.remove(key);
+			}
+		}
+		sellers.letBackIn();
+		settle = SETTLE_TICKS;
 		return true;
 	}
 

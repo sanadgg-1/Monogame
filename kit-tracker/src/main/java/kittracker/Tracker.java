@@ -2,6 +2,7 @@ package kittracker;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -70,6 +71,8 @@ public final class Tracker {
 	private Map<String, Double> extra = Map.of();
 	/** Stacks in the bag that the player keeps. */
 	private Predicate<ItemStack> kept = stack -> false;
+	/** Which places a mod that does all of it can get to, or null to count on everything. */
+	private Predicate<Place> reach;
 	/** How many sticks an emerald takes on average, or 0 for the best price there is. */
 	private int stickPrice;
 	/** Methods with the trades of known villagers, and which version of them. */
@@ -87,6 +90,7 @@ public final class Tracker {
 		likely = List.of();
 		extra = Map.of();
 		stickPrice = 0;
+		reach(null);
 		keep(null);
 	}
 
@@ -196,6 +200,15 @@ public final class Tracker {
 		outdated = true;
 	}
 
+	/**
+	 * Plans only with what lies loose in these places and in the bag. What is somewhere else, or in a shulker box, only
+	 * counts if the kits need nothing more done to it. Null counts everything again.
+	 */
+	public void reach(Predicate<Place> reach) {
+		this.reach = reach;
+		outdated = true;
+	}
+
 	/** Plans without these stacks in the bag, because the player needs them, such as the axe in use. Null counts everything again. */
 	public void keep(Predicate<ItemStack> kept) {
 		this.kept = kept == null ? stack -> false : kept;
@@ -245,9 +258,7 @@ public final class Tracker {
 
 	/** Plans again if anything changed. Quick, but not meant for every frame. */
 	public void refresh() {
-		Stock now = new Stock();
-		now.addAll(storage.stock());
-		Things.count(carried(), now);
+		Stock now = reach == null ? everything() : inReach();
 		now.add(new Thing.Plain(Keys.XP), xp(client.player));
 		if (plan != null && !outdated && plannedStorage == storage.version() && (!usesRealTrades() || plannedTraders == traders.version()) && now.equals(counted)) return;
 
@@ -267,6 +278,64 @@ public final class Tracker {
 		stock.addAll(counted);
 		for (Things.Box box : packedBoxes) stock.add(box.box(), 1);
 		plan = KitPlan.make(contents, kit().wanted, extra, stock, game, methods(), settings.methods);
+	}
+
+	private Stock everything() {
+		Stock all = new Stock();
+		all.addAll(storage.stock());
+		Things.count(carried(), all);
+		return all;
+	}
+
+	private Stock inReach() {
+		Stock now = new Stock();
+		Things.count(client.player.getInventory().getNonEquipmentItems().stream().filter(stack -> !isKept(stack) && Things.inside(stack).findAny().isEmpty()), now);
+		Things.boxes(carried()).forEach(box -> addPacked(box.contents(), now));
+		ItemStack offhand = client.player.getOffhandItem();
+		if (!offhand.isEmpty() && !isKept(offhand) && Things.inside(offhand).findAny().isEmpty()) {
+			Stock held = new Stock();
+			Things.count(Stream.of(offhand), held);
+			addFinished(held, now);
+		}
+		for (Place place : storage.places()) {
+			if (!place.counted) continue;
+			if (reach.test(place)) now.addAll(place.loose());
+			else addFinished(place.loose(), now);
+			place.boxes().forEach(box -> addPacked(box.contents(), now));
+		}
+		return now;
+	}
+
+	/** All of a packed kit, or else what is finished. */
+	private void addPacked(Stock box, Stock into) {
+		Map<Thing, Integer> contents = kit().contents();
+		if (!contents.isEmpty() && KitPlan.holdsKit(contents, box, data.join().game(), methods())) into.addAll(box);
+		else addFinished(box, into);
+	}
+
+	/** Only the things that are just as a kit wants them. Emeralds and other material are for using up, so somebody has to get to them. */
+	private void addFinished(Stock from, Stock into) {
+		Set<String> items = new HashSet<>();
+		List<Gear> pieces = new ArrayList<>();
+		for (Thing want : kit().contents().keySet()) {
+			switch (want) {
+				case Thing.Plain(String key) -> items.addAll(Keys.isChoice(key) ? methods().members(key) : List.of(key));
+				case Gear piece -> pieces.add(piece);
+			}
+		}
+		items.remove(Keys.EMERALD);
+		from.plain().forEach((item, count) -> {
+			if (items.contains(item)) into.plain().merge(item, count, Double::sum);
+		});
+		from.gear().forEach((piece, count) -> {
+			if (!piece.isBook() && pieces.stream().anyMatch(piece::covers)) into.gear().merge(piece, count, Integer::sum);
+		});
+	}
+
+	/** How much of this there is that a mod that does all of it can't get to, because it is in a box, in an ender chest or far away. */
+	public int outOfReach(String key) {
+		if (reach == null) return 0;
+		return (int) Math.round(everything().plain().getOrDefault(key, 0.0) - inReach().plain().getOrDefault(key, 0.0));
 	}
 
 	/** How often the plan wants to do this trade, or 0. */

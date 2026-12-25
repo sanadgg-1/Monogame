@@ -3,6 +3,7 @@ package grindworker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** One thing the worker does until it is done. Bigger jobs are made of others with {@link #work}. */
@@ -146,6 +147,16 @@ public abstract class Job {
 
 	private Job outermost() {
 		return whole == null ? this : whole.outermost();
+	}
+
+	/** Gets the player to where they can click this villager or other entity. */
+	protected final Approach approach(Entity entity) {
+		return new Approach(walker, body, entity);
+	}
+
+	/** Gets the player to where they can click one of these blocks. */
+	protected final Approach approach(BlockPos... blocks) {
+		return new Approach(walker, body, blocks);
 	}
 
 	/** Writes a line in the player's chat. */

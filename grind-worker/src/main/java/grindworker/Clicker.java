@@ -19,7 +19,14 @@ public final class Clicker {
 	public enum State { TURNING, CLICKED, HIDDEN }
 
 	private final Minecraft client = Minecraft.getInstance();
+	/** So long the crosshair has to stay on something that moves. */
+	private static final int ON_TARGET = 3;
+
 	private final Body body;
+	/** What the crosshair was on in the last tick, and for how long. */
+	private Entity aimed;
+	private int aimedFor;
+	private int aimedAt;
 
 	Clicker(Body body) {
 		this.body = body;
@@ -76,7 +83,13 @@ public final class Clicker {
 		Vec3 spot = Sight.see(client.player.getEyePosition(), entity);
 		if (spot == null) return State.HIDDEN;
 		body.look(spot);
-		return body.steadyFor() >= 1 && Sight.crosshairEntity() == entity ? State.CLICKED : State.TURNING;
+		int now = client.player.tickCount;
+		boolean on = Sight.crosshairEntity() == entity;
+		aimedFor = !on ? 0 : aimed == entity && now - aimedAt <= 1 ? aimedFor + 1 : 1;
+		aimed = entity;
+		aimedAt = now;
+		// The view never comes to rest on somebody who walks around.
+		return on && (body.steadyFor() >= 1 || aimedFor >= ON_TARGET) ? State.CLICKED : State.TURNING;
 	}
 
 	static BlockHitResult see(Vec3 eyes, BlockPos pos, Direction side) {

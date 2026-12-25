@@ -1,10 +1,9 @@
 package gsetrunner;
 
+import grindworker.Approach;
 import grindworker.Chests;
-import grindworker.Goal;
 import grindworker.Job;
 import grindworker.Sight;
-import grindworker.Walker;
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
@@ -19,7 +18,7 @@ abstract class ChestRound extends Job {
 	private static final double IN_SIGHT = 48;
 
 	final Deque<BlockPos> chestsLeft = new ArrayDeque<>();
-	private Goal goal;
+	private Approach approach;
 	/** Whether everything in the open chest is clicked and the server's answer is on its way. */
 	private boolean acted;
 	private int closing;
@@ -59,19 +58,20 @@ abstract class ChestRound extends Job {
 				next("the chest at " + chest.toShortString() + " is gone");
 				return;
 			}
-			BlockPos seen = inReach(chest);
-			if (seen == null) {
-				if (goal == null) goal = Goal.where(chest, Goal.REACH, feet -> Goal.reach(chest).reached(feet) || otherHalf(chest) != null && Goal.reach(otherHalf(chest)).reached(feet));
-				switch (walker.go(goal)) {
-					case WALKING -> {}
-					case STUCK -> next("I can't get to the chest at " + chest.toShortString());
-					// Seen from there, but not from here.
-					case THERE -> {
-						if (inReach(chest) == null) next("I can't open the chest at " + chest.toShortString());
-					}
+			if (approach == null) approach = approach(otherHalf(chest) == null ? new BlockPos[] {chest} : new BlockPos[] {chest, otherHalf(chest)});
+			switch (approach.go()) {
+				case COMING -> {
+					return;
 				}
-				return;
+				case CUT_OFF, HIDDEN -> {
+					next("I can't get to the chest at " + chest.toShortString());
+					return;
+				}
+				case THERE -> {}
 			}
+			BlockPos seen = inReach(chest);
+			// The eyes are lower for a moment after sneaking.
+			if (seen == null) return;
 			// Another mod still has something open.
 			if (player().containerMenu != player().inventoryMenu) return;
 			opening = seen;
@@ -97,7 +97,7 @@ abstract class ChestRound extends Job {
 		if (!problem.isEmpty()) this.problem = problem;
 		chests.close();
 		chestsLeft.poll();
-		goal = null;
+		approach = null;
 		acted = false;
 		walker.reset();
 		closing = 2;

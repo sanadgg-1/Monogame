@@ -181,9 +181,7 @@ public final class Walker {
 	private boolean startGuide() {
 		if (!config.baritone || goal.careful() || goal.area() == null || !hasBaritone()) return false;
 		guideTries++;
-		guideTries++;
 		stood = guidedTicks = 0;
-
 		opened = null;
 		inDoor = false;
 		if (guide == null) guide = new BaritoneGuide();

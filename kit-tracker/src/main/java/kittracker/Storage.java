@@ -65,6 +65,27 @@ public final class Storage {
 		changed(opened);
 	}
 
+	/** Counts what is in an open container right now, so that nothing counts twice while it moves to the bag. It is saved once the container closes. */
+	void peek(Place opened, List<ItemStack> items) {
+		Place known = places.get(opened.id());
+		if (known == null) {
+			if (items.isEmpty()) return;
+			places.put(opened.id(), opened);
+			known = opened;
+		} else if (isSame(known.items(), items)) {
+			return;
+		}
+		known.setItems(items);
+		counted = null;
+		version++;
+	}
+
+	private static boolean isSame(List<ItemStack> one, List<ItemStack> other) {
+		if (one.size() != other.size()) return false;
+		for (int i = 0; i < one.size(); i++) if (!ItemStack.matches(one.get(i), other.get(i))) return false;
+		return true;
+	}
+
 	/** Saves a place after its name or settings changed. */
 	public void changed(Place place) {
 		SaveFiles.write(file(place), place.save(registries));

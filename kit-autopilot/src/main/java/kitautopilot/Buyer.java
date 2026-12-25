@@ -77,6 +77,8 @@ final class Buyer {
 	/** How many emeralds there will be once the server has done the craft, or 0 when none is on its way. */
 	private int emeraldsExpected;
 	private int waited;
+	/** Whether the server still has to say what is really in the bag. */
+	private boolean recounting;
 
 	Buyer(Config config, Clicks clicks, Roller roller) {
 		this.config = config;
@@ -95,7 +97,8 @@ final class Buyer {
 
 	/** True while it is on its way to a villager or in the crafting grid, where Stick Trader would get in the way. */
 	boolean isBusy() {
-		return crafting || openingFor > 0;
+		if (recounting && clicks.ready()) recounting = false;
+		return crafting || openingFor > 0 || recounting;
 	}
 
 	/** Whether it still trades here, or will come back in a moment. */
@@ -153,6 +156,7 @@ final class Buyer {
 
 	void stop() {
 		openingFor = 0;
+		recounting = false;
 		resting.clear();
 		menu = null;
 		finished = null;
@@ -332,6 +336,7 @@ final class Buyer {
 			emeraldsExpected = 0;
 			waited = 0;
 			player.closeContainer();
+			recount(player);
 			return;
 		}
 		if (emeraldsShort > 0) problems.add("need " + emeraldsShort + " more emeralds");
@@ -341,8 +346,18 @@ final class Buyer {
 		message.addAll(problems);
 		if (!message.isEmpty()) KitAutopilot.say(NAME, String.join(", ", message));
 		finish(menu);
-		if ((!traded.isEmpty() || passing) && !leaveToStickTrader()) player.closeContainer();
+		if ((!traded.isEmpty() || passing) && !leaveToStickTrader()) {
+			player.closeContainer();
+			if (!traded.isEmpty()) recount(player);
+		}
 		traded.clear();
+	}
+
+	/** Trades show their result at once, also one that the server then does not do, and nothing corrects that after they have closed. */
+	private void recount(LocalPlayer player) {
+		if (!player.inventoryMenu.getCarried().isEmpty()) return;
+		clicks.sync();
+		recounting = true;
 	}
 
 	private void finish(MerchantMenu menu) {

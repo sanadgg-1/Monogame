@@ -141,6 +141,12 @@ final class Sellers {
 		return out;
 	}
 
+	/** Counts on everyone again. */
+	void letBackIn() {
+		out.clear();
+		tellPlan();
+	}
+
 	Stream<Trader> all() {
 		return Stream.concat(tracker.traders().all().stream(), likely.values().stream()).filter(this::isUsable);
 	}

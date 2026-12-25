@@ -99,6 +99,7 @@ final class Panel {
 		Sums sums = run.sums();
 		if (sums != null && sums.needed() > 0) {
 			lines.add(new Line("Emeralds", sums.have() + " / " + sums.needed(), sums.have() >= sums.needed() ? ACCENT : TEXT));
+			lines.add(new Line("In your bag", String.valueOf(run.emeraldsCarried()), TEXT));
 			if (sums.logs() > 0) lines.add(new Line("Logs to chop", String.valueOf(sums.logs()), TEXT));
 		}
 		var plan = KitTracker.tracker().plan();

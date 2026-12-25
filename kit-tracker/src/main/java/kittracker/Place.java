@@ -30,6 +30,7 @@ public final class Place {
 	public long seen;
 	private List<ItemStack> items = List.of();
 	private Stock stock = new Stock();
+	private Stock loose = new Stock();
 	private List<Things.Box> boxes = List.of();
 
 	/** The chunk is loaded, but the container is not there. */
@@ -51,6 +52,11 @@ public final class Place {
 		return stock;
 	}
 
+	/** Only what lies in it itself, without what is in shulker boxes. */
+	Stock loose() {
+		return loose;
+	}
+
 	List<Things.Box> boxes() {
 		return boxes;
 	}
@@ -59,6 +65,8 @@ public final class Place {
 		this.items = items;
 		stock = new Stock();
 		Things.count(items.stream(), stock);
+		loose = new Stock();
+		Things.count(items.stream().filter(stack -> Things.inside(stack).findAny().isEmpty()), loose);
 		boxes = Things.boxes(items.stream());
 	}
 

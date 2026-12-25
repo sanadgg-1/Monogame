@@ -26,6 +26,8 @@ public final class Pickup {
 	/** How long the server takes to drop something, on top of the way there and back. */
 	private static final int DROP_TICKS = 8;
 	private static final int MOST_DROP_TICKS = 40;
+	/** So much longer it waits as long as nothing at all was dropped, because the server may be behind. */
+	private static final int LATE_TICKS = 25;
 
 	private final Minecraft client = Minecraft.getInstance();
 	private final Walker walker;
@@ -38,7 +40,10 @@ public final class Pickup {
 	private Goal goal;
 	private int ticks;
 	private int fallingTicks;
+	private int expectedAt;
 	private int expectedUntil;
+	/** Whether something was dropped since then. */
+	private boolean dropped = true;
 
 	public Pickup(Walker walker, Hands hands) {
 		this.walker = walker;
@@ -49,7 +54,9 @@ public final class Pickup {
 	public void expect() {
 		PlayerInfo player = client.getConnection().getPlayerInfo(client.player.getUUID());
 		int way = player == null ? 0 : player.getLatency() / 50;
-		expectedUntil = client.player.tickCount + Math.clamp(DROP_TICKS + 2L * way, DROP_TICKS, MOST_DROP_TICKS);
+		dropped = false;
+		expectedAt = client.player.tickCount;
+		expectedUntil = expectedAt + Math.clamp(DROP_TICKS + 2L * way, DROP_TICKS, MOST_DROP_TICKS);
 	}
 
 	/** Goes for the nearest item. @return false when there are none left */
@@ -59,6 +66,8 @@ public final class Pickup {
 
 	/** @param range how far to the sides, up and down */
 	public boolean collect(BlockPos around, Vec3 range, Predicate<ItemEntity> wanted) {
+		int now = client.player.tickCount;
+		if (!dropped && now < expectedUntil + LATE_TICKS) dropped = !client.level.getEntitiesOfClass(ItemEntity.class, new AABB(around).inflate(range.x, range.y, range.z), item -> item.tickCount <= now - expectedAt && wanted.test(item)).isEmpty();
 		if (target != null && (!target.isAlive() || ++ticks > MOST_TICKS)) {
 			if (target.isAlive()) giveUp();
 			target = null;
@@ -67,7 +76,7 @@ public final class Pickup {
 			List<ItemEntity> items = client.level.getEntitiesOfClass(ItemEntity.class, new AABB(around).inflate(range.x, range.y, range.z), item -> item.isAlive() && tries(item) < TRIES && wanted.test(item) && hasRoom(item.getItem()));
 			// What it has not tried yet goes first. Something in the air has no spot to walk to yet.
 			target = items.stream().filter(item -> !isFalling(item)).min(Comparator.comparingInt(this::tries).thenComparingDouble(item -> item.distanceToSqr(client.player))).orElse(null);
-			if (target == null) return items.isEmpty() ? client.player.tickCount < expectedUntil : ++fallingTicks <= MOST_FALLING_TICKS;
+			if (target == null) return items.isEmpty() ? now < (dropped ? expectedUntil : expectedUntil + LATE_TICKS) : ++fallingTicks <= MOST_FALLING_TICKS;
 			fallingTicks = 0;
 			ticks = 0;
 			goal = Goal.pickup(target);

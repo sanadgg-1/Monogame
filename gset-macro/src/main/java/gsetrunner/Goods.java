@@ -123,11 +123,19 @@ final class Goods {
 	}
 
 	private List<Place> chests() {
-		Minecraft client = Minecraft.getInstance();
-		String dimension = client.level.dimension().identifier().toString();
-		List<Place> found = new ArrayList<>(tracker.storage().places().stream().filter(place -> place.counted && !place.notFound && place.dimension.equals(dimension) && isChest(Block.byItem(place.block)) && isNear(place.pos)).toList());
-		found.sort(Comparator.comparingDouble(place -> place.pos.distToCenterSqr(client.player.position())));
+		List<Place> found = new ArrayList<>(tracker.storage().places().stream().filter(place -> place.counted && reaches(place)).toList());
+		found.sort(Comparator.comparingDouble(place -> place.pos.distToCenterSqr(Minecraft.getInstance().player.position())));
 		return found;
+	}
+
+	/** Whether the player can go there and take something out. The plan counts on nothing else. */
+	boolean reaches(Place place) {
+		return !place.notFound && place.dimension.equals(Minecraft.getInstance().level.dimension().identifier().toString()) && isChest(Block.byItem(place.block)) && isNear(place.pos);
+	}
+
+	/** Chests with this in them that nobody has opened since then, nearest first. */
+	List<BlockPos> notSeenSince(long time, Predicate<ItemStack> item) {
+		return chests().stream().filter(place -> place.seen < time && count(place.items(), item) > 0).map(place -> place.pos).toList();
 	}
 
 	/** Whether Kit Tracker knows what is in there. */
@@ -152,7 +160,7 @@ final class Goods {
 	}
 
 	private boolean isNear(BlockPos pos) {
-		return pos.closerToCenterThan(Minecraft.getInstance().player.position(), FAR) || centers.stream().anyMatch(center -> center.closerThan(pos, FAR));
+		return centers.stream().anyMatch(center -> center.closerThan(pos, FAR));
 	}
 
 	private static boolean isChest(Block block) {
