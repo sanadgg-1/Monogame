@@ -21,7 +21,7 @@ import net.minecraft.world.item.ItemStack;
 
 /** What all pages share: tabs, a scrolling list, and small clickable areas inside its rows. Other mods can add pages. */
 public abstract class TrackerScreen extends Screen {
-	private record Tab(String name, Class<? extends TrackerScreen> page, Supplier<TrackerScreen> open) {}
+	private record Tab(String name, Class<? extends TrackerScreen> page, Supplier<? extends Screen> open) {}
 
 	private static final List<Tab> TABS = new ArrayList<>(List.of(new Tab("Kit", KitScreen.class, KitScreen::new), new Tab("Plan", PlanScreen.class, PlanScreen::new),
 			new Tab("Storage", StorageScreen.class, StorageScreen::new), new Tab("Villagers", VillagersScreen.class, VillagersScreen::new)));
@@ -75,6 +75,11 @@ public abstract class TrackerScreen extends Screen {
 	/** Adds a page after the others. */
 	public static void addTab(String name, Class<? extends TrackerScreen> page, Supplier<TrackerScreen> open) {
 		TABS.add(new Tab(name, page, open));
+	}
+
+	/** Adds a tab that leads to a screen of another mod. */
+	public static void addLink(String name, Supplier<? extends Screen> open) {
+		TABS.add(new Tab(name, null, open));
 	}
 
 	protected Button button(int x, int y, int buttonWidth, String text, String help, Runnable action) {

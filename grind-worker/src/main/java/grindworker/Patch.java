@@ -74,7 +74,7 @@ final class Patch {
 		return false;
 	}
 
-	private static List<BlockPos> square(BlockPos corner) {
+	static List<BlockPos> square(BlockPos corner) {
 		return List.of(corner, corner.offset(1, 0, 0), corner.offset(0, 0, 1), corner.offset(1, 0, 1));
 	}
 

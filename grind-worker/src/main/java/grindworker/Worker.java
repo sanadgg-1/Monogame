@@ -18,6 +18,7 @@ import net.minecraft.world.entity.player.Player;
 
 /** Does one job after the other, and stops as soon as something is wrong. */
 public final class Worker {
+	private static final int SHORT = 70;
 	private static final int STATUS_TICKS = 10;
 
 	private final Minecraft client = Minecraft.getInstance();
@@ -86,7 +87,7 @@ public final class Worker {
 		over();
 		if (why == null) return;
 		lastResult = last.name() + " stopped" + (why.isEmpty() ? "" : ", " + why) + (progress.isEmpty() ? "" : ". " + capital(progress));
-		tell(lastResult);
+		tell(last, lastResult);
 	}
 
 	public boolean isBusy() {
@@ -174,7 +175,7 @@ public final class Worker {
 		if (which != job) return;
 		Job last = job;
 		lastResult = last.name() + ": " + result;
-		tell(last.name() + (good ? " done: " : " stopped: ") + result);
+		tell(last, last.name() + (good ? " done: " : " stopped: ") + result);
 		if (!good) waiting.clear();
 		next();
 	}
@@ -231,7 +232,7 @@ public final class Worker {
 		if (job == null) return;
 		walker.tick();
 		body.finish();
-		if (ticks % STATUS_TICKS == 0) show(status() + (paused && !eater.isEating() ? " (waits until you close this)" : ""));
+		if (ticks % STATUS_TICKS == 0 && (paused && !eater.isEating() || job.showsStatus())) show(status() + (paused && !eater.isEating() ? " (waits until you close this)" : ""));
 	}
 
 	/** Why the work has to end at once, or null. */
@@ -253,10 +254,13 @@ public final class Worker {
 		client.player.sendOverlayMessage(Component.literal(message));
 	}
 
-	void tell(String message) {
+	/** @param message may begin with the name of the job, which is left out where the sender has the same */
+	void tell(Job from, String message) {
+		if (message.startsWith(from.sender() + " ")) message = capital(message.substring(from.sender().length() + 1));
 		if (client.player == null) return;
-		show(message);
-		client.player.sendSystemMessage(Component.literal("[Grind Worker] " + message));
+		// Longer ones don't fit above the hotbar.
+		if (message.length() <= SHORT) show(message);
+		client.player.sendSystemMessage(Component.literal("[" + from.sender() + "] " + message));
 	}
 
 	static String capital(String text) {

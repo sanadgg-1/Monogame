@@ -40,7 +40,7 @@ public final class Lumberjack extends Job {
 	private static final int BIGGEST_TREE = 600;
 	/** Houses have logs too, but not with leaves that would wither. */
 	private static final int FEWEST_LEAVES = 4;
-	private static final int REPLANT_TICKS = 60;
+	private static final int REPLANT_TICKS = 180;
 	/** Read by Auto Replant: no saplings until this {@link System#nanoTime()}. */
 	private static final String HOLD = "autoreplant:hold_until";
 	/** Longer than a meal, during which the job stands still. */
@@ -63,6 +63,8 @@ public final class Lumberjack extends Job {
 	private static final int IDLE_TICKS = 20 * 60;
 	/** How long a plugin may take to begin with the rest of the tree, and to go on with it. */
 	private static final int REACT_TICKS = 40;
+	/** How often it looks at the other trees. */
+	private static final int WATCH_TICKS = 4;
 	/** Nobody cuts logs faster than this. */
 	private static final int CUT_TICKS = 6;
 	/** With so many logs gone that were not cut here the server fells trees. */
@@ -73,8 +75,10 @@ public final class Lumberjack extends Job {
 	private static final int MOST_STANDING = 2;
 
 	private static final int MOST_MENDS = 3;
+	/** So many trees mean all that are there. */
+	public static final int ALL = 1000;
 
-	private enum Phase { FIND, CUT, DOWN, COLLECT, REPLANT }
+	private enum Phase { FIND, CUT, DOWN, PLANT, COLLECT, REPLANT }
 
 	private final int wanted;
 	private final BooleanSupplier enough;
@@ -105,6 +109,12 @@ public final class Lumberjack extends Job {
 	private static final List<Hanging> HANGING = new ArrayList<>();
 	/** The spots of every tree in the patch of this tree, only this one if it stands alone. */
 	private List<List<BlockPos>> patch = List.of();
+	/** The rectangles of podzol that it works on. */
+	private final Set<Field> fields = new HashSet<>();
+	/** Whether it plants everything before it collects the logs, so that the new trees grow meanwhile. */
+	private boolean plantsFirst;
+	/** The tree to collect the logs of. */
+	private List<BlockPos> stump = List.of();
 	/** Which columns belong to other trees than this one. */
 	private final Map<BlockPos, Boolean> columns = new HashMap<>();
 
@@ -169,9 +179,12 @@ public final class Lumberjack extends Job {
 	private int standing;
 	/** Whether the server took logs by itself. Then nobody should stand on logs, because it takes those too. */
 	private boolean reacted;
-	/** What stood of the other trees when it last looked, and for how long it waits for that to stay the same. */
-	private int others;
-	private int settle;
+	/** What stood of the other trees when it last looked, or -1 if that was before it took on this one. */
+	private int others = -1;
+	/** Ticks since this job began. */
+	private int age;
+	/** Until when the server probably goes on with the other trees. */
+	private int fallsUntil;
 	/** Logs that nobody gets to without something to climb on. */
 	private int tooHigh;
 	/** The logs the player has once everything from this tree is collected. */
@@ -200,7 +213,7 @@ public final class Lumberjack extends Job {
 
 	@Override
 	public String progress() {
-		return felled + " of " + count(Math.max(wanted, felled), "tree", "trees") + ", " + count(logs + all - left.size(), "log", "logs") + (standing >= MOST_STANDING ? ", no tree plugin here" : "")
+		return (wanted >= ALL ? count(felled, "tree", "trees") : felled + " of " + count(Math.max(wanted, felled), "tree", "trees")) + ", " + count(logs + all - left.size(), "log", "logs") + (standing >= MOST_STANDING ? ", no tree plugin here" : "")
 				+ (tooHigh > 0 ? ", " + count(tooHigh, "log hangs", "logs hang") + " too high, bring some dirt to climb on" : "");
 	}
 
@@ -225,6 +238,12 @@ public final class Lumberjack extends Job {
 			patches.add(hanging.tree());
 			reacted |= hanging.reacted();
 		}
+		// Nothing may have grown there yet.
+		Field field = Field.near(client.level, start.below(lowest), config.treeRange);
+		if (field != null) {
+			use(field, Blocks.SPRUCE_LOG);
+			findBroken();
+		}
 		return find() || !stumps(config.treeRange + COLLECT_RANGE).isEmpty() || plantable() != null ? null : "there is no tree within " + config.treeRange + " blocks";
 	}
 
@@ -234,8 +253,10 @@ public final class Lumberjack extends Job {
 
 	@Override
 	protected void tick() {
-		// The trunk is the best place to climb, so the saplings have to wait until the player is down again.
-		hold(phase == Phase.REPLANT ? 0 : HOLD_NANOS);
+		// It plants by itself.
+		hold(HOLD_NANOS);
+		age++;
+		watchOthers();
 		switch (phase) {
 			case FIND -> {
 				noticeFelled();
@@ -251,6 +272,15 @@ public final class Lumberjack extends Job {
 			}
 			case CUT -> cut();
 			case DOWN -> down();
+			case PLANT -> {
+				if (plantMore()) return;
+				plantsFirst = false;
+				base.clear();
+				base.addAll(stump);
+				phase = Phase.COLLECT;
+				waited = 0;
+				pickup.expect();
+			}
 			case COLLECT -> {
 				if (hands.freeSlots() == 0 || !gather(base.getFirst().above(LOW), this::isFromTree) && !shakeDown() && !isMoreToCome()) {
 					beginPlanting();
@@ -461,11 +491,15 @@ public final class Lumberjack extends Job {
 
 	/** Whether the server is still at other trees of the patch. */
 	private boolean isStillFalling() {
-		if (!reacted) return false;
+		return age < fallsUntil;
+	}
+
+	/** Some plugins go through the whole patch bit by bit, also while it already collects the first logs. */
+	private void watchOthers() {
+		if (!reacted && before == 0 || age % WATCH_TICKS != 0) return;
 		int now = standingOthers();
-		if (now < others) settle = REACT_TICKS;
+		if (now < others) fallsUntil = age + REACT_TICKS;
 		others = now;
-		return settle-- > 0;
 	}
 
 	private boolean find() {
@@ -486,6 +520,7 @@ public final class Lumberjack extends Job {
 
 	private void prepare() {
 		phase = Phase.CUT;
+		others = -1;
 		goal = null;
 		ground = null;
 		slips = stumbles = 0;
@@ -510,6 +545,13 @@ public final class Lumberjack extends Job {
 			return true;
 		}
 		kind = state(from).getBlock();
+		Field field = Field.at(client.level, from);
+		if (field != null && field.isEven()) {
+			use(field, kind);
+			known = patches.stream().filter(tree -> tree.spots().contains(from)).findFirst().orElseThrow();
+			take(known);
+			return true;
+		}
 		// Some spots of the patch may not have grown yet.
 		patch = Patch.trees(from, pos -> isFoot(pos) || isYoungSpruce(pos), pos -> isSameWood(state(pos)));
 		int leaves = follow(patch.stream().filter(tree -> tree.contains(from)).findFirst().orElseThrow());
@@ -522,6 +564,21 @@ public final class Lumberjack extends Job {
 			patches.add(new Tree(tree.where(), kind, spots, standing(tree), tree.at()));
 		}
 		return true;
+	}
+
+	/** Remembers every tree of a field, and has what is bare there planted. */
+	private void use(Field field, Block kind) {
+		if (!fields.add(field)) return;
+		List<BlockPos> spots = field.spots();
+		Block grown = spots.stream().map(spot -> state(spot)).filter(this::isLog).findFirst().map(BlockState::getBlock).orElse(kind);
+		patches.removeIf(tree -> isHere(tree) && field.contains(tree.spots().getFirst()));
+		for (List<BlockPos> tree : field.trees()) {
+			Tree whole = new Tree(client.level.dimension(), grown, tree, 0, System.nanoTime());
+			int size = standing(whole);
+			patches.add(new Tree(whole.where(), grown, tree, size, whole.at()));
+			if (size == 0) done.addAll(tree);
+		}
+		GrindWorker.LOGGER.info("The trees stand on a field of {} at {}, which takes {} saplings", field.describe(), field.corner().toShortString(), field.size());
 	}
 
 	/** Follows the logs of one tree, but not into the next one of the same patch. @return how many leaves are around them */
@@ -843,6 +900,14 @@ public final class Lumberjack extends Job {
 	private void collectNow() {
 		others = standingOthers();
 		phase = Phase.COLLECT;
+		if (reacted && left.isEmpty() && base.size() == Patch.SQUARE) {
+			// Logs lie there for five minutes, but trees can only grow once they are planted.
+			noticeFelled();
+			stump = List.copyOf(base);
+			if (BARE.stream().noneMatch(tree -> tree.spots().equals(stump))) BARE.add(new Tree(client.level.dimension(), kind, stump, 0, System.nanoTime()));
+			plantsFirst = true;
+			phase = Phase.PLANT;
+		}
 		waited = 0;
 		pickup.expect();
 	}
@@ -906,14 +971,12 @@ public final class Lumberjack extends Job {
 		if (ticks == 0 && base.size() == Patch.SQUARE && sapling != Items.AIR && hands.count(stack -> stack.is(sapling)) < open.size()) {
 			BARE.add(new Tree(client.level.dimension(), kind, List.copyOf(base), 0, System.nanoTime()));
 		}
-		if (open.isEmpty() || thin || sapling == Items.AIR || !hands.has(stack -> stack.is(sapling)) || ++ticks > REPLANT_TICKS * 3) {
-			phase = Phase.FIND;
+		if (open.isEmpty() || thin || sapling == Items.AIR || !hands.has(stack -> stack.is(sapling)) || ++ticks > REPLANT_TICKS) {
+			phase = plantsFirst ? Phase.PLANT : Phase.FIND;
 			return;
 		}
 		if (goal == null) goal = Goal.where(base.getFirst(), 4, feet -> !base.contains(feet) && !triedFrom.contains(feet) && open.stream().allMatch(pos -> feet.distSqr(pos) <= 12));
 		if (walker.go(goal) == Walker.State.WALKING) return;
-		// Auto Replant does it by itself.
-		if (FabricLoader.getInstance().isModLoaded("autoreplant") && ticks < REPLANT_TICKS) return;
 		// The furthest first, because a sapling hides what is behind it.
 		BlockPos next = open.stream().filter(pos -> !unplanted.contains(pos)).max(Comparator.comparingDouble(pos -> pos.distToCenterSqr(player().getEyePosition()))).orElse(null);
 		if (next == null) {
@@ -922,7 +985,7 @@ public final class Lumberjack extends Job {
 			unplanted.clear();
 			goal = null;
 			walker.reset();
-			if (triedFrom.size() > MOST_PLANTING_PLACES) phase = Phase.FIND;
+			if (triedFrom.size() > MOST_PLANTING_PLACES) phase = plantsFirst ? Phase.PLANT : Phase.FIND;
 		} else if (placer.place(next, stack -> stack.is(sapling), state -> true) == Placer.State.CANT) {
 			unplanted.add(next);
 		}

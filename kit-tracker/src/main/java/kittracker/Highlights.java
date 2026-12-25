@@ -1,6 +1,7 @@
 package kittracker;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -76,6 +77,13 @@ public final class Highlights {
 
 	public void show(Trader trader) {
 		show(trader.displayName(), List.of(new Target(null, trader)), stack -> false);
+	}
+
+	/** Lights up these villagers without a message, instead of what was lit up before. */
+	public void mark(Collection<Trader> traders) {
+		targets = traders.stream().map(trader -> new Target(null, trader)).sorted(Comparator.comparingDouble(this::distance)).limit(MAX_SHOWN).toList();
+		items = stack -> false;
+		ticksLeft = LIFETIME;
 	}
 
 	private void show(String what, List<Target> found, Predicate<ItemStack> filter) {

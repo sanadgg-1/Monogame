@@ -188,6 +188,11 @@ public final class Tracker {
 		return plan;
 	}
 
+	/** What one more kit takes for somebody who has nothing yet. */
+	public KitPlan planFromNothing() {
+		return KitPlan.make(kit().contents(), 1, Map.of(), new Stock(), data.join().game(), methods(), settings.methods);
+	}
+
 	/** Kits already packed in a shulker box or bundle of their own. */
 	public int packed() {
 		return packed;

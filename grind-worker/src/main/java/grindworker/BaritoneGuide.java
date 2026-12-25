@@ -93,6 +93,8 @@ final class BaritoneGuide {
 		change(settings.maxFallHeightNoWater, Math.min(3, settings.maxFallHeightNoWater.value));
 		change(settings.disconnectOnArrival, false);
 		change(settings.notificationOnPathComplete, false);
+		// The way is worth seeing. A box around every block that would do as its end is not.
+		change(settings.renderGoal, false);
 		// The view follows the way smoothly by itself.
 		change(settings.freeLook, true);
 		List<Block> avoid = new ArrayList<>(settings.blocksToAvoid.value);

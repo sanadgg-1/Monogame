@@ -1,5 +1,6 @@
 package grindworker.test;
 
+import grindworker.Field;
 import grindworker.GrindWorker;
 import grindworker.Lumberjack;
 import java.util.ArrayDeque;
@@ -51,6 +52,12 @@ public final class LumberjackClientTest extends WorkerTest {
 			patch("hand", "a patch cut by hand", null, 2, 2, 64);
 			patch("inner", "a patch with a tree in the middle cut by hand", null, 3, 3, 64);
 			patch("none", "plugin mode without a plugin", Plugin.NONE, 3, 1, 64);
+			// The floor is podzol, and what is around it is not.
+			patch("field-sand", "a podzol field in the sand", Plugin.PATCH, 4, 3, 64);
+			patch("field-air", "a podzol field with air around it", Plugin.PATCH, 3, 2, 64);
+			patch("field-gap", "a podzol field where some trees are missing", Plugin.PATCH, 3, 3, 64);
+			patch("field-hand", "a podzol field cut by hand", null, 2, 1, 64);
+			patch("field-bare", "a podzol field where nothing grows", Plugin.PATCH, 4, 4, 64);
 			house();
 			worn();
 			claimed();
@@ -165,16 +172,30 @@ public final class LumberjackClientTest extends WorkerTest {
 		return server.computeOnServer(s -> level().getEntitiesOfClass(ItemEntity.class, new AABB(LOW).minmax(new AABB(HIGH)), item -> item.getItem().is(ItemTags.LOGS) && item.getY() < below).stream().mapToInt(item -> item.getItem().getCount()).sum());
 	}
 
+	/** Podzol where the trees go, and sand or air around it. */
+	private void field(boolean air, int width, int depth) {
+		fresh(0.5, 0.5, -90);
+		command("fill -12 99 -12 30 99 12 minecraft:stone");
+		command("fill -12 100 -12 30 100 12 minecraft:" + (air ? "air" : "sand"));
+		if (air) command("tp @p 0.5 100 0.5 -90 0");
+		command("fill 8 100 0 " + (7 + 2 * width) + " 100 " + (2 * depth - 1) + " minecraft:podzol");
+		context.waitTicks(5);
+	}
+
 	/** Big spruces without a gap between them. @param how what the server does, or null for the mode in which every log is cut */
 	private void patch(String key, String name, Plugin how, int width, int depth, int carries) {
 		if (System.getenv("TREES") != null && !List.of(System.getenv("TREES").split(",")).contains(key)) return;
-		forest();
+		boolean field = key.startsWith("field");
+		if (field) field(key.equals("field-air"), width, depth);
+		else forest();
 		int trees = width * depth;
+		// These never grew, but their spots belong to the field.
+		List<Integer> missing = key.equals("field-bare") ? IntStream.range(0, trees).boxed().toList() : key.equals("field-gap") ? List.of(1, 5, 6) : List.of();
 		List<BlockPos> spots = new ArrayList<>();
 		int all = 0;
 		for (int i = 0; i < trees; i++) {
 			BlockPos corner = new BlockPos(8 + i % width * 2, 101, i / width * 2);
-			for (int tries = 0; tries < 9 && logs() < all + 40; tries++) command("place feature minecraft:mega_spruce " + corner.getX() + " 101 " + corner.getZ());
+			for (int tries = missing.contains(i) ? 9 : 0; tries < 9 && logs() < all + 40; tries++) command("place feature minecraft:mega_spruce " + corner.getX() + " 101 " + corner.getZ());
 			all = logs();
 			for (int spot = 0; spot < 4; spot++) spots.add(corner.offset(spot % 2, 0, spot / 2));
 		}
@@ -195,7 +216,13 @@ public final class LumberjackClientTest extends WorkerTest {
 		boolean byHand = how == null || how == Plugin.NONE;
 		System.out.println("RESULT timing " + name + ": " + trees + " trees, " + all + " logs");
 		context.takeScreenshot("patch-" + key);
-		check(name + ": all trees grew without a gap", () -> server.computeOnServer(s -> spots.stream().allMatch(pos -> level().getBlockState(pos).is(BlockTags.LOGS))));
+		int grew = trees - missing.size();
+		check(name + ": all trees grew without a gap", () -> server.computeOnServer(s -> spots.stream().filter(pos -> level().getBlockState(pos).is(BlockTags.LOGS)).count() == grew * 4L));
+		if (field) {
+			Field found = context.computeOnClient(client -> Field.near(client.level, client.player.blockPosition(), 32));
+			System.out.println("RESULT state " + name + ": found " + found);
+			check(name + ": finds the whole rectangle", () -> found != null && found.corner().equals(new BlockPos(8, 101, 0)) && found.width() == 2 * width && found.depth() == 2 * depth && found.size() == spots.size());
+		}
 		start(() -> new Lumberjack(trees));
 		await(name, byHand ? 2400 * trees : 3000);
 		context.takeScreenshot("patch-" + key + "-after");
@@ -220,7 +247,7 @@ public final class LumberjackClientTest extends WorkerTest {
 			return;
 		}
 		check(name + ": nothing of it is left", () -> logs() == 0);
-		if (!byHand) check(name + ": cuts one log for each time the server takes some", () -> switch (how) {
+		if (!byHand && grew > 0) check(name + ": cuts one log for each time the server takes some", () -> switch (how) {
 			case PATCH, SLOWLY, INTO_BAG -> hits == 1;
 			case TREE -> hits == trees;
 			default -> hits <= trees * 2;
@@ -230,7 +257,8 @@ public final class LumberjackClientTest extends WorkerTest {
 		else check(name + ": only full squares are planted", () -> saplings() == planted(spots) && saplings() >= carries / 4 * 4 && IntStream.range(0, trees).allMatch(i -> planted(spots.subList(i * 4, i * 4 + 4)) % 4 == 0));
 		check(name + ": the player is down again and unhurt", () -> server.computeOnServer(s -> player().getY() <= 102 && player().getHealth() == 20));
 		check(name + ": it says so if there is no plugin", () -> result().contains("no tree plugin") == (how == Plugin.NONE));
-		if (!key.equals("full")) check(name + ": counts every tree", () -> result().contains(trees + " of " + trees + " trees"));
+		if (!key.equals("full") && !field) check(name + ": counts every tree", () -> result().contains(trees + " of " + trees + " trees"));
+		if (field) check(name + ": the ground is still podzol", () -> server.computeOnServer(s -> spots.stream().allMatch(pos -> level().getBlockState(pos.below()).is(BlockTags.SUPPORTS_VEGETATION))));
 		if (fallen(200) > 0) {
 			// The leaves are gone later, and then the next job there brings the rest.
 			command("fill -12 101 -12 30 120 12 minecraft:air replace #minecraft:leaves");

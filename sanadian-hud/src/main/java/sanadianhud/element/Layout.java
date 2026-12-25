@@ -20,6 +20,8 @@ public final class Layout {
 	private static final int ABOVE_INPUT = 40;
 	/** Kit Tracker puts the height of its list in the top left corner here. */
 	private static final String KIT_TRACKER_HEIGHT = "kittracker:hud_height";
+	/** The same for the box of GSET Macro in the top right corner. */
+	private static final String MACRO_HEIGHT = "gsetrunner:hud_height";
 
 	private static long lastUpdate = -2;
 
@@ -69,8 +71,7 @@ public final class Layout {
 			}
 		}
 		stack(at(Element.Home.TOP, 0), MARGIN);
-		float left = FabricLoader.getInstance().getObjectShare().get(KIT_TRACKER_HEIGHT) instanceof Integer height && height > 0 ? height + GAP : MARGIN;
-		float below = stack(at(Element.Home.TOP_LEFT, 0), left);
+		float below = stack(at(Element.Home.TOP_LEFT, 0), below(KIT_TRACKER_HEIGHT));
 		middle(at(Element.Home.LEFT, 0), below, screenHeight);
 
 		// The right side can hold a lot at once. It gets smaller when it would not fit, and the last in the corner goes when even that is not enough.
@@ -78,11 +79,16 @@ public final class Layout {
 			List<Element> middle = at(Element.Home.RIGHT, shrink);
 			List<Element> corner = new ArrayList<>(at(Element.Home.BOTTOM_RIGHT, shrink));
 			for (int extra = shrink - MOST_SHRINKS; extra > 0 && !corner.isEmpty(); extra--) corner.removeLast().hide();
-			float top = stack(at(Element.Home.TOP_RIGHT, shrink), MARGIN);
+			float top = stack(at(Element.Home.TOP_RIGHT, shrink), below(MACRO_HEIGHT));
 			float bottom = corner(corner);
 			middle(middle, top, bottom);
 			if (top + total(middle) <= bottom || shrink > MOST_SHRINKS && corner.isEmpty()) break;
 		}
+	}
+
+	/** Where the first panel of a corner goes, below what another mod shows there. */
+	private static float below(String shared) {
+		return FabricLoader.getInstance().getObjectShare().get(shared) instanceof Integer height && height > 0 ? height + GAP : MARGIN;
 	}
 
 	private boolean measure(Element element, int shrink) {

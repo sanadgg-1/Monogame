@@ -11,7 +11,7 @@ A client-side Fabric mod for Minecraft 26.3 that does the boring jobs for you: b
 
 **Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag the jar in and launch. Lunar brings Fabric API itself.
 
-[Gset Runner](../gset-runner) uses this mod to work through a whole god set plan. The server does not need the mod. For **Build** you also need [Litematica](https://modrinth.com/mod/litematica) and MaLiLib.
+[GSET Macro](../gset-macro) uses this mod to work through a whole god set plan. The server does not need the mod. For **Build** you also need [Litematica](https://modrinth.com/mod/litematica) and MaLiLib.
 
 ## Use
 

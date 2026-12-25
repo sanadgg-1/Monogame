@@ -33,6 +33,16 @@ public abstract class Job {
 	/** What the job is called, such as "Tunnel". */
 	public abstract String name();
 
+	/** What stands in front of its lines in the chat. */
+	protected String sender() {
+		return "Grind Worker";
+	}
+
+	/** Whether the line above the hotbar says how far it is. A job with a panel of its own does not need it. */
+	protected boolean showsStatus() {
+		return true;
+	}
+
 	/** How far it is, such as "34 of 100 blocks". */
 	public abstract String progress();
 
@@ -134,9 +144,13 @@ public abstract class Job {
 		this.tower = tower;
 	}
 
+	private Job outermost() {
+		return whole == null ? this : whole.outermost();
+	}
+
 	/** Writes a line in the player's chat. */
 	protected final void tell(String message) {
-		worker.tell(message);
+		worker.tell(outermost(), message);
 	}
 
 	protected final LocalPlayer player() {

@@ -21,7 +21,7 @@ public final class Place {
 	public final String dimension;
 	public final BlockPos pos;
 	/** Slots, which tells a single chest from a double one. */
-	final int size;
+	public final int size;
 	public final Item block;
 	public String name = "";
 	/** Whether its contents count towards kits. */

@@ -9,7 +9,7 @@ A client-side Fabric mod for Minecraft 26.3. Set up a kit, say how many you want
 
 **Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag the jar in and launch. Lunar brings Fabric API itself.
 
-The server does not need the mod. It works next to Stick Trader. [Kit Autopilot](../kit-autopilot) does the clicking for the plan, and [Gset Runner](../gset-runner) works through all of it by itself.
+The server does not need the mod. It works next to Stick Trader. [Kit Autopilot](../kit-autopilot) does the clicking for the plan, and [GSET Macro](../gset-macro) works through all of it by itself.
 
 ## Use
 

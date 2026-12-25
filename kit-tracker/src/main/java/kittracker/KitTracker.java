@@ -15,6 +15,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -36,6 +37,11 @@ public final class KitTracker implements ClientModInitializer {
 	/** Whether the open menu is a real container in the world, and not a server's menu made of items. */
 	public static boolean isContainer(AbstractContainerMenu menu) {
 		return watcher.isOpen(menu);
+	}
+
+	/** The page that the key opens: the plan, or the kit as long as it is empty. */
+	public static Screen screen() {
+		return tracker.kit().lines.isEmpty() ? new KitScreen() : new PlanScreen();
 	}
 
 	public static boolean isOpenKey(KeyEvent event) {
@@ -69,7 +75,7 @@ public final class KitTracker implements ClientModInitializer {
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("kittracker", "plan"), hud::draw);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (openKey.consumeClick()) {
-				if (client.player != null && tracker.storage() != null) client.gui.setScreen(tracker.kit().lines.isEmpty() ? new KitScreen() : new PlanScreen());
+				if (client.player != null && tracker.storage() != null) client.gui.setScreen(screen());
 			}
 			hud.tick(client);
 			labels.tick(client);

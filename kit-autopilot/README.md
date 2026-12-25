@@ -11,7 +11,7 @@ A client-side Fabric mod for Minecraft 26.3. It does the clicking for your [Kit 
 
 The server does not need the mod, but it clicks for you, and some servers do not allow that. Check the rules first. To play without it, take this one jar out. Kit Tracker works alone.
 
-To have it go from villager to villager and to the anvil by itself, add [Gset Runner](../gset-runner).
+To have it go from villager to villager and to the anvil by itself, add [GSET Macro](../gset-macro).
 
 ## Use
 
