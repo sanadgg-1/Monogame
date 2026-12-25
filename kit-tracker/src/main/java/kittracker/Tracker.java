@@ -61,6 +61,8 @@ public final class Tracker {
 	private boolean outdated;
 	/** Which villagers the plan may use, or null for what the settings say. */
 	private Predicate<Trader> sellers;
+	/** Villagers whose trades are only a guess so far. */
+	private List<Trader> likely = List.of();
 	private Map<String, Double> extra = Map.of();
 	/** Methods with the trades of known villagers, and which version of them. */
 	private Methods real;
@@ -74,6 +76,7 @@ public final class Tracker {
 		plan = null;
 		real = null;
 		sellers = null;
+		likely = List.of();
 		extra = Map.of();
 	}
 
@@ -137,7 +140,7 @@ public final class Tracker {
 		if (usesRealTrades()) {
 			if (real == null || realVersion != traders.version()) {
 				realVersion = traders.version();
-				real = new Methods(loaded.game(), traders.all().stream().filter(trader -> sellers == null || sellers.test(trader)).flatMap(Trader::deals).toList(), sellers != null);
+				real = new Methods(loaded.game(), Stream.concat(traders.all().stream().filter(trader -> sellers == null || sellers.test(trader)), likely.stream()).flatMap(Trader::deals).toList(), sellers != null);
 			}
 			return real;
 		}
@@ -151,7 +154,13 @@ public final class Tracker {
 
 	/** Plans for a mod that does all of it, only with these villagers and their real prices. Null plans for the player again. */
 	public void tradeOnlyWith(Predicate<Trader> sellers) {
+		tradeOnlyWith(sellers, List.of());
+	}
+
+	/** @param likely villagers that nobody has opened yet, with the trades they probably have */
+	public void tradeOnlyWith(Predicate<Trader> sellers, List<Trader> likely) {
 		this.sellers = sellers;
+		this.likely = List.copyOf(likely);
 		real = null;
 		outdated = true;
 	}

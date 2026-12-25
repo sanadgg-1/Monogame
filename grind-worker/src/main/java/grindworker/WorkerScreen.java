@@ -126,7 +126,8 @@ final class WorkerScreen extends Screen {
 				new Page("Mend", Items.EXPERIENCE_BOTTLE, "Throws bottles o' enchanting at your feet. Worn items with Mending from your bag go through your off hand one by one.", List.of(), Mend::new),
 				new Page("Fish", Items.FISHING_ROD, "Casts where you look and reels in when something bites. Look at the water first.", List.of(
 						new Option("Stop after", () -> fish == 0 ? "never" : fish + " bites", step -> fish = Math.clamp(fish + step * 5L, 0, 10_000), true)), () -> new Fish(fish)),
-				new Page("Go to", Items.COMPASS, "Walks there without falling, burning or drowning, and opens doors on the way.", List.of(), this::goTo),
+				new Page("Go to", Items.COMPASS, "Walks there without falling, burning or drowning, and opens doors on the way.", List.of(
+						new Option("Finds the way", GrindWorker::pathFinder, step -> config.baritone = !config.baritone, false)), this::goTo),
 				new Page("Safety", Items.SHIELD, "When a job has to stop. Any movement key stops it too.", List.of(
 						toggle("Jobs on this server", GrindWorker::isOn, on -> config.servers.put(GrindWorker.server(), on)),
 						toggle("Stop when something hurts you", () -> config.stopWhenHurt, on -> config.stopWhenHurt = on),

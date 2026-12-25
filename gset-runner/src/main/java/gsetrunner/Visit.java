@@ -13,16 +13,22 @@ import net.minecraft.world.entity.npc.villager.Villager;
 /** Walks up to a villager and opens its trades. */
 final class Visit extends Opened {
 	static final String SLEEPS = " sleeps";
+	static final String NO_STICKS = "Stick Trader makes no sticks out of the wood in the bag";
 
 	private static final int MOST_WALKS = 3;
 	private static final int NEAR = 4;
 	/** So long the server gets to show who is there. */
 	private static final int LOOK_TICKS = 40;
+	/** Making sticks of a full bag takes a few seconds. */
+	private static final int STICK_TICKS = 20 * 12;
 
 	private final UUID id;
 	private final BlockPos lastSeen;
 	private final String who;
 	private final String doing;
+	/** It is only opened with at least this many sticks. */
+	private final int sticks;
+	private int waited;
 	private Goal goal;
 	private int walks;
 	private int looked;
@@ -33,12 +39,14 @@ final class Visit extends Opened {
 	 * @param lastSeen where it was the last time
 	 * @param who such as "the librarian at 10, 64, -20"
 	 * @param doing such as "sells sticks"
+	 * @param sticks how many it takes for one trade, or 0 to trade something else
 	 */
-	Visit(UUID id, BlockPos lastSeen, String who, String doing) {
+	Visit(UUID id, BlockPos lastSeen, String who, String doing, int sticks) {
 		this.id = id;
 		this.lastSeen = lastSeen;
 		this.who = who;
 		this.doing = doing;
+		this.sticks = sticks;
 	}
 
 	@Override
@@ -86,6 +94,10 @@ final class Visit extends Opened {
 		}
 		if (isThere()) {
 			walker.reset();
+			if (Goods.carriedSticks() < sticks) {
+				if (++waited > STICK_TICKS) fail(NO_STICKS);
+				return false;
+			}
 			if (clicker.click(villager) != Clicker.State.CLICKED) return false;
 			clickedAt = System.currentTimeMillis();
 			return true;

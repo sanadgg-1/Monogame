@@ -32,6 +32,11 @@ public final class GrindWorker implements ClientModInitializer {
 		return worker;
 	}
 
+	/** Who finds the way: "Baritone", "built in", or "wrong Baritone" for the version that other mods can't use. */
+	public static String pathFinder() {
+		return Walker.finder(config);
+	}
+
 	static String server() {
 		return server;
 	}

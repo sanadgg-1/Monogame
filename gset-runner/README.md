@@ -7,15 +7,27 @@ A client-side Fabric mod for Minecraft 26.3. One key works through your whole go
 1. Install Fabric Loader for 26.3.
 2. Put these jars and Fabric API for 26.3 in your `mods` folder. It needs all of them:
    - [`gset-runner-26.3.jar`](download/gset-runner-26.3.jar)
-   - [`stick-trader-26.3.jar`](../stick-trader/download/stick-trader-26.3.jar) (1.1.2 or newer) makes and sells the sticks
-   - [`kit-tracker-26.3.jar`](../kit-tracker/download/kit-tracker-26.3.jar) (1.3 or newer) makes the plan
+   - [`stick-trader-26.3.jar`](../stick-trader/download/stick-trader-26.3.jar) (1.1.3 or newer) makes and sells the sticks
+   - [`kit-tracker-26.3.jar`](../kit-tracker/download/kit-tracker-26.3.jar) (1.3.1 or newer) makes the plan
    - [`kit-autopilot-26.3.jar`](../kit-autopilot/download/kit-autopilot-26.3.jar) (1.3 or newer) buys, crafts and combines
-   - [`grind-worker-26.3.jar`](../grind-worker/download/grind-worker-26.3.jar) (1.1 or newer) walks, chops and carries
+   - [`grind-worker-26.3.jar`](../grind-worker/download/grind-worker-26.3.jar) (1.2 or newer) walks, chops and carries
 3. [Auto Replant](../auto-replant) is optional. With it, felled trees grow back.
+4. **Baritone** is optional too, and makes the walking better. See below.
 
 **Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag the jars in and launch. Lunar brings Fabric API itself.
 
-This is a macro that plays for you, and many servers ban that. Read the rules first. It only runs where Kit Autopilot and Grind Worker are switched on, and on DonutSMP both start switched off.
+This is a macro that plays for you, and many servers ban that. Read the rules first. It only runs where Stick Trader, Kit Autopilot and Grind Worker are switched on, and on DonutSMP all three start switched off. It tells you which one is off.
+
+## Walking with Baritone
+
+With [Baritone](https://github.com/cabaletta/baritone) installed, it does the longer ways, and the built-in path finder does the last steps. If one of them knows no way, the other one tries.
+
+- Take [`baritone-api-fabric-1.20.0.jar`](https://github.com/cabaletta/baritone/releases/download/v1.20.0/baritone-api-fabric-1.20.0.jar), the official release for 26.3. The one called `standalone` does not work with other mods.
+- It needs **Fabric Loader 0.19.5** or newer. The game does not start with an older one.
+- While it walks for a run it breaks and places nothing, and doors behind you are closed. Your own Baritone settings come back afterwards.
+- Baritone reads chat for commands, so a message such as `stop` or `goto` may not reach the server. Type `#set chatControl false` once to end that. Commands with `#` still work.
+- It is a bot too, so check the rules of your server for it by name.
+- **Finds the way** in the Run tab shows who walks, and a click switches Baritone off.
 
 ## Set up once per server
 
@@ -37,12 +49,11 @@ Right-click a row to forget it. What you leave out, you do yourself, and the run
 
 Press `'` or **Start** in the Run tab. Press `'` again, or any movement key, to stop. It looks at what is there before every step, so you can stop, die, log out or help at any time and just start again.
 
-1. **Looks around.** It opens your chests and every villager it does not know yet.
-2. **Wood.** It chops until there are enough logs for what is missing, or no trees left. A full bag goes into the wood chest.
-3. **Emeralds.** It goes from fletcher to fletcher and sells sticks until they are sold out.
-4. **Trades and books.** It buys bookshelves and breaks them for three books each, then buys every enchanted book.
-5. **Crafting.** It crafts, smelts and brews what the plan lists.
-6. **XP and anvil, last.** It gets the next levels at your farm, combines, and goes back until all gear is done.
+1. **Wood.** It chops until there are enough logs for what is missing, or no trees left. A full bag goes into the wood chest. If it does not know your villagers yet, it takes the first full bag to them and looks at what they sell.
+2. **Emeralds.** It goes from fletcher to fletcher and sells sticks until they are sold out. It never walks there without a proper load, and never opens one before the sticks are made. What is in your chests comes first.
+3. **Trades and books.** It buys bookshelves and breaks them for three books each, then buys every enchanted book.
+4. **Crafting.** It crafts, smelts and brews what the plan lists.
+5. **XP and anvil, last.** It gets the next levels at your farm, combines, and goes back until all gear is done.
 
 **It works with what you have.** The plan uses only the villagers in your hall and the prices they really ask. It goes to the cheapest who has it in stock. If nobody sells a level IV book but someone sells III, it buys two and combines them. It only plans things it can't do itself, such as hunting cows for leather, when no villager sells them. A book nobody sells is listed under **Needs you**, and everything else still gets done.
 

@@ -67,6 +67,7 @@ While you look into a chest or your inventory, the job waits. The chat does not 
 **Go to**
 
 - Walks to coordinates or to a waypoint from Sanadian HUD, opens doors on the way, and never takes a way through lava, fire, deep water or a long fall.
+- With [Baritone](https://github.com/cabaletta/baritone/releases/download/v1.20.0/baritone-api-fabric-1.20.0.jar) installed (the `api` version, which needs Fabric Loader 0.19.5), all jobs leave their longer ways to it. It breaks and places nothing meanwhile. **Finds the way** on this page switches it off.
 
 ## When it stops
 

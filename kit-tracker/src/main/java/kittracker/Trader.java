@@ -41,6 +41,11 @@ public final class Trader {
 		this.restock = restock;
 	}
 
+	/** Someone the player has not traded with yet, with the trades that they probably have. */
+	public static Trader likely(UUID id, String dimension, BlockPos pos, String profession, int level, List<Offer> offers) {
+		return new Trader(id, dimension, pos, profession, level, offers, 0, new Restock(0, 0, 0, 0));
+	}
+
 	/** Such as "Master Librarian". */
 	public String displayName() {
 		String name = BuiltInRegistries.VILLAGER_PROFESSION.getValue(Identifier.parse(profession)).name().getString();

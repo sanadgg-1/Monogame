@@ -15,8 +15,10 @@ import kittracker.plan.Keys;
 import kittracker.plan.Thing;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
@@ -57,6 +59,36 @@ final class Goods {
 	/** This piece of gear, just as it is. */
 	Want want(Gear gear, int count) {
 		return new Want(Things.name(gear.item(), tracker.registries()), stack -> Things.of(stack).equals(gear), count);
+	}
+
+	/** Named and custom items belong to somebody. Stick Trader leaves them alone too. */
+	private static boolean isPlain(ItemStack stack) {
+		return stack.getComponentsPatch().isEmpty();
+	}
+
+	static boolean isLog(ItemStack stack) {
+		return stack.is(ItemTags.LOGS) && isPlain(stack);
+	}
+
+	static boolean isPlank(ItemStack stack) {
+		return stack.is(ItemTags.PLANKS) && isPlain(stack);
+	}
+
+	static boolean isWood(ItemStack stack) {
+		return isLog(stack) || isPlank(stack);
+	}
+
+	static boolean isStick(ItemStack stack) {
+		return stack.is(Items.STICK) && isPlain(stack);
+	}
+
+	static int carriedSticks() {
+		return count(bag(), Goods::isStick);
+	}
+
+	/** Slots in the bag with something like this in them. */
+	int slots(Predicate<ItemStack> item) {
+		return (int) bag().stream().filter(stack -> !stack.isEmpty() && item.test(stack)).count();
 	}
 
 	private static List<ItemStack> bag() {

@@ -52,6 +52,12 @@ public final class StickTrader implements ClientModInitializer {
 	private static final String PAUSE_KEY = "sticktrader:pause";
 	/** True while a craft or a villager is on its way, so other mods can wait before they open anything. */
 	private static final String BUSY_KEY = "sticktrader:busy";
+	/** Whether it is switched on where the player is. */
+	private static final String ON_KEY = "sticktrader:on";
+	/** Other mods can set the most sticks to give for an emerald for a while. The player's own limit still counts. */
+	private static final String LIMIT_KEY = "sticktrader:limit";
+	/** Why the villager that was opened last got no sticks, or an empty text. */
+	private static final String PROBLEM_KEY = "sticktrader:problem";
 
 	private static final int PAYMENT_SLOT = 0;
 	private static final int TRADE_RESULT_SLOT = 2;
@@ -119,8 +125,13 @@ public final class StickTrader implements ClientModInitializer {
 		});
 	}
 
+	private static void share(String key, Object value) {
+		FabricLoader.getInstance().getObjectShare().put(key, value);
+	}
+
 	private void onVillagerClicked(Entity entity, boolean sneaking) {
 		soldHere = 0;
+		share(PROBLEM_KEY, "");
 		villager = entity;
 		sneakClicked = sneaking;
 		passing = false;
@@ -146,8 +157,9 @@ public final class StickTrader implements ClientModInitializer {
 		while (toggleKey.consumeClick()) toggle(player);
 		while (walkKey.consumeClick()) toggleWalkPast(player);
 		budget.refill(Math.max(1, config.packetsPerSecond));
+		share(ON_KEY, config.isOn(server));
 		if (!config.isOn(server) || player.isSpectator() || !player.isAlive()) {
-			FabricLoader.getInstance().getObjectShare().put(BUSY_KEY, false);
+			share(BUSY_KEY, false);
 			return;
 		}
 
@@ -156,7 +168,7 @@ public final class StickTrader implements ClientModInitializer {
 		} else if (client.gui.screen() == null && player.containerMenu == player.inventoryMenu) {
 			craft(client, player);
 		}
-		FabricLoader.getInstance().getObjectShare().put(BUSY_KEY, pending != null || craftPause > 0 || reopenVillager);
+		share(BUSY_KEY, pending != null || craftPause > 0 || reopenVillager);
 	}
 
 	private void joined(Minecraft client, LocalPlayer player) {
@@ -291,7 +303,7 @@ public final class StickTrader implements ClientModInitializer {
 
 	private boolean wants(MerchantOffer offer) {
 		return !offer.isOutOfStock() && offer.getUses() < tradeLimit(offer)
-				&& offer.getCostA().getCount() <= config.maxSticksPerEmerald;
+				&& offer.getCostA().getCount() <= Math.min(config.maxSticksPerEmerald, FabricLoader.getInstance().getObjectShare().get(LIMIT_KEY) instanceof Integer limit ? limit : Integer.MAX_VALUE);
 	}
 
 	private int tradeLimit(MerchantOffer offer) {
@@ -300,6 +312,7 @@ public final class StickTrader implements ClientModInitializer {
 
 	private void skip(LocalPlayer player, MerchantMenu menu, String reason) {
 		leave(player, menu, BUSY_TICKS);
+		share(PROBLEM_KEY, reason);
 		say(player, reason);
 	}
 

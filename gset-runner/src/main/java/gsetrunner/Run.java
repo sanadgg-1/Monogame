@@ -58,6 +58,12 @@ final class Run extends Job {
 	private static final int SPARE = 7;
 	/** Sticks need a lot of room. */
 	private static final int SPARE_FOR_STICKS = 11;
+	/** A bag this full of what fits is worth the walk. */
+	private static final double LOADED = 0.8;
+	/** As long as more wood may come, nobody walks to the fletchers with less than one of them buys. */
+	private static final int LEAST_STICKS = 512;
+	/** While it has to wait for the trees anyway, a few trades are worth the walk too. */
+	private static final int LEAST_TRADES = 4;
 	private static final int STACK = 64;
 	/** A few logs more, because the price goes up while the villagers buy. */
 	private static final double WOOD_MARGIN = 1.05;
@@ -163,6 +169,7 @@ final class Run extends Job {
 			tell("What you carry counts for the plan from now on");
 		}
 		sellers = new Sellers(tracker, pos(Spot.VILLAGERS), settings.hallRange, id -> isBlocked("visit " + id));
+		sellers.look(false);
 		sellers.tellPlan();
 		tracker.alsoNeed(Map.of());
 		Autopilot.onlyTrade(offer -> false);
@@ -183,11 +190,17 @@ final class Run extends Job {
 		tracker.alsoNeed(Map.of());
 		Autopilot.onlyTrade(null);
 		Autopilot.holdSticks(false);
+		StickTraderLink.limit(0);
 	}
 
 	@Override
 	protected void tick() {
 		ticks++;
+		String off = StickTraderLink.whyOff();
+		if (off != null) {
+			fail(off);
+			return;
+		}
 		if (current != null) {
 			Outcome outcome = work(current);
 			if (outcome == null) {
@@ -203,6 +216,7 @@ final class Run extends Job {
 			return;
 		}
 		if (settle-- > 0) return;
+		sellers.look(beenThere);
 		tracker.refresh();
 		noteChanges();
 		decide();
@@ -278,9 +292,13 @@ final class Run extends Job {
 			finish();
 			return;
 		}
-		if (putAway(false) || survey() || wood(plan) || sell(plan) || buy(plan) || shelves(plan) || make(plan)) return;
+		if (putAway(false) || lookIntoChests()) return;
+		// The first load is there before the first look at the villagers, so nobody walks there with empty hands.
+		if (!knowsVillagers() && (firstLoad(plan) || goToVillagers())) return;
+		if (meetVillagers() || wood(plan) || sell(plan, false) || buy(plan) || shelves(plan) || make(plan) || goToVillagers()) return;
 		blocked.values().stream().filter(there -> isBlockedNow(there) && there.reason().endsWith(Visit.SLEEPS)).forEach(there -> waitFor((int) (there.until() - ticks), "the villagers are awake"));
 		boolean waits = settings.waits && waitReason != null && ticks - changedAt < LONGEST_WAIT;
+		if (sell(plan, true)) return;
 		if ((!waits || settings.xpBeforeWaiting) && combine(plan)) return;
 		if (waits) {
 			// They only restock while somebody is around.
@@ -328,9 +346,9 @@ final class Run extends Job {
 	private boolean putAway(boolean all) {
 		int free = hands.freeSlots();
 		if (!all && free + stickSlots() > CROWDED) return false;
-		boolean wood = goods.carried(Run::isWood) > 0;
+		boolean wood = goods.carried(Goods::isWood) > 0;
 		Spot woodChest = places.containsKey(Spot.WOOD) ? Spot.WOOD : Spot.STASH;
-		if (wood && places.containsKey(woodChest) && store(woodChest, "wood", Run::isWood)) return true;
+		if (wood && places.containsKey(woodChest) && store(woodChest, "wood", Goods::isWood)) return true;
 		Spot stash = places.containsKey(Spot.STASH) ? Spot.STASH : Spot.WOOD;
 		if (places.containsKey(stash) && goods.carried(this::isForPlan) > 0 && store(stash, "goods", this::isForPlan)) return true;
 		if (!all && free <= 1) needsYou.add("Your bag is full. Empty it a little" + (places.containsKey(stash) ? "" : " or show me a stash chest"));
@@ -345,16 +363,12 @@ final class Run extends Job {
 		return true;
 	}
 
-	static boolean isWood(ItemStack stack) {
-		return stack.is(ItemTags.LOGS) || stack.is(ItemTags.PLANKS);
-	}
-
 	/** Things the plan uses or makes. Tools and food of the player stay in the bag. */
 	private boolean isForPlan(ItemStack stack) {
 		if (stack.isDamaged()) return false;
 		if (isFinished(stack)) return true;
 		String key = Goods.key(stack);
-		if (key.isEmpty() || isWood(stack)) return false;
+		if (key.isEmpty() || Goods.isWood(stack)) return false;
 		KitPlan plan = tracker.plan();
 		if (stack.is(Items.EMERALD) || stack.is(Items.BOOK) || stack.is(Items.STICK) || stack.is(Items.BOOKSHELF) || stack.is(Items.ENCHANTED_BOOK)) return true;
 		return plan.used(tracker.methods()).keySet().stream().anyMatch(used -> used.equals(key) || Keys.isChoice(used) && tracker.methods().members(used).contains(key));
@@ -367,8 +381,7 @@ final class Run extends Job {
 
 	// Looking around
 
-	/** Looks into the chests and at every villager whose trades are not known. */
-	private boolean survey() {
+	private boolean lookIntoChests() {
 		for (Spot spot : List.of(Spot.WOOD, Spot.STASH)) {
 			if (!places.containsKey(spot)) continue;
 			BlockPos main = pos(spot);
@@ -379,13 +392,24 @@ final class Run extends Job {
 				if (grindworker.Chests.isChest(state(pos)) && lookInto(grindworker.Chests.main(client.level, pos.immutable()), "the chest at " + pos.toShortString())) return true;
 			}
 		}
-		if (!beenThere) {
-			beenThere = true;
-			if (!pos(Spot.VILLAGERS).closerToCenterThan(player().position(), IN_SIGHT / 2)) {
-				start("Villagers", "go to villagers", new Go(pos(Spot.VILLAGERS), 3, "your villagers"));
-				return true;
-			}
-		}
+		return false;
+	}
+
+	private boolean knowsVillagers() {
+		return beenThere || sellers.knowsAnyone();
+	}
+
+	/** Once in every run, to see who is there. */
+	private boolean goToVillagers() {
+		if (beenThere) return false;
+		beenThere = true;
+		if (pos(Spot.VILLAGERS).closerToCenterThan(player().position(), IN_SIGHT / 2)) settle = 1;
+		else start("Villagers", "go to villagers", new Go(pos(Spot.VILLAGERS), 3, "your villagers"));
+		return true;
+	}
+
+	/** Looks at the trades of everyone who may sell something and was not opened yet. */
+	private boolean meetVillagers() {
 		Autopilot.onlyTrade(offer -> false);
 		Villager next = sellers.unknown(id -> isBlocked("look " + id));
 		if (next == null) {
@@ -394,7 +418,7 @@ final class Run extends Job {
 		}
 		String who = "the " + next.getVillagerData().profession().value().name().getString().toLowerCase(java.util.Locale.ROOT) + " at " + next.blockPosition().toShortString();
 		UUID id = next.getUUID();
-		start("Villagers", "look " + id, new Visit(id, next.blockPosition(), who, "looks at the trades of " + who), outcome -> {
+		start("Villagers", "look " + id, new Visit(id, next.blockPosition(), who, "looks at the trades of " + who, 0), outcome -> {
 			if (!outcome.good()) leaveOut(id, outcome.result());
 		});
 		return true;
@@ -413,7 +437,7 @@ final class Run extends Job {
 	}
 
 	private void visit(String stage, Seller seller, String doing) {
-		start(stage, "visit " + seller.trader().id, new Visit(seller.trader().id, seller.pos(), seller.who(), doing), outcome -> {
+		start(stage, "visit " + seller.trader().id, new Visit(seller.trader().id, seller.pos(), seller.who(), doing, 0), outcome -> {
 			if (!outcome.good()) leaveOut(seller.trader().id, outcome.result());
 		});
 	}
@@ -425,19 +449,32 @@ final class Run extends Job {
 		return (int) Math.ceil(logs * WOOD_MARGIN - 1e-6);
 	}
 
+	/** Like above, but a first load is never less than a stack, because the real prices are not known yet. */
+	private int logsToChop(KitPlan plan) {
+		int missing = logsMissing(plan);
+		if (knowsVillagers() || stickSale(plan) == null) return missing;
+		return Math.max(missing, Math.ceilDiv(LEAST_STICKS - sticksCarried(), STICKS_PER_LOG));
+	}
+
+	/** The step that sells sticks, or null. */
+	private Step stickSale(KitPlan plan) {
+		return plan.steps().stream().filter(step -> step.method().kind() == Kind.SELL && isSticks(step)).findFirst().orElse(null);
+	}
+
 	private boolean isLog(String key) {
 		return tracker.methods().members("#minecraft:logs").contains(key);
 	}
 
+	/** Whether this step sells sticks. */
 	private boolean isSticks(Step step) {
 		return step.method().inputs().containsKey(STICK);
 	}
 
 	private boolean wood(KitPlan plan) {
-		int missing = logsMissing(plan);
-		if (missing <= 0) return false;
+		if (logsToChop(plan) <= 0) return false;
 		if (!places.containsKey(Spot.TREES)) {
-			needsYou.add(missing + " logs are missing. Show me your trees, or bring wood");
+			int missing = logsMissing(plan);
+			if (missing > 0) needsYou.add(missing + " logs are missing. Show me your trees, or bring wood");
 			return false;
 		}
 		if (treesBackAt > ticks) {
@@ -445,46 +482,115 @@ final class Run extends Job {
 			return false;
 		}
 		if (isBlocked("chop") || isBlocked("go to trees")) return false;
-		// Without a chest a bag full of wood has to be sold first.
-		boolean hasChest = places.containsKey(Spot.WOOD) || places.containsKey(Spot.STASH);
-		if (!hasChest && hands.freeSlots() <= SPARE_FOR_STICKS && goods.carried(Run::isWood) > 0) return false;
+		// Without a chest a bag full of wood has to be sold first. The first one also shows what the villagers want.
+		boolean oneLoad = !places.containsKey(Spot.WOOD) && !places.containsKey(Spot.STASH) || !knowsVillagers();
+		if (oneLoad && isLoaded(roomForSticks())) return false;
 		// The bag is not empty enough for a tree.
 		if (hands.freeSlots() <= SPARE && putAway(true)) return true;
 		if (!pos(Spot.TREES).closerToCenterThan(player().position(), 6)) {
 			start("Wood", "go to trees", new Go(pos(Spot.TREES), 2, "your trees"));
 			return true;
 		}
-		int had = goods.carried(Run::isWood);
+		int had = goods.carried(Goods::isWood);
 		start("Wood", "chop", new Lumberjack(1000, () -> {
 			tracker.refresh();
-			return logsMissing(tracker.plan()) <= 0 || !hasChest && hands.freeSlots() <= SPARE_FOR_STICKS;
+			return logsToChop(tracker.plan()) <= 0 || oneLoad && isLoaded(roomForSticks());
 		}), outcome -> {
 			tracker.refresh();
-			boolean full = hands.freeSlots() <= (hasChest ? 1 : SPARE_FOR_STICKS);
+			boolean full = hands.freeSlots() <= 1 || oneLoad && isLoaded(roomForSticks());
 			if (outcome.result().contains("no axe is left")) {
 				block("chop", "your axe is about to break. Bring a new one");
 				return;
 			}
 			// No tree is left, so there is no point in standing here.
-			if (!full && logsMissing(tracker.plan()) > 0) {
+			if (!full && logsToChop(tracker.plan()) > 0) {
 				treesBackAt = ticks + TREE_TICKS;
 				blocked.remove("chop");
 			}
-			GsetRunner.LOGGER.info("{} logs", goods.carried(Run::isWood) - had);
+			GsetRunner.LOGGER.info("{} logs", goods.carried(Goods::isWood) - had);
 		});
 		return true;
 	}
 
 	/** Slots that are free again as soon as a fletcher has the sticks. */
 	private int stickSlots() {
-		return (int) player().getInventory().getNonEquipmentItems().stream().filter(stack -> stack.is(Items.STICK)).count();
+		return goods.slots(Goods::isStick);
 	}
 
+	/** What the sticks, planks and logs in the bag make together. */
 	private int sticksCarried() {
-		return goods.carried(stack -> stack.is(Items.STICK)) + STICKS_PER_PLANK * goods.carried(stack -> stack.is(ItemTags.PLANKS)) + STICKS_PER_LOG * goods.carried(stack -> stack.is(ItemTags.LOGS));
+		return Goods.carriedSticks() + STICKS_PER_PLANK * goods.carried(Goods::isPlank) + STICKS_PER_LOG * goods.carried(Goods::isLog);
 	}
 
-	private boolean sell(KitPlan plan) {
+	/** Slots for wood and sticks together. */
+	private int slotsForSticks() {
+		return hands.freeSlots() + stickSlots() + goods.slots(Goods::isWood);
+	}
+
+	/** Slots to leave empty when wood is brought, as it takes eight times the room as sticks. Stick Trader makes them bit by bit. */
+	private int spareForSticks() {
+		return Math.clamp(slotsForSticks() * 2 / 3, CROWDED + 1, SPARE_FOR_STICKS);
+	}
+
+	/** How many sticks' worth of logs fit in the bag. */
+	private int roomForSticks() {
+		return Math.max(0, slotsForSticks() - spareForSticks()) * STACK * STICKS_PER_LOG;
+	}
+
+	/** Whether the bag has about this many sticks' worth of wood, or has no room for more. */
+	private boolean isLoaded(int sticks) {
+		int carried = sticksCarried();
+		int room = roomForSticks();
+		return carried >= (sticks < room ? sticks : room * LOADED) || carried >= Sellers.USUAL_STICKS && hands.freeSlots() + stickSlots() <= spareForSticks();
+	}
+
+	/** Brings what is in the chests for this many sticks. @return whether it is on the way */
+	private boolean load(int sticks) {
+		if (isLoaded(sticks)) return false;
+		int most = Math.min(sticks, roomForSticks());
+		return bring("sticks", Goods::isStick, 1, most) || bring("logs", Goods::isLog, STICKS_PER_LOG, most) || bring("planks", Goods::isPlank, STICKS_PER_PLANK, most);
+	}
+
+	/** @param worth how many sticks one of them makes */
+	private boolean bring(String name, Predicate<ItemStack> item, int worth, int sticks) {
+		int stored = goods.stored(item);
+		int missing = sticks - sticksCarried();
+		if (stored <= 0 || missing <= 0) return false;
+		if (hands.freeSlots() <= spareForSticks() && putAway(true)) return true;
+		return fetch("Emeralds", List.of(new Want(name, item, goods.carried(item) + Math.min(stored, Math.ceilDiv(missing, worth)))), spareForSticks());
+	}
+
+	/** Before the villagers here are known: as much wood as fits, or as the plan takes at usual prices. */
+	private boolean firstLoad(KitPlan plan) {
+		Step sale = stickSale(plan);
+		return sale != null && (load((int) Math.clamp(Math.ceil(sale.times()) * Sellers.USUAL_STICKS, LEAST_STICKS, Integer.MAX_VALUE)) || wood(plan));
+	}
+
+	/** Whether the trees give more later, and the plan needs it. */
+	private boolean isWoodComing(KitPlan plan) {
+		return treesBackAt > ticks && logsMissing(plan) > 0;
+	}
+
+	private void sellSticks(Seller seller) {
+		int had = sticksCarried();
+		boolean likely = sellers.isLikely(seller.trader());
+		int price = seller.offer().cost().getCount();
+		// Somebody who asks for more than usual has to wait until the cheaper ones are sold out.
+		StickTraderLink.limit(likely ? price : 0);
+		String key = "visit " + seller.trader().id;
+		start("Emeralds", key, new Visit(seller.trader().id, seller.pos(), seller.who(), "sells sticks to " + seller.who(), price), outcome -> {
+			StickTraderLink.limit(0);
+			String problem = StickTraderLink.problem();
+			if (outcome.result().equals(Visit.NO_STICKS)) block("sell sticks", outcome.result());
+			else if (!outcome.good()) leaveOut(seller.trader().id, outcome.result());
+			else if (sticksCarried() >= had && !problem.isEmpty()) block("sell sticks", "Stick Trader sold nothing: " + problem);
+			else if (sticksCarried() >= had && !likely) block(key, seller.who() + " took no sticks");
+		});
+		Autopilot.holdSticks(false);
+	}
+
+	/** @param rest whether to sell a small load too, because there is nothing else to do */
+	private boolean sell(KitPlan plan, boolean rest) {
 		for (Step step : plan.steps()) {
 			if (step.method().kind() != Kind.SELL) continue;
 			List<Seller> all = sellers.forStep(step);
@@ -502,25 +608,15 @@ final class Run extends Job {
 			Seller seller = open.stream().min(Comparator.comparingDouble(any -> any.price() * 4 + Math.sqrt(any.pos().distToCenterSqr(player().position())))).orElseThrow();
 			int price = seller.offer().cost().getCount();
 			if (isSticks(step)) {
-				if (sticksCarried() < price) {
-					// Enough for everyone who still buys, or for what is missing.
-					int uses = open.stream().mapToInt(any -> any.offer().maxUses() - (any.trader().restocksIn() > 0 ? any.offer().uses() : 0)).sum();
-					int logs = (int) Math.ceil(Math.min(step.times(), uses) * price / STICKS_PER_LOG * WOOD_MARGIN);
-					Want sticks = new Want("sticks", stack -> stack.is(Items.STICK), Math.min(goods.stored(stack -> stack.is(Items.STICK)), 8 * STACK));
-					if (sticks.count() >= price) {
-						if (fetch("Emeralds", List.of(sticks), SPARE_FOR_STICKS)) return true;
-						continue;
-					}
-					int stored = goods.stored(Run::isWood);
-					if (stored * STICKS_PER_LOG < price) continue;
-					if (hands.freeSlots() <= SPARE_FOR_STICKS + 1 && putAway(true)) return true;
-					if (fetch("Emeralds", List.of(new Want("logs", Run::isWood, Math.min(logs, stored))), SPARE_FOR_STICKS)) return true;
-					continue;
-				}
-				// Sticks take eight times the room of their logs.
-				if (hands.freeSlots() + stickSlots() < SPARE_FOR_STICKS - 2 && goods.carried(Run::isWood) > 0 && putAway(true)) return true;
-				visit("Emeralds", seller, "sells sticks to " + seller.who());
-				Autopilot.holdSticks(false);
+				if (isBlocked("sell sticks")) continue;
+				// Enough for everyone who still buys, or for what is missing.
+				int uses = open.stream().mapToInt(any -> any.offer().maxUses() - (any.trader().restocksIn() > 0 ? any.offer().uses() : 0)).sum();
+				int sticks = (int) Math.ceil(Math.min(Math.ceil(step.times()), uses) * price * WOOD_MARGIN);
+				if (roomForSticks() == 0) needsYou.add("Your bag is too full for wood. Empty it a little");
+				if (load(sticks)) return true;
+				if (sticksCarried() < price) continue;
+				if (!isLoaded(sticks) && isWoodComing(plan) && sticksCarried() < (rest ? LEAST_TRADES * price : LEAST_STICKS)) continue;
+				sellSticks(seller);
 				return true;
 			}
 			if (step.ready() < 1) continue;

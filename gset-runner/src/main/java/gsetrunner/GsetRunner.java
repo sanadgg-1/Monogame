@@ -71,6 +71,8 @@ public final class GsetRunner implements ClientModInitializer {
 
 	/** Starts a run, or goes on with one. It looks at what is there, so it does not matter where the last one stopped. @return why it can't, or null */
 	public static String start() {
+		String off = StickTraderLink.whyOff();
+		if (off != null) return off;
 		Run next = new Run(config, places());
 		String problem = GrindWorker.worker().start(List.of(next));
 		if (problem == null) run = next;

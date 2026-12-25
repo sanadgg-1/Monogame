@@ -2,7 +2,6 @@ package gsetrunner;
 
 import grindworker.Job;
 import kitautopilot.Autopilot;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MerchantMenu;
@@ -54,7 +53,7 @@ abstract class Opened extends Job {
 	}
 
 	static boolean isStickTraderBusy() {
-		return Boolean.TRUE.equals(FabricLoader.getInstance().getObjectShare().get("sticktrader:busy"));
+		return Boolean.TRUE.equals(StickTraderLink.get("busy"));
 	}
 
 	private boolean isOpen() {

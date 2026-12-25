@@ -48,8 +48,14 @@ public final class Body {
 		moving = jumping = sneaking = sprinting = mining = false;
 	}
 
+	/** Leaves the view and the keys to somebody else for this tick. */
+	void letGo() {
+		active = false;
+	}
+
 	/** Works out how far the view turns until the next tick. */
 	void finish() {
+		if (!active) return;
 		fromYaw = toYaw;
 		fromPitch = toPitch;
 		float yaw = toYaw;

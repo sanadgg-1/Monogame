@@ -22,6 +22,18 @@ public interface Goal {
 	/** About how far it still is, never more than it really is. */
 	double left(BlockPos feet);
 
+	/**
+	 * Places that will do.
+	 *
+	 * @param works tells the ones within that distance that really do, or null if all of them do
+	 */
+	record Area(BlockPos middle, double within, Predicate<BlockPos> works) {}
+
+	/** Where it is, for other path finders, or null if that can't be said so simply. */
+	default Area area() {
+		return null;
+	}
+
 	/** Whether to take only ways that also lead back, and no run-up, such as on top of a building. */
 	default boolean careful() {
 		return false;
@@ -50,6 +62,11 @@ public interface Goal {
 	/** Any place within some blocks of a spot. */
 	static Goal near(BlockPos spot, double within) {
 		return new Goal() {
+			@Override
+			public Area area() {
+				return new Area(spot, within, null);
+			}
+
 			@Override
 			public boolean reached(BlockPos feet) {
 				return feet.distSqr(spot) <= within * within;
@@ -107,6 +124,11 @@ public interface Goal {
 	static Goal where(BlockPos spot, double within, Predicate<BlockPos> works) {
 		Goal near = near(spot, within);
 		return new Goal() {
+			@Override
+			public Area area() {
+				return new Area(spot, within, works);
+			}
+
 			@Override
 			public boolean reached(BlockPos feet) {
 				return near.reached(feet) && works.test(feet);

@@ -3,7 +3,11 @@ package grindworker;
 import grindworker.PathFinder.Step;
 import grindworker.Terrain.Cell;
 import grindworker.Terrain.Kind;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -21,6 +25,10 @@ public final class Walker {
 	public enum State { WALKING, THERE, STUCK }
 
 	private static final int STUCK_TICKS = 40;
+	/** So long the player may be where they have already been. */
+	private static final int MOST_STILL = 20 * 12;
+	/** Baritone gets the first try with ways of at least this many blocks, and the second one with shorter ones. */
+	private static final double FAR = 6;
 	private static final int MOST_RETRIES = 5;
 	private static final double PASSED = 0.35;
 	private static final double ARRIVED = 0.25;
@@ -43,14 +51,55 @@ public final class Walker {
 	/** A door that the player opened and has not closed yet. */
 	private BlockPos opened;
 	private double closest;
+	/** Blocks the player has been on, on the way to this goal. Walking back and forth is no progress. */
+	private final LongOpenHashSet visited = new LongOpenHashSet();
+	private int newGround;
+	private int still;
+
+	/** Baritone, or null as long as it was not needed or is not there. */
+	private BaritoneGuide guide;
+	private boolean guided;
+	/** Whether Baritone had its turn with this goal. */
+	private boolean guideTried;
+	/** Whether a job wanted to walk in this tick. */
+	private boolean asked;
+	/** Doors close by that are closed, to notice the ones that Baritone opens. */
+	private final Set<BlockPos> closed = new HashSet<>();
+	private boolean inDoor;
 
 	Walker(Config config, Body body) {
 		this.config = config;
 		this.body = body;
 	}
 
+	/** Whether Baritone is there for other mods to use. Its standalone version is not. */
+	private static boolean hasBaritone() {
+		return Baritone.IS_THERE;
+	}
+
+	private static final class Baritone {
+		static final boolean IS_THERE = look();
+
+		private static boolean look() {
+			try {
+				Class.forName("baritone.api.BaritoneAPI", false, Walker.class.getClassLoader());
+				GrindWorker.LOGGER.info("Long ways are left to Baritone");
+				return true;
+			} catch (ClassNotFoundException | LinkageError e) {
+				return false;
+			}
+		}
+	}
+
+	/** Who finds the way, for the menus: "Baritone", "built in", or "wrong Baritone" for the version that other mods can't use. */
+	static String finder(Config config) {
+		if (hasBaritone()) return config.baritone ? "Baritone" : "built in";
+		return FabricLoader.getInstance().isModLoaded("baritone") ? "wrong Baritone" : "built in";
+	}
+
 	/** Forgets the way. */
 	public void reset() {
+		stopGuide();
 		goal = null;
 		search = null;
 		path = null;
@@ -59,13 +108,127 @@ public final class Walker {
 
 	/** Call every tick with the same goal until it is no longer walking. */
 	public State go(Goal to) {
+		asked = true;
+		LocalPlayer player = client.player;
+		BlockPos feet = Terrain.feet(player.getX(), player.getY(), player.getZ());
 		if (to != goal) {
 			reset();
 			goal = to;
 			retries = 0;
 			closest = Double.POSITIVE_INFINITY;
+			guideTried = false;
+			newWay();
+			if (to.left(feet) >= FAR) startGuide();
 		}
-		LocalPlayer player = client.player;
+		if (visited.add(feet.asLong())) {
+			newGround++;
+			still = 0;
+		} else {
+			still++;
+		}
+		if (guided) {
+			State state = followGuide(player);
+			if (state == State.WALKING) return state;
+			GrindWorker.LOGGER.debug("Baritone: {}", state);
+			stopGuide();
+			// The last step to the middle of the block, or all of it if Baritone knows no way.
+			newWay();
+		}
+		State state = still > MOST_STILL ? stuck() : walk(player);
+		if (state == State.THERE) newWay();
+		if (state != State.STUCK) return state;
+		newWay();
+		search = null;
+		retries = 0;
+		// Two path finders find more than one.
+		return !guideTried && startGuide() ? State.WALKING : State.STUCK;
+	}
+
+	private void newWay() {
+		visited.clear();
+		newGround = still = 0;
+	}
+
+	/** Call at the end of every tick. Baritone would walk on while the job does something else. */
+	void tick() {
+		if (guided && !asked) reset();
+		asked = false;
+	}
+
+	/** Whether Baritone moves the player right now. */
+	boolean isGuided() {
+		return guided;
+	}
+
+	// Baritone
+
+	private boolean startGuide() {
+		if (!config.baritone || goal.careful() || goal.area() == null || !hasBaritone()) return false;
+		guideTried = true;
+		closed.clear();
+		opened = null;
+		inDoor = false;
+		if (guide == null) guide = new BaritoneGuide();
+		guided = guide.start(goal.area(), config.sprint);
+		return guided;
+	}
+
+	private void stopGuide() {
+		if (!guided) return;
+		guided = false;
+		opened = null;
+		guide.stop();
+	}
+
+	private State followGuide(LocalPlayer player) {
+		if (still > MOST_STILL) return State.STUCK;
+		boolean atDoor = watchDoors(player);
+		if (opened != null) {
+			boolean inside = player.getBoundingBox().inflate(0.1).intersects(new AABB(opened));
+			if (inside) inDoor = true;
+			if (inDoor && !inside && !guide.leadsThrough(opened)) {
+				guide.stop();
+				if (closeDoor(player)) return State.WALKING;
+				opened = null;
+				inDoor = false;
+				return guide.start(goal.area(), config.sprint) ? State.WALKING : State.STUCK;
+			}
+		}
+		if (guide.isWalking()) {
+			Vec3 ahead = guide.ahead();
+			// It has to look at a door to open it.
+			if (atDoor || ahead == null) body.letGo();
+			else body.look(ahead);
+			return State.WALKING;
+		}
+		if (!guide.hasArrived()) return State.STUCK;
+		if (!guide.isPartly()) return State.THERE;
+		return guide.start(goal.area(), config.sprint) ? State.WALKING : State.STUCK;
+	}
+
+	/** Remembers the door that Baritone opens, to close it again. @return whether a closed one is near */
+	private boolean watchDoors(LocalPlayer player) {
+		BlockPos feet = Terrain.feet(player.getX(), player.getY(), player.getZ());
+		boolean near = false;
+		for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-3, -1, -3), feet.offset(3, 1, 3))) {
+			BlockState state = player.level().getBlockState(pos);
+			if (!Terrain.isDoor(state)) continue;
+			if (!state.getValue(BlockStateProperties.OPEN)) {
+				closed.add(pos.immutable());
+				near = true;
+			} else if (closed.remove(pos) && opened == null) {
+				opened = pos.immutable();
+				inDoor = false;
+				onStep = 0;
+				doorDelay = 5;
+			}
+		}
+		return near;
+	}
+
+	// The own path finder
+
+	private State walk(LocalPlayer player) {
 		if (path == null) {
 			if (search == null) {
 				// Not in the middle of a jump.
@@ -117,7 +280,6 @@ public final class Walker {
 		while (index < path.size() - 1 && (isAt(player, index, PASSED) || isAt(player, index + 1, 0.7) && away(player, index + 1) < away(player, index))) {
 			index++;
 			onStep = 0;
-			if (index > 3) retries = 0;
 		}
 		boolean last = index == path.size() - 1;
 		if (last && isAt(player, index, ARRIVED)) {
@@ -151,6 +313,9 @@ public final class Walker {
 
 	private State retry() {
 		path = null;
+		// Only if it got further since the last time.
+		if (newGround > 3) retries = 0;
+		newGround = 0;
 		return ++retries > MOST_RETRIES ? stuck() : State.WALKING;
 	}
 
@@ -219,7 +384,7 @@ public final class Walker {
 		boolean through = !player.getBoundingBox().inflate(0.1).intersects(new AABB(opened));
 		if (through && Terrain.isDoor(state) && state.getValue(BlockStateProperties.OPEN) && opened.closerToCenterThan(player.getEyePosition(), 3.5)) {
 			// Still on this side.
-			if (index < path.size() && path.subList(index, path.size()).stream().anyMatch(step -> step.pos().equals(opened) || step.pos().above().equals(opened))) return false;
+			if (!guided && index < path.size() && path.subList(index, path.size()).stream().anyMatch(step -> step.pos().equals(opened) || step.pos().above().equals(opened))) return false;
 			BlockHitResult seen = Sight.see(player.getEyePosition(), opened);
 			if (seen != null) {
 				body.look(seen.getLocation());

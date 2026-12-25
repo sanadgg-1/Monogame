@@ -78,6 +78,15 @@ final class RunScreen extends TrackerScreen {
 				config.save();
 			}));
 		}
+		String finder = GrindWorker.pathFinder();
+		rows.add(new Row("Finds the way", switch (finder) {
+			case "Baritone" -> "Baritone does the longer ways, without breaking or placing blocks. Click for the built-in one";
+			case "wrong Baritone" -> "Other mods can't use this Baritone. Take the file called baritone-api-fabric instead";
+			default -> GrindWorker.config().baritone ? "Works better with Baritone: put baritone-api-fabric for 26.3 into your mods folder" : "Click to let Baritone do the longer ways, if you have it";
+		}, finder, finder.equals("Baritone") ? GREEN : YELLOW, click -> {
+			GrindWorker.config().baritone = !GrindWorker.config().baritone;
+			GrindWorker.config().save();
+		}));
 		rows.add(toggle("Wait for restocks", "Waits for sold out villagers and for trees when nothing else is left to do", config.waits, () -> config.waits = !config.waits));
 		rows.add(toggle("XP before waiting", "Finishes the gear it has all books for before it waits. Off leaves the XP farm and the anvil for the very end", config.xpBeforeWaiting, () -> config.xpBeforeWaiting = !config.xpBeforeWaiting));
 		rows.add(new Row("Size of the hall", "Uses villagers up to this many blocks from the middle. Click for more, right-click for less", config.hallRange + " blocks", WHITE, click -> {

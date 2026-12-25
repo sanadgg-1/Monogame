@@ -16,6 +16,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
 
 /** The villagers of the hall: who sells what for how much, and who can't be used. */
 final class Sellers {
@@ -40,12 +43,21 @@ final class Sellers {
 	/** Someone who asks for more than this many times the lowest price has to wait until the cheap one is back. */
 	private static final double MUCH_MORE = 2;
 
+	private static final String FLETCHER = "minecraft:fletcher";
+	/** Until somebody has looked, a fletcher gives an emerald for this many sticks, 16 times. */
+	static final int USUAL_STICKS = 32;
+	private static final int USUAL_USES = 16;
+
 	private final Tracker tracker;
 	private final BlockPos middle;
 	private final int range;
 	private final String dimension = Minecraft.getInstance().level.dimension().identifier().toString();
 	/** Those that can't be used, with the reason. */
 	private final Map<UUID, String> out = new HashMap<>();
+	/** Fletchers whose trades nobody has opened yet. */
+	private final Map<UUID, Trader> likely = new HashMap<>();
+	/** Whether the plan may only count on villagers that were seen here. */
+	private boolean seen;
 	/** Those to leave alone for a while. */
 	private final Predicate<UUID> resting;
 
@@ -60,9 +72,51 @@ final class Sellers {
 		return "the " + trader.displayName().toLowerCase(java.util.Locale.ROOT) + " at " + trader.pos.toShortString();
 	}
 
-	/** Lets the plan use only the villagers here. */
+	/** Lets the plan use only the villagers here, or usual ones and prices as long as nobody was seen. */
 	void tellPlan() {
-		tracker.tradeOnlyWith(this::isUsable);
+		tracker.tradeOnlyWith(seen ? this::isUsable : null, likely.values().stream().filter(this::isUsable).toList());
+	}
+
+	/** Whether the trades of anyone here are known from today or earlier. */
+	boolean knowsAnyone() {
+		return tracker.traders().all().stream().anyMatch(this::isUsable);
+	}
+
+	/** Looks who is there now. @param been whether the player has been here in this run */
+	void look(boolean been) {
+		boolean changed = likely.keySet().removeIf(id -> tracker.traders().get(id) != null || out.containsKey(id));
+		for (Villager villager : nearby()) {
+			if (!isFletcher(villager) || tracker.traders().get(villager.getUUID()) != null || out.containsKey(villager.getUUID())) continue;
+			Trader before = likely.get(villager.getUUID());
+			if (before != null) {
+				before.pos = villager.blockPosition();
+				continue;
+			}
+			Offer sticks = new Offer(new ItemStack(Items.STICK, USUAL_STICKS), ItemStack.EMPTY, new ItemStack(Items.EMERALD), 0, USUAL_USES);
+			likely.put(villager.getUUID(), Trader.likely(villager.getUUID(), dimension, villager.blockPosition(), FLETCHER, villager.getVillagerData().level(), List.of(sticks)));
+			changed = true;
+		}
+		boolean now = been || knowsAnyone();
+		if (!changed && now == seen) return;
+		seen = now;
+		tellPlan();
+	}
+
+	/** Whether its trades are only a guess so far. */
+	boolean isLikely(Trader trader) {
+		return likely.containsKey(trader.id);
+	}
+
+	private static boolean isFletcher(Villager villager) {
+		return villager.getVillagerData().profession().is(VillagerProfession.FLETCHER);
+	}
+
+	/** Grown villagers with a job in the hall. */
+	private List<Villager> nearby() {
+		return Minecraft.getInstance().level.getEntitiesOfClass(Villager.class, new AABB(middle).inflate(range), villager -> {
+			var profession = villager.getVillagerData().profession();
+			return villager.isAlive() && !villager.isBaby() && !profession.is(VillagerProfession.NONE) && !profession.is(VillagerProfession.NITWIT) && villager.blockPosition().closerThan(middle, range);
+		});
 	}
 
 	private boolean isUsable(Trader trader) {
@@ -79,19 +133,18 @@ final class Sellers {
 	}
 
 	Stream<Trader> all() {
-		return tracker.traders().all().stream().filter(this::isUsable);
+		return Stream.concat(tracker.traders().all().stream(), likely.values().stream()).filter(this::isUsable);
 	}
 
-	/** The nearest villager whose trades are not known, or have changed since, or null. */
+	/** The nearest villager whose trades are not known, or have changed since, or null. Fletchers can wait until there is something to sell. */
 	Villager unknown(Predicate<UUID> skip) {
-		Minecraft client = Minecraft.getInstance();
-		return client.level.getEntitiesOfClass(Villager.class, new net.minecraft.world.phys.AABB(middle).inflate(range), villager -> {
+		return nearby().stream().filter(villager -> {
+			if (villager.isSleeping() || out.containsKey(villager.getUUID()) || skip.test(villager.getUUID())) return false;
 			var data = villager.getVillagerData();
-			if (!villager.isAlive() || villager.isBaby() || villager.isSleeping() || data.profession().is(VillagerProfession.NONE) || data.profession().is(VillagerProfession.NITWIT)) return false;
-			if (!villager.blockPosition().closerThan(middle, range) || out.containsKey(villager.getUUID()) || skip.test(villager.getUUID())) return false;
 			Trader known = tracker.traders().get(villager.getUUID());
-			return known == null || data.level() > known.level || !data.profession().unwrapKey().map(key -> key.identifier().toString()).orElse("").equals(known.profession);
-		}).stream().min(Comparator.comparingDouble(client.player::distanceToSqr)).orElse(null);
+			if (known == null) return !isFletcher(villager);
+			return data.level() > known.level || !data.profession().unwrapKey().map(key -> key.identifier().toString()).orElse("").equals(known.profession);
+		}).min(Comparator.comparingDouble(Minecraft.getInstance().player::distanceToSqr)).orElse(null);
 	}
 
 	/** Everyone with a trade for this step, cheapest first and then the nearest. */
