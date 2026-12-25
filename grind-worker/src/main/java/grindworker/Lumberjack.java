@@ -256,6 +256,12 @@ public final class Lumberjack extends Job {
 	protected void tick() {
 		// It plants by itself.
 		hold(HOLD_NANOS);
+		if (Pulse.isStalled() && !tower.isBusy()) {
+			// Nothing can fall, drop or be cut as long as the server hangs, so all of the waiting starts anew after it.
+			waited = 0;
+			if (isStillFalling()) fallsUntil = age + REACT_TICKS;
+			return;
+		}
 		age++;
 		watchOthers();
 		switch (phase) {
@@ -303,7 +309,6 @@ public final class Lumberjack extends Job {
 
 	/** Whether a plugin may still drop some of the logs. It can also put them into the bag. */
 	private boolean isMoreToCome() {
-		if (Pulse.isStalled()) waited = 0;
 		return !byHand && hands.count(stack -> stack.is(ItemTags.LOGS)) < due && ++waited <= SHOW_UP_TICKS;
 	}
 
@@ -511,7 +516,7 @@ public final class Lumberjack extends Job {
 	private void watchOthers() {
 		if (!reacted && before == 0 || age % WATCH_TICKS != 0) return;
 		int now = standingOthers();
-		if (now < others || isStillFalling() && Pulse.isStalled()) fallsUntil = age + REACT_TICKS;
+		if (now < others) fallsUntil = age + REACT_TICKS;
 		others = now;
 	}
 
@@ -719,7 +724,7 @@ public final class Lumberjack extends Job {
 			// Some plugins take the tree down bit by bit.
 			int now = standing();
 			boolean reacts = now < before;
-			if (reacts || Pulse.isStalled()) waited = 0;
+			if (reacts) waited = 0;
 			before = now;
 			fell |= reacts;
 			reacted |= reacts;
@@ -727,7 +732,7 @@ public final class Lumberjack extends Job {
 			before = 0;
 			if (!fell) {
 				standing++;
-				GrindWorker.LOGGER.info("The server left {} logs of the tree at {} standing, so they are cut one by one", left.size(), base.getFirst().toShortString());
+				GrindWorker.LOGGER.info("The server left {} logs of the tree at {} standing, so they are cut one by one ({})", left.size(), base.getFirst().toShortString(), Pulse.describe());
 				byHand = true;
 				return;
 			}
@@ -769,6 +774,7 @@ public final class Lumberjack extends Job {
 			collectNow();
 			return;
 		}
+		GrindWorker.LOGGER.info("The lowest of {} logs, at {}, is out of reach from {}, so they are cut one by one ({})", left.size(), lowest.toShortString(), player().position(), Pulse.describe());
 		byHand = true;
 		climbs = true;
 	}

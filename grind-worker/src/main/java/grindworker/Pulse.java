@@ -1,25 +1,41 @@
 package grindworker;
 
-/** Tells when the server hangs. It sends the time once a second, so nothing that takes it a moment longer means anything then. */
-public final class Pulse {
-	private static final long LATE = 1_500_000_000L;
-	/** Such a server just does not send the time. */
-	private static final long MOST = 20_000_000_000L;
+import java.util.Arrays;
 
+/** Tells when the server hangs. It sends the time every 20 ticks, so it should be heard from that often. */
+public final class Pulse {
+	private static final long SECOND = 1_000_000_000L;
+	/** Such a server just does not send the time regularly. */
+	private static final long RARE = 5 * SECOND;
+	private static final long MOST = 20 * SECOND;
+
+	/** The last waits between two of them. One late one says nothing about the others, as a server often lags before it hangs. */
+	private static final long[] WAITS = new long[10];
+	private static int next;
 	private static long last;
-	private static long interval = Long.MAX_VALUE;
+
+	static {
+		Arrays.fill(WAITS, Long.MAX_VALUE);
+	}
 
 	private Pulse() {}
 
 	public static void onTime() {
 		long now = System.nanoTime();
-		interval = now - last;
+		WAITS[next] = last == 0 ? Long.MAX_VALUE : now - last;
+		next = (next + 1) % WAITS.length;
 		last = now;
 	}
 
 	/** Whether the server has stopped answering, although it did until just now. */
 	public static boolean isStalled() {
+		long usual = Math.max(SECOND, Arrays.stream(WAITS).min().orElseThrow());
 		long since = System.nanoTime() - last;
-		return interval <= LATE && since > LATE && since < MOST;
+		return usual < RARE && since > usual * 3 / 2 && since < MOST;
+	}
+
+	/** For the log. */
+	static String describe() {
+		return "last heard from the server " + (System.nanoTime() - last) / 1_000_000 + " ms ago, before that after " + WAITS[(next + WAITS.length - 1) % WAITS.length] / 1_000_000 + " ms";
 	}
 }
