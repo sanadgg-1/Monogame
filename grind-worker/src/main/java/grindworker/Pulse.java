@@ -8,6 +8,8 @@ public final class Pulse {
 	/** Such a server just does not send the time regularly. */
 	private static final long RARE = 5 * SECOND;
 	private static final long MOST = 20 * SECOND;
+	/** Shorter ones are not worth a line in the log. */
+	private static final long LONG = 3 * SECOND;
 
 	/** The last waits between two of them. One late one says nothing about the others, as a server often lags before it hangs. */
 	private static final long[] WAITS = new long[10];
@@ -22,6 +24,7 @@ public final class Pulse {
 
 	public static void onTime() {
 		long now = System.nanoTime();
+		if (usual() < RARE && now - last > LONG && GrindWorker.worker().isBusy()) GrindWorker.LOGGER.info("The server hung for {} s", (now - last) / SECOND);
 		WAITS[next] = last == 0 ? Long.MAX_VALUE : now - last;
 		next = (next + 1) % WAITS.length;
 		last = now;
@@ -29,9 +32,13 @@ public final class Pulse {
 
 	/** Whether the server has stopped answering, although it did until just now. */
 	public static boolean isStalled() {
-		long usual = Math.max(SECOND, Arrays.stream(WAITS).min().orElseThrow());
+		long usual = usual();
 		long since = System.nanoTime() - last;
 		return usual < RARE && since > usual * 3 / 2 && since < MOST;
+	}
+
+	private static long usual() {
+		return Math.max(SECOND, Arrays.stream(WAITS).min().orElseThrow());
 	}
 
 	/** For the log. */

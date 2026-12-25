@@ -279,6 +279,7 @@ public final class PaneClientTest extends RunTest {
 		context.waitTicks(80);
 		check("no emerald is lost when the server hangs", () -> emeralds() >= 128 + says);
 		check("leaves nobody out because of it", () -> !context.computeOnClient(client -> PartHelp.log()).contains("< FAILED"));
+		check("the log says that the server hung", () -> context.computeOnClient(client -> PartHelp.log()).contains("The server hung for"));
 	}
 
 	/** A narrow corridor with everyone in a cell, the crafting table in the wall, and villagers that restock as they do without any plugin. */
