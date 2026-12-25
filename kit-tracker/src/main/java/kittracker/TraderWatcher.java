@@ -1,5 +1,7 @@
 package kittracker;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +26,9 @@ final class TraderWatcher {
 	/** Villagers can show up a few seconds after the ground they stand on. */
 	private static final int CHECKS_UNTIL_GONE = 6;
 	private static final int MOVED_BLOCKS = 2;
+	/** The game never lets a villager restock three times within this many ticks. */
+	private static final int QUICK_RESTOCKS = 3;
+	private static final int QUICK_TICKS = 2_000;
 
 	private final Tracker tracker;
 	private Villager clicked;
@@ -36,6 +41,8 @@ final class TraderWatcher {
 	private int closedAt;
 	private int ticks;
 	private final Map<UUID, Integer> missing = new HashMap<>();
+	/** When each villager was last seen with fresh stock, in game time. */
+	private final Map<UUID, Deque<Long>> fresh = new HashMap<>();
 
 	TraderWatcher(Tracker tracker) {
 		this.tracker = tracker;
@@ -74,23 +81,35 @@ final class TraderWatcher {
 	}
 
 	/** Compares the trades with what they were when the player closed them the last time. */
-	private static Restock lookAtStock(Trader before, MerchantMenu menu) {
+	private Restock lookAtStock(Trader before, MerchantMenu menu) {
 		Restock.Time now = GameTime.now();
 		if (before == null) return new Restock(now.game(), now.day(), now.dayTick(), 0);
 		boolean restocked = false;
 		boolean stillSoldOut = false;
+		boolean neverRestocks = false;
 		for (int i = 0; i < Math.min(before.offers.size(), menu.getOffers().size()); i++) {
 			Offer old = before.offers.get(i);
 			Offer offer = Offer.of(menu.getOffers().get(i));
 			if (!ItemStack.isSameItemSameComponents(old.gives(), offer.gives())) continue;
 			restocked |= offer.uses() < old.uses();
 			stillSoldOut |= offer.soldOut();
+			neverRestocks |= offer.soldOut() && old.soldOut() && old.maxUses() > 0;
 		}
+		if (restocked) noteFresh(before.id, now.game());
+		else if (neverRestocks) tracker.traders().setEndless(false);
 		int times = before.restock.timesBy(now);
 		if (restocked) return new Restock(now.game(), now.day(), now.dayTick(), times + 1);
 		if (!stillSoldOut) return new Restock(now.game(), now.day(), now.dayTick(), times);
 		// It should be back by now. So it had restocked more often than the player saw, or cannot get to its workstation.
 		return before.restocksIn() > 0 ? before.restock : new Restock(before.restock.soldOutAt(), before.restock.day(), before.restock.dayTick(), before.restock.times() + 1);
+	}
+
+	/** Notices servers on which villagers restock at once. */
+	private void noteFresh(UUID id, long now) {
+		Deque<Long> times = fresh.computeIfAbsent(id, any -> new ArrayDeque<>());
+		times.add(now);
+		while (times.size() > QUICK_RESTOCKS) times.remove();
+		if (times.size() == QUICK_RESTOCKS && now >= times.peek() && now - times.peek() < QUICK_TICKS) tracker.traders().setEndless(true);
 	}
 
 	/** Saves the open villager, if any. */

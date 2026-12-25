@@ -127,7 +127,21 @@ public final class Approach {
 	private boolean refused;
 
 	Approach(Walker walker, Body body, Entity entity) {
-		this(walker, body, new Target() {
+		this(walker, body, of(entity));
+	}
+
+	/** Only places from where both can be clicked. */
+	Approach(Walker walker, Body body, Entity entity, BlockPos block) {
+		this(walker, body, both(of(entity), of(block)));
+	}
+
+	/** @param blocks any of them will do, such as both halves of a chest */
+	Approach(Walker walker, Body body, BlockPos... blocks) {
+		this(walker, body, of(blocks));
+	}
+
+	private static Target of(Entity entity) {
+		return new Target() {
 			@Override
 			public AABB box() {
 				return entity.getBoundingBox();
@@ -162,12 +176,11 @@ public final class Approach {
 			public boolean isAlive() {
 				return true;
 			}
-		});
+		};
 	}
 
-	/** @param blocks any of them will do, such as both halves of a chest */
-	Approach(Walker walker, Body body, BlockPos... blocks) {
-		this(walker, body, new Target() {
+	private static Target of(BlockPos... blocks) {
+		return new Target() {
 			@Override
 			public AABB box() {
 				return Arrays.stream(blocks).map(AABB::new).reduce(AABB::minmax).orElseThrow();
@@ -202,7 +215,46 @@ public final class Approach {
 			public boolean isAlive() {
 				return false;
 			}
-		});
+		};
+	}
+
+	private static Target both(Target one, Target other) {
+		return new Target() {
+			@Override
+			public AABB box() {
+				return one.box();
+			}
+
+			@Override
+			public BlockPos pos() {
+				return one.pos();
+			}
+
+			@Override
+			public double reach() {
+				return one.reach();
+			}
+
+			@Override
+			public boolean sees(Vec3 eyes) {
+				return one.sees(eyes) && other.sees(eyes);
+			}
+
+			@Override
+			public boolean isIn(BlockPos feet) {
+				return one.isIn(feet) || other.isIn(feet);
+			}
+
+			@Override
+			public String inTheWay(Vec3 eyes) {
+				return one.inTheWay(eyes);
+			}
+
+			@Override
+			public boolean isAlive() {
+				return one.isAlive();
+			}
+		};
 	}
 
 	private Approach(Walker walker, Body body, Target target) {

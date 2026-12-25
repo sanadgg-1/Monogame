@@ -16,6 +16,8 @@ final class Pace {
 	private static final double TRUST = 150;
 	private static final double FASTEST = 0.4;
 	private static final double SLOWEST = 12;
+	/** Seconds for an emerald made with glass panes. */
+	static final double EMERALD = 0.5;
 	private static final double LOG_BY_PLUGIN = 0.2;
 	private static final double LOG_BY_HAND = 0.9;
 	private static final double SHELF = 1.2;
@@ -113,6 +115,7 @@ final class Pace {
 		return switch (step.method().kind()) {
 			case GATHER -> {
 				if (output.equals(Keys.XP)) yield step.missing() / XP_PER_SECOND;
+				if (output.equals(Keys.EMERALD)) yield step.missing() * EMERALD;
 				if (tracker.methods().members("#minecraft:logs").contains(output)) yield step.missing() * (plugin ? LOG_BY_PLUGIN : LOG_BY_HAND);
 				yield step.method().inputs().containsKey("minecraft:bookshelf") ? step.times() * SHELF : 0;
 			}

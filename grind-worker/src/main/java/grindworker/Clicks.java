@@ -1,6 +1,7 @@
 package grindworker;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.HashedStack;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
@@ -16,6 +17,7 @@ import net.minecraft.world.inventory.Slot;
  */
 public final class Clicks {
 	private static final int LEFT = 0;
+	private static final int ALL = 1;
 	private static final int SYNC_TIMEOUT = 100;
 
 	/** Goes up when the server sends everything in the open container. */
@@ -60,6 +62,24 @@ public final class Clicks {
 	/** Shift-click: moves the stack to the other side. */
 	public void move(Slot slot) {
 		click(slot.index, LEFT, ContainerInput.QUICK_MOVE);
+	}
+
+	/** Picks up what is in this slot, or puts down what is held. */
+	public void pick(Slot slot) {
+		click(slot.index, LEFT, ContainerInput.PICKUP);
+	}
+
+	/** Ctrl+Q: throws all of it on the ground. From the result of a crafting table that is everything the grid is enough for. */
+	public void throwAll(Slot slot) {
+		click(slot.index, ALL, ContainerInput.THROW);
+	}
+
+	/** Splits what is held evenly between these slots, like dragging with the left button held. The rest stays in the hand. */
+	public void drag(List<Slot> slots) {
+		int type = AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE;
+		click(AbstractContainerMenu.SLOT_CLICKED_OUTSIDE, AbstractContainerMenu.getQuickcraftMask(AbstractContainerMenu.QUICKCRAFT_HEADER_START, type), ContainerInput.QUICK_CRAFT);
+		for (Slot slot : slots) click(slot.index, AbstractContainerMenu.getQuickcraftMask(AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE, type), ContainerInput.QUICK_CRAFT);
+		click(AbstractContainerMenu.SLOT_CLICKED_OUTSIDE, AbstractContainerMenu.getQuickcraftMask(AbstractContainerMenu.QUICKCRAFT_HEADER_END, type), ContainerInput.QUICK_CRAFT);
 	}
 
 	/** Puts what is in this slot into a hotbar slot, and the other way around. */

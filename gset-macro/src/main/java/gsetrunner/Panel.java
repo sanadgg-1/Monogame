@@ -47,7 +47,8 @@ final class Panel {
 		int x = graphics.guiWidth() - WIDTH - MARGIN;
 		int y = MARGIN + effects();
 		Run run = GsetRunner.run();
-		int height = 2 * PADDING + 14 + lines.size() * LINE + (run != null ? 6 : 0);
+		boolean hasBar = run != null && run.macro() != Config.Macro.EMERALDS;
+		int height = 2 * PADDING + 14 + lines.size() * LINE + (hasBar ? 6 : 0);
 		FabricLoader.getInstance().getObjectShare().put(SHARED_HEIGHT, y + height);
 		graphics.fill(x, y, x + WIDTH, y + height, BACK);
 		graphics.outline(x, y, WIDTH, height, EDGE);
@@ -63,7 +64,7 @@ final class Panel {
 			right(graphics, font, line.value(), right, top, line.color());
 			top += LINE;
 		}
-		if (run == null) return;
+		if (!hasBar) return;
 		int bar = WIDTH - 2 * PADDING;
 		graphics.fill(left, top + 1, left + bar, top + 4, EDGE);
 		graphics.fill(left, top + 1, left + (int) (bar * (run.pace() == null ? 0 : run.pace().progress())), top + 4, ACCENT);
@@ -96,6 +97,17 @@ final class Panel {
 		lines.add(new Line("Stage", run.stage(), TEXT));
 		wrap(lines, run.doing(), TEXT);
 		if (run.stage().equals("Index")) lines.add(new Line("Villagers", run.villagers().known() + " / " + run.villagers().all(), TEXT));
+		if (run.usesPanes() && (run.panes().rounds() > 0 || run.macro() == Config.Macro.EMERALDS)) {
+			lines.add(new Line("From glass panes", "+" + run.panes().shown(), ACCENT));
+			if (run.macro() == Config.Macro.EMERALDS) lines.add(new Line("Emeralds per hour", emeraldsPerHour(run), ACCENT));
+			lines.add(new Line("Round", String.valueOf(run.panes().rounds()), TEXT));
+		}
+		if (run.macro() == Config.Macro.EMERALDS) {
+			lines.add(new Line("In the stash", String.valueOf(run.panes().stored()), TEXT));
+			lines.add(new Line("In your bag", String.valueOf(run.emeraldsCarried()), TEXT));
+			if (!run.needsYou().isEmpty()) wrap(lines, "Needs you: " + run.needsYou().getFirst(), WARN);
+			return lines;
+		}
 		Sums sums = run.sums();
 		if (sums != null && sums.needed() > 0) {
 			lines.add(new Line("Emeralds", sums.have() + " / " + sums.needed(), sums.have() >= sums.needed() ? ACCENT : TEXT));
@@ -128,6 +140,13 @@ final class Panel {
 
 	static String capital(String text) {
 		return text.isEmpty() ? text : Character.toUpperCase(text.charAt(0)) + text.substring(1);
+	}
+
+	/** With walking and waiting. Too early in the first round to say anything. */
+	static String emeraldsPerHour(Run run) {
+		double seconds = run.pace() == null ? 0 : run.pace().elapsed();
+		int made = run.panes().shown();
+		return made <= 0 || seconds < 1 ? "..." : "~" + String.format(Locale.ROOT, "%,d", Math.round(made * 3600 / seconds));
 	}
 
 	static String perHour(Pace pace) {

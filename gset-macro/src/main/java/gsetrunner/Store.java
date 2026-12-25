@@ -21,20 +21,32 @@ final class Store extends ChestRound {
 	private final Predicate<ItemStack> item;
 	private int before = -1;
 	private int stored;
+	/** So many of them stay in the bag. */
+	private final int keep;
 	/** Whether the open chest takes anything. Others that somebody sorted only get more of the same. */
 	private boolean mine;
 
 	/** @param place such as "your wood chest" */
 	Store(BlockPos chest, String place, Predicate<ItemStack> item) {
-		this(List.of(chest), place, item);
+		this(List.of(chest), place, item, 0);
+	}
+
+	/** @param keep so many stay in the bag, or a few more because it moves whole stacks */
+	Store(BlockPos chest, String place, Predicate<ItemStack> item, int keep) {
+		this(List.of(chest), place, item, keep);
 	}
 
 	/** @param own chests that take anything, the best one first */
 	Store(List<BlockPos> own, String place, Predicate<ItemStack> item) {
+		this(own, place, item, 0);
+	}
+
+	private Store(List<BlockPos> own, String place, Predicate<ItemStack> item, int keep) {
 		super(own);
 		this.own = List.copyOf(own);
 		this.place = place;
 		this.item = item;
+		this.keep = keep;
 	}
 
 	/** The chests next to the main one, nearest first. Only known once the player is there. */
@@ -70,7 +82,13 @@ final class Store extends ChestRound {
 
 	@Override
 	boolean isEnough() {
-		return carried() == 0;
+		if (keep == 0) return carried() == 0;
+		int carried = carried();
+		for (int i = 0; i < 36; i++) {
+			ItemStack stack = player().getInventory().getItem(i);
+			if (!Hands.isLocked(i) && isMovable(stack) && carried - stack.getCount() >= keep) return false;
+		}
+		return true;
 	}
 
 	@Override
@@ -85,6 +103,7 @@ final class Store extends ChestRound {
 			ItemStack stack = slot.getItem();
 			if (!isMovable(stack) || Hands.isLocked(slot.getContainerSlot()) || !Chests.hasRoom(inside, stack)) continue;
 			if (!mine && inside.stream().noneMatch(there -> there.getItem().is(stack.getItem()))) continue;
+			if (keep > 0 && carried() - stack.getCount() < keep) continue;
 			if (!clicks.ready()) return false;
 			clicks.move(slot);
 		}
@@ -99,7 +118,7 @@ final class Store extends ChestRound {
 
 	@Override
 	void finish() {
-		if (carried() == 0) done(count(stored, "item", "items") + " stored");
+		if (isEnough()) done(count(stored, "item", "items") + " stored");
 		else if (stored > 0) done("only " + count(stored, "item", "items") + " fit in " + place);
 		else fail(problem.isEmpty() ? place + " is full" : problem);
 	}

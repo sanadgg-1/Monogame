@@ -1,11 +1,16 @@
 package gsetrunner;
 
+import com.mojang.blaze3d.Blaze3D;
 import com.mojang.blaze3d.platform.InputConstants;
 import grindworker.Chests;
 import grindworker.Field;
 import grindworker.GrindWorker;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import kittracker.KitTracker;
@@ -26,13 +31,14 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
 /** The menu: pages on the left, and what belongs to the chosen one on the right. */
 final class MacroScreen extends Screen {
 	enum Page {
-		MACRO("Macro"), EMERALDS("Emeralds"), PLACES("Places"), VILLAGERS("Villagers"), SETTINGS("Settings");
+		MACRO("Macro"), EMERALDS("Emeralds"), PLACES("Places"), VILLAGERS("Villagers"), SETTINGS("Settings"), LOG("Log");
 
 		final String title;
 
@@ -51,6 +57,7 @@ final class MacroScreen extends Screen {
 	private static final int HELP_LINE = 9;
 	private static final int GAP = 3;
 	private static final int HELP_LINES = 3;
+	private static final int LOG_LINES = 60;
 	private static final int SCROLL_STEP = 20;
 	private static final int REFRESH_TICKS = 10;
 	private static final int FIELD_SEARCH = 48;
@@ -87,6 +94,8 @@ final class MacroScreen extends Screen {
 	private int ticks;
 	/** What a click could not do. */
 	private String problem = "";
+	/** Whether the log is in the clipboard now. */
+	private boolean copied;
 	/** A rectangle of podzol in sight, or null. */
 	private Field field;
 	private List<BlockPos> barrels = List.of();
@@ -111,7 +120,7 @@ final class MacroScreen extends Screen {
 		field = trees == null ? Field.near(minecraft.level, minecraft.player.blockPosition(), FIELD_SEARCH)
 				: minecraft.level.isLoaded(trees.pos()) ? Field.near(minecraft.level, trees.pos(), GrindWorker.config().treeRange) : null;
 		List<BlockPos> others = new ArrayList<>();
-		for (Spot spot : List.of(Spot.WOOD, Spot.STASH)) if (places.containsKey(spot)) others.add(places.get(spot).pos());
+		for (Spot spot : List.of(Spot.WOOD, Spot.EMERALDS, Spot.STASH)) if (places.containsKey(spot)) others.add(places.get(spot).pos());
 		barrels = places.containsKey(Spot.WORKSHOP) ? new Depot(places.get(Spot.WORKSHOP).pos(), others).chests() : List.of();
 	}
 
@@ -147,6 +156,7 @@ final class MacroScreen extends Screen {
 			case PLACES -> places();
 			case VILLAGERS -> villagers();
 			case SETTINGS -> settings();
+			case LOG -> log();
 		};
 	}
 
@@ -168,7 +178,18 @@ final class MacroScreen extends Screen {
 		HandIndex index = GsetRunner.handIndex();
 		String missing = GsetRunner.whyNoBaritone();
 		if (missing != null) rows.add(info("Path finder", missing, "", BAD));
-		if (run != null) {
+		for (Config.Macro macro : Config.Macro.values()) {
+			String help = switch (macro) {
+				case EMERALDS -> "Buys glass, makes panes and trades them back, until you stop it. Needs an emerald stash and cured villagers";
+				case GSETS -> "Buys everything for the kits with your emerald stash. XP comes from trading more panes";
+				case BOTH -> "Gets the emeralds first, " + (config.panes ? "with glass panes" : "with wood") + ", then makes the kits";
+			};
+			rows.add(mode(macro.title, help, config.macro == macro, () -> config.macro = macro));
+		}
+		if (run != null && run.macro() == Config.Macro.EMERALDS) {
+			rows.add(info(run.stage(), Panel.capital(run.doing()), "round " + run.panes().rounds(), Panel.TEXT));
+			rows.add(info("Emeralds per hour", "+" + run.panes().shown() + " so far", Panel.emeraldsPerHour(run), Panel.ACCENT));
+		} else if (run != null) {
 			rows.add(info(run.stage(), Panel.capital(run.doing()), Panel.timeLeft(run.pace()), Panel.TEXT));
 			rows.add(info("Gsets per hour", "From how fast it went so far, with walking and waiting", Panel.perHour(run.pace()), Panel.ACCENT));
 		} else if (index != null) {
@@ -177,6 +198,7 @@ final class MacroScreen extends Screen {
 			rows.add(info("Last time", GrindWorker.worker().lastResult().substring(Run.NAME.length()).replaceFirst("^:? ?", ""), "", Panel.TEXT));
 		}
 		for (String line : GsetRunner.needsYou()) rows.add(info("Needs you", line, "", Panel.WARN));
+		if (config.macro == Config.Macro.EMERALDS) return rows;
 		KitPlan plan = tracker.plan();
 		rows.add(new Row("How many gsets", "Of the kit " + tracker.kit().name + ". Click for one more, right-click for one less", plan.complete() + " / " + tracker.kit().wanted, Panel.TEXT, null, click -> {
 			tracker.kit().wanted = Math.max(1, tracker.kit().wanted + (isRightClick(click) ? -1 : 1));
@@ -196,23 +218,73 @@ final class MacroScreen extends Screen {
 
 	private List<Row> emeralds() {
 		boolean plugin = GrindWorker.config().treePlugin;
+		boolean trees = !config.usesPanes();
 		List<Row> rows = new ArrayList<>();
-		rows.add(mode("Trees, vanilla", "Cuts every log of a tree", !plugin, () -> GrindWorker.config().treePlugin = false));
-		rows.add(mode("Trees, insta mine", "For servers where the whole tree comes down: cuts one log, fills the rectangle with saplings and collects the logs", plugin, () -> GrindWorker.config().treePlugin = true));
-		rows.add(new Row("Cured cartographers", "Glass panes for emeralds. Not built yet", "later", OFF, null, null));
+		rows.add(mode("Glass panes", "Glass from a librarian, panes at the crafting table next to your cartographer, and more emeralds back", !trees, () -> config.panes = true));
+		rows.add(mode("Trees, vanilla", "Cuts every log of a tree", trees && !plugin, () -> trees(false)));
+		rows.add(mode("Trees, insta mine", "For servers where the whole tree comes down: cuts one log, fills the rectangle with saplings and collects the logs", trees && plugin, () -> trees(true)));
 		Run run = GsetRunner.run();
-		Sums sums = run != null && run.sums() != null ? run.sums() : Sums.of(tracker.plan(), tracker, Sums.logsMissing(tracker.plan(), tracker));
+		if (!trees) paneRows(rows, run);
+		if (config.macro == Config.Macro.EMERALDS) return rows;
+		Sums sums = run != null && run.sums() != null ? run.sums() : Sums.of(tracker.plan(), tracker, Sums.logsMissing(tracker.plan(), tracker), 0);
 		String prices = run != null || tracker.usesRealTrades() ? "With the prices of your villagers" : "With usual prices, until your villagers are known";
 		rows.add(info("The kits take", prices, sums.needed() + " emeralds", Panel.TEXT));
 		rows.add(info("You have", "In your bag and your chests", sums.have() + " emeralds", sums.have() >= sums.needed() ? Panel.ACCENT : Panel.TEXT));
+		if (!trees) return rows;
 		rows.add(info("Your wood brings", sums.price() == 0 ? "Nothing has to be sold" : "At " + Math.round(sums.price()) + " sticks for an emerald", sums.wood() + " emeralds", Panel.TEXT));
 		rows.add(info("Still to chop", sums.logs() == 0 ? "What is there is enough" : "Only what is missing", sums.logs() + " logs", sums.logs() == 0 ? Panel.ACCENT : Panel.WARN));
+		return rows;
+	}
+
+	/** Only {@link Config.Macro#BOTH} can do with wood. */
+	private void trees(boolean plugin) {
+		GrindWorker.config().treePlugin = plugin;
+		config.panes = false;
+		config.macro = Config.Macro.BOTH;
+	}
+
+	/** What the glass panes bring with the prices here. */
+	private void paneRows(List<Row> rows, Run run) {
+		Config.Place hall = places.get(Spot.VILLAGERS);
+		Sellers sellers = run != null && run.sellers() != null ? run.sellers() : new Sellers(tracker, hall == null ? minecraft.player.blockPosition() : hall.pos(), config.hallRange, Sellers::isForPanes, id -> false);
+		var glass = sellers.trading(Items.EMERALD, Items.GLASS);
+		var panes = sellers.trading(Items.GLASS_PANE, Items.EMERALD);
+		rows.add(info("Glass", glass.isEmpty() ? "Nobody whose trades are known sells it. A librarian does from journeyman on" : "From " + glass.size() + (glass.size() == 1 ? " librarian" : " librarians"),
+				glass.isEmpty() ? "none" : Math.round(1 / glass.getFirst().price()) + " for an emerald", glass.isEmpty() ? BAD : Panel.TEXT));
+		rows.add(info("Glass panes", panes.isEmpty() ? "Nobody whose trades are known buys them. A cartographer does from apprentice on" : "To " + panes.size() + (panes.size() == 1 ? " cartographer" : " cartographers"),
+				panes.isEmpty() ? "none" : Math.round(panes.getFirst().price()) + " for an emerald", panes.isEmpty() ? BAD : Panel.TEXT));
+		double factor = Panes.factor(sellers);
+		if (factor > 0) rows.add(info("One emerald becomes", factor > 1 ? "With the best prices here" : "That is a loss. Cure your cartographers first, then click Index again on the Villagers page", String.format(Locale.ROOT, "%.1f", factor), factor > 1 ? Panel.ACCENT : BAD));
+	}
+
+	/** Everything to find out what went wrong. */
+	private List<Row> log() {
+		List<Row> rows = new ArrayList<>();
+		Path latest = Journal.latest();
+		rows.add(new Row("Copy the log", latest == null ? "There is none yet. It begins with the next start" : "Copies all of it, to paste it wherever you want to send it", copied ? "copied" : latest == null ? "" : "copy", Panel.ACCENT, null, click -> {
+			String text = Journal.text();
+			if (text == null) problem = "There is no log yet";
+			else minecraft.keyboardHandler.setClipboard(text);
+			copied = text != null;
+		}));
+		rows.add(new Row("Open the folder", "One file for each of the last 10 runs" + (latest == null ? "" : ". The newest is " + latest.getFileName()), "open", Panel.ACCENT, null, click -> {
+			try {
+				Files.createDirectories(Journal.folder());
+				Blaze3D.openPath(Journal.folder());
+			} catch (IOException e) {
+				problem = "The folder can't be opened";
+			}
+		}));
+		rows.add(toggle("Write a log", "Every step, trade, count and error of a run. Without your name, the server and where your base is", config.log, () -> config.log = !config.log));
+		List<String> last = Journal.last();
+		if (!last.isEmpty()) rows.add(info("The last lines", String.join("\n", last), "", Panel.TEXT));
 		return rows;
 	}
 
 	private Row mode(String name, String help, boolean chosen, Runnable choose) {
 		return new Row(name, help, chosen ? "chosen" : "", Panel.ACCENT, null, click -> {
 			choose.run();
+			config.save();
 			GrindWorker.config().save();
 		});
 	}
@@ -221,15 +293,16 @@ final class MacroScreen extends Screen {
 		List<Row> rows = new ArrayList<>();
 		for (Spot spot : Spot.values()) {
 			Config.Place place = places.get(spot);
-			if (spot == Spot.TREES && place == null && field != null) {
+			if (spot == Spot.TREES && place == null && field != null && isUsed(spot)) {
 				BlockPos beside = field.corner().offset(-1, 0, -1);
 				rows.add(new Row(spot.title, "There is a rectangle of " + field.describe() + " podzol in sight. Click if these trees are yours", "use " + field.corner().toShortString(), Panel.WARN, null, click -> put(spot, beside)));
 				continue;
 			}
+			if (place == null && !isUsed(spot)) continue;
 			String help = place == null ? spot.help : (spot.isChest() ? "Click to change it to the chest you look at" : "Click to change it to where you stand") + ". Right-click to forget";
 			if (spot == Spot.TREES && field != null) help = field.describe() + " podzol, which takes " + field.size() + " saplings. Right-click to forget";
 			if (spot == Spot.WORKSHOP && place != null) help = barrels.isEmpty() ? "Place a few barrels here. Books and gear wait there while it chops" : barrels.size() + (barrels.size() == 1 ? " barrel" : " barrels") + " for books and gear. Right-click to forget";
-			rows.add(new Row(spot.title, help, place == null ? "set here" : place.pos().toShortString(), place == null ? spot == Spot.VILLAGERS ? BAD : Panel.WARN : spot == Spot.WORKSHOP && barrels.isEmpty() ? Panel.WARN : Panel.ACCENT, null, click -> {
+			rows.add(new Row(spot.title, help, place == null ? "set here" : place.pos().toShortString(), place == null ? spot == Spot.VILLAGERS || spot == Spot.EMERALDS ? BAD : Panel.WARN : spot == Spot.WORKSHOP && barrels.isEmpty() ? Panel.WARN : Panel.ACCENT, null, click -> {
 				if (isRightClick(click)) places.remove(spot);
 				else set(spot);
 				config.save();
@@ -237,6 +310,16 @@ final class MacroScreen extends Screen {
 			}));
 		}
 		return rows;
+	}
+
+	/** Whether the chosen macro goes there. */
+	private boolean isUsed(Spot spot) {
+		return switch (spot) {
+			case EMERALDS -> config.usesPanes();
+			case TREES, WOOD -> !config.usesPanes();
+			case VILLAGERS -> true;
+			default -> config.macro != Config.Macro.EMERALDS;
+		};
 	}
 
 	private void put(Spot spot, BlockPos pos) {
@@ -292,6 +375,10 @@ final class MacroScreen extends Screen {
 		grindworker.Config worker = GrindWorker.config();
 		List<Row> rows = new ArrayList<>();
 		rows.add(toggle("Box at the top right", "Shows the stage, what it is doing and gsets per hour while the macro is active", config.panel, () -> config.panel = !config.panel));
+		if (config.usesPanes()) {
+			rows.add(toggle("Drop the panes", "Throws them on the ground and sells them from there, so that one round is as big as it can be. Switch it off if your server clears dropped items", config.dropPanes, () -> config.dropPanes = !config.dropPanes));
+			rows.add(toggle("Store emerald blocks", "Packs what the Emeralds macro makes into blocks, so that a chest holds nine times as much. It unpacks what it needs", config.packEmeralds, () -> config.packEmeralds = !config.packEmeralds));
+		}
 		rows.add(toggle("Wait for restocks", "Waits for sold out villagers and for trees when nothing else is left to do", config.waits, () -> config.waits = !config.waits));
 		rows.add(toggle("XP before waiting", "Finishes the gear it has all books for before it waits. Off leaves the XP farm and the anvil for the very end", config.xpBeforeWaiting, () -> config.xpBeforeWaiting = !config.xpBeforeWaiting));
 		rows.add(toggle("Walk with Baritone", "Off uses the built-in path finder, which gets stuck more easily", worker.baritone, () -> worker.baritone = !worker.baritone));
@@ -361,6 +448,7 @@ final class MacroScreen extends Screen {
 		page = next;
 		scroll = 0;
 		problem = "";
+		copied = false;
 		look();
 	}
 
@@ -395,7 +483,12 @@ final class MacroScreen extends Screen {
 
 	private int height(Row row, int rowWidth) {
 		if (row.help().isEmpty()) return 15;
-		return ROW + HELP_LINE * (Math.min(HELP_LINES, font.split(Component.literal(row.help()), textWidth(row, rowWidth)).size()) - 1);
+		return ROW + HELP_LINE * (Math.min(helpLines(), font.split(Component.literal(row.help()), textWidth(row, rowWidth)).size()) - 1);
+	}
+
+	/** The log is there to be read. */
+	private static int helpLines() {
+		return page == Page.LOG ? LOG_LINES : HELP_LINES;
 	}
 
 	/** What the switch or the text on the right takes. */
@@ -424,7 +517,7 @@ final class MacroScreen extends Screen {
 		int textWidth = textWidth(row, rowWidth);
 		graphics.text(font, shorten(row.name(), textWidth), x + 6, y + (row.help().isEmpty() ? 4 : 3), row.name().equals("Needs you") || row.color() == OFF ? row.color() : Panel.TEXT);
 		List<FormattedCharSequence> help = font.split(Component.literal(row.help()), textWidth);
-		for (int line = 0; line < Math.min(HELP_LINES, help.size()); line++) graphics.text(font, help.get(line), x + 6, y + 13 + line * HELP_LINE, Panel.DIM);
+		for (int line = 0; line < Math.min(helpLines(), help.size()); line++) graphics.text(font, help.get(line), x + 6, y + 13 + line * HELP_LINE, Panel.DIM);
 		if (row.click() != null) zones.add(new Zone(x, Math.max(y, listTop()), rowWidth, Math.min(y + rowHeight, listBottom()) - Math.max(y, listTop()), row.click()));
 	}
 

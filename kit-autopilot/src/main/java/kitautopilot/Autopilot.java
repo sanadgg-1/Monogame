@@ -62,6 +62,11 @@ public final class Autopilot {
 		KitAutopilot.holdsSticks = hold;
 	}
 
+	/** Leaves everything that opens alone, because another mod is at it. Call again with false when it is done. */
+	public static void pause(boolean pause) {
+		KitAutopilot.paused = pause;
+	}
+
 	/** Buys and sells only what this allows, so that a cheaper villager further on gets the trade. Null lifts it. */
 	public static void onlyTrade(Predicate<Offer> allowed) {
 		KitAutopilot.onlyTrades = allowed;

@@ -23,7 +23,7 @@ import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** The macro: turns a kit into finished gear. Grind Worker walks, Stick Trader sells, Kit Autopilot buys and combines, and all of them are inside this jar. */
+/** The macro: turns emeralds into more emeralds, and a kit into finished gear. Grind Worker walks, Stick Trader sells, Kit Autopilot buys and combines, and all of them are inside this jar. */
 public final class GsetRunner implements ClientModInitializer {
 	static final Logger LOGGER = LoggerFactory.getLogger(Run.NAME);
 
@@ -119,14 +119,14 @@ public final class GsetRunner implements ClientModInitializer {
 
 	/** Starts a run, or goes on with one. It looks at what is there, so it does not matter where the last one stopped. @return why it can't, or null */
 	public static String start() {
-		String off = StickTraderLink.whyOff();
+		String off = config.usesPanes() ? null : StickTraderLink.whyOff();
 		if (off != null) return off;
 		String missing = whyNoBaritone();
 		if (missing != null) return missing;
 		findPlaces();
 		Config.Place hall = places().get(Spot.VILLAGERS);
 		if (config.indexByHand && hall != null) {
-			handIndex = new HandIndex(hall.pos(), config.hallRange);
+			handIndex = new HandIndex(hall.pos(), config.hallRange, config.macro == Config.Macro.EMERALDS ? Sellers::isForPanes : any -> true);
 			if (handIndex.known() < handIndex.all()) return null;
 			endHandIndex();
 		}

@@ -12,17 +12,19 @@ import kittracker.plan.Planner.Step;
  *
  * @param needed emeralds that are still to be spent
  * @param have emeralds in the bag and the chests
+ * @param packed how many of these are emerald blocks
  * @param price sticks for one emerald, on average over those who buy them, or 0 if nobody does
  * @param wood what the wood and sticks that are there bring, in emeralds
  * @param logs how many are still to be chopped
  */
-record Sums(int needed, int have, double price, int wood, int logs) {
+record Sums(int needed, int have, int packed, double price, int wood, int logs) {
 	private static final String STICK = "minecraft:stick";
 	private static final int STICKS_PER_LOG = 8;
 	private static final int STICKS_PER_PLANK = 2;
 	static final double WOOD_MARGIN = 1.05;
 
-	static Sums of(KitPlan plan, Tracker tracker, int logs) {
+	/** @param packed emeralds in blocks that may be used */
+	static Sums of(KitPlan plan, Tracker tracker, int logs, int packed) {
 		Map<String, Double> stock = tracker.stock().plain();
 		double needed = plan.used(tracker.methods()).getOrDefault(Keys.EMERALD, 0.0);
 		double sticks = 0;
@@ -34,7 +36,7 @@ record Sums(int needed, int have, double price, int wood, int logs) {
 		}
 		double price = emeralds == 0 ? 0 : sticks / emeralds;
 		double wood = stock.getOrDefault(STICK, 0.0) + STICKS_PER_LOG * sum(tracker, stock, "#minecraft:logs") + STICKS_PER_PLANK * sum(tracker, stock, "#minecraft:planks");
-		return new Sums((int) Math.ceil(needed), (int) (double) stock.getOrDefault(Keys.EMERALD, 0.0), price, price == 0 ? 0 : (int) (wood / price), logs);
+		return new Sums((int) Math.ceil(needed), (int) (double) stock.getOrDefault(Keys.EMERALD, 0.0) + packed, packed, price, price == 0 ? 0 : (int) (wood / price), logs);
 	}
 
 	/** Logs that no chest has. A few more than the plan says, because some stay up in the leaves. */
@@ -52,10 +54,11 @@ record Sums(int needed, int have, double price, int wood, int logs) {
 		return Math.max(0, needed - have - wood);
 	}
 
-	/** For the chat. */
-	String describe() {
+	/** For the chat. @param panes whether the rest comes from glass panes */
+	String describe(boolean panes) {
 		if (needed <= have) return "The kit takes " + number(needed, "emerald") + " more, and you have " + have;
 		String start = "The kit takes " + number(needed, "emerald") + ". You have " + have;
+		if (panes) return start + ". The rest comes from glass panes";
 		if (price == 0) return start;
 		start += ", and your wood brings " + wood + " at " + Math.round(price) + " sticks each";
 		return logs <= 0 ? start + ". That is enough, so no tree has to fall" : start + ". " + number(logs, "log") + " are missing, so I go chopping";

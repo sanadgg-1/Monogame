@@ -1,6 +1,12 @@
 # GSET Macro
 
-A client-side Fabric mod for Minecraft 26.3. One key makes your god sets: it looks up what your villagers sell, works out how many emeralds that takes, counts your wood, chops what is missing, sells sticks, buys books and bookshelves, gets the levels at your XP farm, uses the anvil and stores the finished gear.
+A client-side Fabric mod for Minecraft 26.3 with three macros on one key:
+
+| Macro | What it does |
+| --- | --- |
+| **Emeralds** | Turns emeralds into more emeralds with glass panes, until you stop it |
+| **Gsets** | Makes your god sets with the emeralds in your emerald stash. It buys books and bookshelves, gets the XP by trading more glass panes, uses the anvil and stores the finished gear |
+| **Both** | Gets the emeralds first, with glass panes or with wood, then makes the god sets |
 
 ## Install
 
@@ -25,47 +31,83 @@ This is a macro that plays for you, and many servers ban that. Read the rules fi
 
 ## Set up once per server
 
-1. Press `J`, open the **Kit** tab and add a god set or anything else.
-2. Press `.` and open **Places**. Go to each place and click its row:
+1. Press `.` and pick a macro on the **Macro** page.
+2. For god sets, press `J`, open the **Kit** tab and add a god set or anything else. The Emeralds macro needs no kit.
+3. Press `.` and open **Places**. Go to each place and click its row. It only lists what the chosen macro uses:
 
 | Row | Where to stand or look |
 | --- | --- |
-| Trees | Stand next to your trees. If a rectangle of podzol is in sight, the row offers it to you |
-| Wood chest | Look at the chest for logs. More chests next to it are used too |
+| Emerald stash | Look at the chest with your emeralds. More chests next to it are used too. For glass panes |
+| Trees | Stand next to your trees. If a rectangle of podzol is in sight, the row offers it to you. For wood |
+| Wood chest | Look at the chest for logs. More chests next to it are used too. For wood |
 | Villagers | Stand in the middle of your hall. If you leave it out, it takes the nearest villagers |
 | Workshop | Stand beside your anvil and crafting table. If you leave it out, it takes the nearest anvil |
 | Stash chest | Look at the chest with your gear, books and iron. Finished sets go here |
-| XP farm | Stand where you use it and look at where the silverfish come out |
+| XP farm | Stand where you use it and look at where the silverfish come out. Not needed with glass panes, which bring the XP too |
 
-3. **Place a few barrels within 7 blocks of the workshop.** When the bag is too small for the next load of wood, books, armour and everything else that is not needed yet wait there. If there is room, nothing is put away.
-4. Choose how you get emeralds on the **Emeralds** page.
+4. **Place a few barrels within 7 blocks of the workshop.** When the bag is too small for the next load of wood, books, armour and everything else that is not needed yet wait there. If there is room, nothing is put away.
+5. For **Both**, choose how you get emeralds on the **Emeralds** page.
 
 Right-click a place to forget it. What you leave out, you do yourself, and it tells you when.
 
-## Emeralds
+## Emeralds with glass panes
+
+You need:
+
+- A **librarian** that sells glass. They do from journeyman on.
+- A **cartographer** that buys glass panes. They do from apprentice on. **Cure them**, because an uncured one asks for 11 panes, which is more than one emerald brings.
+- A **crafting table next to the cartographer**, so that both can be clicked from the same spot. If that is not possible, the panes come along in the bag.
+- An **emerald stash** with at least one emerald.
+
+One round:
+
+1. It takes up to 2 stacks of emeralds. If there are fewer, it takes what is there.
+2. It buys as much glass as it can, from the cheapest librarian and then the nearest.
+3. It crafts everything with a few clicks and drops the panes at its feet. The recipe book fills the grid at once, and ctrl+Q throws out the whole result.
+4. It stands on the panes and sells them while they come back into the bag.
+5. What is more than 2 stacks goes into the emerald stash.
+
+| Panes for an emerald | 128 emeralds become |
+| --- | --- |
+| 1 | 1360 |
+| 3 | about 450 |
+| 5 | 272 |
+| 10 | 136 |
+
+That is with 4 glass for an emerald. The **Emeralds** page shows the prices of your villagers and what one emerald becomes. If it would lose emeralds, it does not trade and tells you why.
+
+**Restocks.** On a server with infinite restock it opens the villagers again and again and never waits. On any other server a villager does 12 trades and then has to restock, so it buys only as much glass as your cartographers take, puts the emeralds away and waits. More cured cartographers make it faster there.
+
+## Emeralds with wood
 
 | Mode | What it does |
 | --- | --- |
 | Trees, vanilla | Cuts every log of every tree |
 | Trees, insta mine | For servers where the whole tree falls when you mine one log. Mines one log, plants the whole rectangle, then collects the logs |
-| Cured cartographers | Not built yet |
 
 **The rectangle.** Your trees stand on podzol, with something else around it such as sand or air. It finds the edge of the podzol, and with it how many saplings belong there. A field of 8 x 6 blocks gets 48 saplings, also where a tree was missing before. Keep that many spruce saplings in your bag or the wood chest.
 
-## What it does
+## God sets step by step
 
-1. **Index.** It opens your wood chest and then every villager once, and remembers what they sell. On the **Villagers** page you can choose to do that yourself: every villager you have not clicked yet glows, the box counts them, and the macro starts after the last one.
+1. **Index.** It opens your wood chest or emerald stash and then every villager once, and remembers what they sell. On the **Villagers** page you can choose to do that yourself: every villager you have not clicked yet glows, the box counts them, and the macro starts after the last one.
 2. **Sums.** It tells you in the chat how many emeralds the kits take with these villagers, how many you have, what your wood brings, and how many logs are missing. Villagers raise a price each time they sold out and restocked, and the sums count that in.
-3. **Wood.** Only if the wood chest does not have enough. It works out how many slots the logs take. Only if they don't fit does it bring books and gear to the barrels first. A full bag goes into the wood chest.
-4. **Emeralds.** It sells sticks from fletcher to fletcher, cheapest first. It never goes there without a proper load.
-5. **Trades.** It buys the books, and bookshelves that it breaks for three books each.
-6. **XP and anvil.** It gets the gear, and the books if they went to the barrels, then the levels, combines everything, and puts finished gear in the stash.
+3. **Glass panes.** If you chose them for Both, it does rounds until there are enough emeralds. The Gsets macro skips this and tells you how many are missing.
+4. **Wood.** If you chose trees, and only if the wood chest does not have enough. It works out how many slots the logs take. Only if they don't fit does it bring books and gear to the barrels first. A full bag goes into the wood chest.
+5. **Sticks.** It sells sticks from fletcher to fletcher, cheapest first. It never goes there without a proper load.
+6. **Trades.** It buys the books, and bookshelves that it breaks for three books each.
+7. **XP and anvil.** It gets the gear, and the books if they went to the barrels, then the levels, combines everything, and puts finished gear in the stash. With glass panes the levels come from more rounds: one with 2 stacks of emeralds gives about level 30. Without them it goes to your XP farm.
 
 It looks at what is there before every step. You can stop, die, log out or help at any time and just start again.
 
 ## The box
 
-While it runs, a box at the top right shows the stage, what it is doing, emeralds there and needed, emeralds in your bag, gsets done, **gsets per hour** and the time left. The estimate counts the work that a whole kit takes, how fast that work went so far on your base, and how often your villagers have to restock for it. It gets better after the first few minutes. Switch the box off on the **Settings** page.
+While it runs, a box at the top right shows the stage, what it is doing, emeralds there and needed, emeralds in your bag, gsets done, **gsets per hour** and the time left. The estimate counts the work that a whole kit takes, how fast that work went so far on your base, and how often your villagers have to restock for it. It gets better after the first few minutes. For the Emeralds macro the box shows the emeralds made, **emeralds per hour**, the round and what is in the stash. Switch the box off on the **Settings** page.
+
+## The log
+
+Every run writes a log: your settings and mods, the villagers with their prices, the plan, every step with its result and how long it took, every trade, what was in the bag, every error, and at the end where the time went. If something goes wrong, open the **Log** page and click **Copy the log**, or **Open the folder** to get the file. The last 10 runs are kept in `gset-macro-logs` in your game folder.
+
+Your name, the server's address and your computer's user folder are left out. Places are written as steps from the middle of your hall, so nobody can find your base with it.
 
 ## Good to know
 

@@ -8,7 +8,7 @@
 			"gsetrunner.test.GodSetClientTest",
 			"gsetrunner.test.HallClientTest",
 			"gsetrunner.test.CellsClientTest",
-			"gsetrunner.test.EmeraldClientTest", "gsetrunner.test.LoadClientTest", "gsetrunner.test.MacroClientTest"]
+			"gsetrunner.test.EmeraldClientTest", "gsetrunner.test.PaneClientTest", "gsetrunner.test.LoadClientTest", "gsetrunner.test.MacroClientTest"]
 	},
 	"depends": {
 		"gsetmacro": "*"

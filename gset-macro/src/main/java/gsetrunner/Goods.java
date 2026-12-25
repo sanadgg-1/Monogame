@@ -118,6 +118,11 @@ final class Goods {
 		return chests().stream().filter(place -> count(place.items(), item) > 0).map(place -> place.pos).toList();
 	}
 
+	/** Only in chests like these. */
+	int stored(Predicate<ItemStack> item, Predicate<BlockPos> where) {
+		return chests().stream().filter(place -> where.test(place.pos)).mapToInt(place -> count(place.items(), item)).sum();
+	}
+
 	int stored(Predicate<ItemStack> item) {
 		return chests().stream().mapToInt(place -> count(place.items(), item)).sum();
 	}

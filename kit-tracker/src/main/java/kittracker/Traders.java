@@ -20,6 +20,7 @@ public final class Traders {
 	Traders(String server, HolderLookup.Provider registries) {
 		this.folder = SaveFiles.FOLDER.resolve("villagers").resolve(server);
 		this.registries = registries;
+		Trader.endless = false;
 		for (Path file : SaveFiles.list(folder)) {
 			JsonObject json = SaveFiles.read(file);
 			if (json == null) continue;
@@ -43,6 +44,18 @@ public final class Traders {
 
 	int version() {
 		return version;
+	}
+
+	/** Whether the villagers of this server were seen to restock at once, again and again. */
+	public boolean isEndless() {
+		return Trader.endless;
+	}
+
+	void setEndless(boolean endless) {
+		if (Trader.endless == endless) return;
+		KitTracker.LOGGER.info(endless ? "Villagers restock at once here" : "Villagers don't restock at once here");
+		Trader.endless = endless;
+		version++;
 	}
 
 	void save(Trader trader) {

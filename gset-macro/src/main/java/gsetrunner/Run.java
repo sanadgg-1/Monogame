@@ -42,7 +42,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Works through the plan of Kit Tracker until the kits are done. First it gets to know the villagers and
+ * Does one of the three macros. {@link Config.Macro#EMERALDS} goes on with {@link Panes} until somebody stops it. The
+ * others work through the plan of Kit Tracker until the kits are done. First it gets to know the villagers and
  * looks at the wood that is there, so that it can tell what the kits take. Then it chops only what is missing, sells
  * sticks, buys books and shelves, crafts, and at the end goes to the XP farm and the anvil. Before every step it
  * looks at what is there now, so it can start and go on anywhere.
@@ -110,6 +111,12 @@ final class Run extends Job {
 	private static final int LONGEST_STEP = 20 * 60 * 5;
 	/** How often it goes back to the villagers it did not get to, as long as nothing else changes. */
 	private static final int SECOND_CHANCES = 3;
+	/** Emeralds that stay for trading glass panes when XP is still missing. */
+	private static final int SEED = 64;
+	/** Slots that stay free next to the gear, because XP comes from glass panes. */
+	private static final int ROOM_FOR_PANES = 8;
+	/** How often the log says where the player is and what they do. */
+	private static final int STATE_TICKS = 100;
 
 	private record Blocked(long until, String reason) {}
 
@@ -129,6 +136,14 @@ final class Run extends Job {
 	private Consumer<Outcome> after;
 	/** How the last step went, until the bag is known for certain. */
 	private Outcome outcome;
+	private final Config.Macro macro;
+	/** Whether emeralds or XP come from trading glass panes. */
+	private final boolean usesPanes;
+	private final Panes panes;
+	/** Whether the round with the panes is for XP, while gear for the anvil is in the bag. */
+	private boolean paneXp;
+	private Journal journal;
+	private boolean isOver;
 	/** Whether the server still has to say what is really in the bag. */
 	private boolean unsure = true;
 	private boolean asked;
@@ -183,12 +198,15 @@ final class Run extends Job {
 	Run(Config settings, Map<Spot, Config.Place> places) {
 		this.settings = settings;
 		this.places = Map.copyOf(places);
+		macro = settings.macro;
+		usesPanes = settings.usesPanes();
+		panes = new Panes(this);
 		goods = new Goods(tracker, places.values().stream().map(Config.Place::pos).toList());
 		List<BlockPos> benches = new ArrayList<>();
 		for (Spot spot : List.of(Spot.WORKSHOP, Spot.XP_FARM, Spot.STASH, Spot.VILLAGERS)) if (places.containsKey(spot)) benches.add(places.get(spot).pos());
 		workbench = new Workbench(benches);
 		List<BlockPos> others = new ArrayList<>();
-		for (Spot spot : List.of(Spot.WOOD, Spot.STASH)) if (places.containsKey(spot)) others.add(places.get(spot).pos());
+		for (Spot spot : List.of(Spot.WOOD, Spot.EMERALDS, Spot.STASH)) if (places.containsKey(spot)) others.add(places.get(spot).pos());
 		depot = new Depot(places.containsKey(Spot.WORKSHOP) ? places.get(Spot.WORKSHOP).pos() : null, others);
 	}
 
@@ -241,27 +259,92 @@ final class Run extends Job {
 		return sellers == null ? new Sellers.Count(0, 0) : sellers.count();
 	}
 
-	private BlockPos pos(Spot spot) {
+	Config.Macro macro() {
+		return macro;
+	}
+
+	boolean usesPanes() {
+		return usesPanes;
+	}
+
+	/** What the glass panes brought so far. */
+	Panes panes() {
+		return panes;
+	}
+
+	Config settings() {
+		return settings;
+	}
+
+	Goods goods() {
+		return goods;
+	}
+
+	Sellers sellers() {
+		return sellers;
+	}
+
+	int free() {
+		return hands.freeSlots();
+	}
+
+	/** Whether villagers restock as often as they like here. */
+	boolean isEndless() {
+		return tracker.traders().isEndless();
+	}
+
+	BlockPos findTable() {
+		return workbench.find(Station.CRAFTING_TABLE);
+	}
+
+	/** Tells the player what they have to do. */
+	void needs(String line) {
+		needsYou.add(line);
+	}
+
+	void log(String line) {
+		if (journal != null) journal.note(line);
+	}
+
+	/** Whether the kits still take XP. */
+	boolean wantsXp() {
+		return macro != Config.Macro.EMERALDS && xpMissing(tracker.plan()) > 0;
+	}
+
+	private static double xpMissing(KitPlan plan) {
+		return plan.steps().stream().filter(step -> step.output().equals(Keys.XP)).mapToDouble(Step::missing).sum();
+	}
+
+	/** Where the player showed it, or null. */
+	BlockPos pos(Spot spot) {
 		return places.containsKey(spot) ? places.get(spot).pos() : null;
 	}
 
 	@Override
 	protected String begin() {
 		if (tracker.storage() == null) return "join a world first";
-		if (tracker.kit().contents().isEmpty()) return "put a kit together first, in the Kit tab";
+		boolean makesKits = macro != Config.Macro.EMERALDS;
+		if (makesKits && tracker.kit().contents().isEmpty()) return "put a kit together first, in the Kit tab";
 		if (!places.containsKey(Spot.VILLAGERS)) return "show me your villagers first: stand in the middle of them and click Villagers on the Places page";
-		if (!Autopilot.isOn()) return "Kit Autopilot is off on this server";
-		if (!Autopilot.isOn(Part.BUYER)) return "switch on Kit Buyer in the Autopilot tab first";
+		if (usesPanes && !places.containsKey(Spot.EMERALDS)) return "show me your emerald stash first: look at the chest and click Emerald stash on the Places page" + (macro == Config.Macro.BOTH ? ". Or pick trees on the Emeralds page" : "");
+		if (makesKits && !Autopilot.isOn()) return "Kit Autopilot is off on this server";
+		if (makesKits && !Autopilot.isOn(Part.BUYER)) return "switch on Kit Buyer in the Autopilot tab first";
 		if (!tracker.settings().countInventory) {
 			tracker.settings().countInventory = true;
 			tracker.changed();
 			tell("What you carry counts for the plan from now on");
 		}
-		sellers = new Sellers(tracker, pos(Spot.VILLAGERS), settings.hallRange, id -> isBlocked("visit " + id));
+		if (settings.log) {
+			journal = new Journal(pos(Spot.VILLAGERS));
+			journal.begin(settings, places);
+			journal.state("");
+		}
+		sellers = new Sellers(tracker, pos(Spot.VILLAGERS), settings.hallRange, makesKits ? any -> true : Sellers::isForPanes, id -> isBlocked("visit " + id));
 		sellers.look(false);
 		sellers.tellPlan();
 		pace = new Pace(tracker);
 		tracker.alsoNeed(Map.of());
+		tracker.expectEmeralds(usesPanes ? Pace.EMERALD : 0);
 		tracker.reach(goods::reaches);
 		own = new Own(settings.kitGear.getOrDefault(GsetRunner.world(), List.of()), places.containsKey(Spot.TREES));
 		tracker.keep(own::has);
@@ -281,6 +364,8 @@ final class Run extends Job {
 	@Override
 	protected void end() {
 		noteGear();
+		tracker.expectEmeralds(0);
+		Autopilot.pause(false);
 		tracker.reach(null);
 		tracker.keep(null);
 		Hands.spare(null);
@@ -289,6 +374,11 @@ final class Run extends Job {
 		Autopilot.onlyTrade(null);
 		Autopilot.holdSticks(false);
 		StickTraderLink.release();
+		if (!isOver && panes.made() > 0) tell("+" + panes.made() + " emeralds from glass panes");
+		if (journal == null) return;
+		journal.state("At the end");
+		needsYou.forEach(line -> journal.note("Needs you: " + line));
+		journal.close(isOver ? doing : "stopped while it " + progress());
 	}
 
 	/** Remembers which gear in the bag is for the kit, in case somebody stops it here. */
@@ -301,12 +391,30 @@ final class Run extends Job {
 
 	@Override
 	protected void tick() {
+		try {
+			step();
+		} catch (RuntimeException e) {
+			GsetRunner.LOGGER.error("Something is wrong inside the macro", e);
+			over(false, "something went wrong inside the macro (" + e.getClass().getSimpleName() + "). The log says more, see Log in the menu");
+		}
+	}
+
+	/** Ends all of it. */
+	private void over(boolean good, String result) {
+		isOver = true;
+		doing = result;
+		if (good) done(result);
+		else fail(result);
+	}
+
+	private void step() {
 		ticks++;
 		own.update();
 		if (current != null && ticks % LOOK_TICKS == 0) lookAtPlan();
-		String off = StickTraderLink.whyOff();
+		if (journal != null && ticks % STATE_TICKS == 0) journal.state(progress());
+		String off = usesPanes ? null : StickTraderLink.whyOff();
 		if (off != null) {
-			fail(off);
+			over(false, off);
 			return;
 		}
 		if (current != null) {
@@ -322,6 +430,8 @@ final class Run extends Job {
 			stepTicks = 0;
 			settle = SETTLE_TICKS;
 			Autopilot.holdSticks(true);
+			Autopilot.pause(false);
+			if (journal != null) journal.stepDone(outcome.good(), outcome.result());
 			this.outcome = outcome;
 			return;
 		}
@@ -330,6 +440,7 @@ final class Run extends Job {
 			Outcome last = outcome;
 			outcome = null;
 			after.accept(last);
+			if (journal != null) journal.state("Now");
 		}
 		sellers.look(beenThere);
 		lookAtPlan();
@@ -369,8 +480,12 @@ final class Run extends Job {
 
 	/** Also in the middle of something, so that the panel is right. */
 	private void lookAtPlan() {
+		if (macro == Config.Macro.EMERALDS) {
+			tracker.refresh();
+			return;
+		}
 		expectPrices();
-		sums = Sums.of(tracker.plan(), tracker, logsMissing(tracker.plan()));
+		sums = Sums.of(tracker.plan(), tracker, logsMissing(tracker.plan()), usesPanes ? panes.packed() : 0);
 		// How often the villagers restock is part of the estimate. How fast the trees grow only shows here.
 		pace.rest(current instanceof Rest rest && !rest.reason().equals(TREES_BACK));
 		pace.update(tracker.plan(), config.treePlugin, sellers);
@@ -415,26 +530,28 @@ final class Run extends Job {
 	}
 
 	/** Does this next. What fails, or changes nothing a few times, is left alone for a while. */
-	private void start(String stage, String key, Job job, Consumer<Outcome> then) {
+	void start(String stage, String key, Job job, Consumer<Outcome> then) {
 		if (!stage.equals(this.stage)) {
 			this.stage = stage;
 			GsetRunner.LOGGER.info("Stage: {}", stage);
 		}
-		GsetRunner.LOGGER.info("{}: {}", key, job.progress());
+		if (journal != null) journal.step(stage + ", " + job.name(), job.progress() + " [" + key + "]");
 		current = job;
+		// They would click in the same screens.
+		Autopilot.pause(job instanceof Barter || job instanceof Crafting || job instanceof Unpack);
 		after = outcome -> {
-			GsetRunner.LOGGER.info("{}: {}", key, outcome.result());
 			if (!outcome.good()) block(key, outcome.result());
 			else if (tries.merge(key, 1, Integer::sum) >= TRIES) block(key, outcome.result() + " " + TRIES + " times, but nothing changed");
 			then.accept(outcome);
 		};
 	}
 
-	private void start(String stage, String key, Job job) {
+	void start(String stage, String key, Job job) {
 		start(stage, key, job, outcome -> {});
 	}
 
 	private void block(String key, String reason) {
+		log("Leaves \"" + key + "\" alone for a while: " + reason);
 		blocked.put(key, new Blocked(ticks + (reason.endsWith(Visit.SLEEPS) ? SLEEP_TICKS : BLOCKED_TICKS), reason));
 	}
 
@@ -442,7 +559,7 @@ final class Run extends Job {
 		return there.until() > ticks;
 	}
 
-	private boolean isBlocked(String key) {
+	boolean isBlocked(String key) {
 		Blocked there = blocked.get(key);
 		if (there == null) return false;
 		if (isBlockedNow(there)) return true;
@@ -452,7 +569,7 @@ final class Run extends Job {
 	}
 
 	/** Remembers something that comes back by itself. */
-	private void waitFor(int in, String reason) {
+	void waitFor(int in, String reason) {
 		if (in <= 0 || waitReason != null && waitTicks <= in) return;
 		waitTicks = in;
 		waitReason = reason;
@@ -461,16 +578,24 @@ final class Run extends Job {
 	private void decide() {
 		needsYou.clear();
 		waitReason = null;
+		if (macro == Config.Macro.EMERALDS) {
+			makeEmeralds();
+			return;
+		}
 		KitPlan plan = tracker.plan();
 		if (plan.complete() >= tracker.kit().wanted) {
 			finish();
 			return;
 		}
+		// Panes on the ground are gone after a few minutes.
+		if (usesPanes && panes.isUnfinished() && panes.next(paneXp)) return;
+		paneXp = false;
 		if (isWoodNearer() ? lookIntoChests() || index() : index() || lookIntoChests()) return;
 		if (!toldSums) {
 			toldSums = true;
 			pace.begin();
-			tell(sums.describe());
+			tell(sums.describe(macro == Config.Macro.BOTH && usesPanes));
+			logPlan(plan);
 			Step sale = stickSale(plan);
 			int best = sale == null ? 0 : (int) sellers.forStep(sale).stream().mapToDouble(Seller::price).min().orElse(0);
 			if (best > 0 && sums.price() > best + 0.5) tell("The cheapest fletcher takes " + best + " sticks for an emerald. Others ask for more, and so do all of them after they sold out, so I count " + Math.round(sums.price()));
@@ -478,26 +603,82 @@ final class Run extends Job {
 			tellWhatIsKept(plan);
 			tellOutOfReach();
 		}
-		if (wood(plan) || sell(plan, false) || buy(plan) || shelves(plan) || make(plan) || goToVillagers()) return;
+		if (earn(plan) || wood(plan) || sell(plan, false) || buy(plan) || shelves(plan) || make(plan) || goToVillagers()) return;
 		if (hands.freeSlots() <= 1) needsYou.add("Your bag is full. Empty it a little, or show me a stash chest");
 		if (sellers.sleeping() > 0) waitFor(SLEEP_TICKS, "the villagers are awake");
 		blocked.values().stream().filter(there -> isBlockedNow(there) && there.reason().endsWith(Visit.SLEEPS)).forEach(there -> waitFor((int) (there.until() - ticks), "the villagers are awake"));
-		boolean waits = settings.waits && waitReason != null && ticks - changedAt < LONGEST_WAIT;
 		if (sell(plan, true)) return;
-		if ((!waits || settings.xpBeforeWaiting) && combine(plan)) return;
-		if (goBackToVillagers()) return;
-		if (waits) {
-			// They only restock while somebody is around.
-			if (!pos(Spot.VILLAGERS).closerToCenterThan(player().position(), IN_SIGHT) && !isBlocked("go to villagers")) {
-				start("Villagers", "go to villagers", new Go(pos(Spot.VILLAGERS), 3, "your villagers"));
-				return;
-			}
-			stage = "";
-			current = new Rest(Math.clamp(waitTicks, 20, LONGEST_REST), waitTicks, waitReason);
-			after = outcome -> {};
-			return;
-		}
+		if ((!isWaiting() || settings.xpBeforeWaiting || usesPanes) && combine(plan)) return;
+		if (goBackToVillagers() || rest()) return;
 		finish();
+	}
+
+	/** Whether something comes back by itself that is worth waiting for. */
+	private boolean isWaiting() {
+		return settings.waits && waitReason != null && ticks - changedAt < LONGEST_WAIT;
+	}
+
+	/** Stands still until something comes back. @return false if nothing does */
+	private boolean rest() {
+		if (!isWaiting()) return false;
+		// Nobody loses anything that lies in a chest.
+		if (usesPanes && panes.bank(0)) return true;
+		// They only restock while somebody is around.
+		if (!pos(Spot.VILLAGERS).closerToCenterThan(player().position(), IN_SIGHT) && !isBlocked("go to villagers")) {
+			start("Villagers", "go to villagers", new Go(pos(Spot.VILLAGERS), 3, "your villagers"));
+			return true;
+		}
+		stage = "";
+		current = new Rest(Math.clamp(waitTicks, 20, LONGEST_REST), waitTicks, waitReason);
+		if (journal != null) journal.step("Waiting", current.progress());
+		after = outcome -> {};
+		return true;
+	}
+
+	/** Trades glass panes for as long as the player lets it. */
+	private void makeEmeralds() {
+		if (panes.isUnfinished() && panes.next(false)) return;
+		if (index() || lookInto(pos(Spot.EMERALDS), Spot.EMERALDS.name, true)) return;
+		if (!toldSums) {
+			toldSums = true;
+			pace.begin();
+			double factor = Panes.factor(sellers);
+			if (factor > 0) tell(String.format(java.util.Locale.ROOT, "An emerald becomes about %.1f here. You have %,d", factor, panes.stored() + emeraldsCarried()));
+			logVillagers();
+		}
+		if (!panes.isStashFull() && panes.next(false) || goToVillagers()) return;
+		if (sellers.sleeping() > 0) waitFor(SLEEP_TICKS, "the villagers are awake");
+		if (goBackToVillagers() || !panes.isStashFull() && rest() || panes.bank(0)) return;
+		blocked.values().stream().filter(this::isBlockedNow).forEach(why -> needsYou.add(why.reason()));
+		sellers.leftOut().values().forEach(needsYou::add);
+		if (panes.isStashFull()) needsYou.add("Your emerald stash is full. Place another chest next to it");
+		needsYou.forEach(line -> tell("Needs you: " + line));
+		over(true, (panes.made() > 0 ? "+" + panes.made() + " emeralds in " + count(panes.rounds(), "round", "rounds") : "no emeralds made") + (needsYou.isEmpty() ? "" : ". The rest needs you, see the menu"));
+	}
+
+	/** Gets the emeralds for the kits together before anything is bought, and a few more to begin with when XP is missing. */
+	private boolean earn(KitPlan plan) {
+		if (!usesPanes) return false;
+		if (panes.unpack(sums.needed() - sums.have() + sums.packed())) return true;
+		int missing = sums.needed() + (xpMissing(plan) > 0 ? SEED : 0) - sums.have();
+		if (missing <= 0) return false;
+		if (macro == Config.Macro.BOTH) return panes.next(false);
+		missing = sums.needed() - sums.have();
+		if (missing > 0) needsYou.add("Your emerald stash is " + count(missing, "emerald", "emeralds") + " short for the kits. Run Emeralds first, or pick Both");
+		return false;
+	}
+
+	private void logPlan(KitPlan plan) {
+		if (journal == null) return;
+		plan.lines().forEach((want, line) -> journal.note("Kit: " + line.have() + " of " + line.need() + " " + want));
+		for (Step step : plan.steps()) journal.note(String.format(java.util.Locale.ROOT, "Plan: %s, %.1f missing of %.1f, %s", step.output(), step.missing(), step.need(), step.method().how()));
+		logVillagers();
+	}
+
+	private void logVillagers() {
+		if (journal == null) return;
+		sellers.all().forEach(trader -> journal.note("Villager: " + trader.displayName() + " at " + trader.pos.toShortString() + ", restocks in " + trader.restocksIn() / 20 + " s: " + trader.offers.stream()
+				.map(offer -> offer.cost().getCount() + " " + kittracker.Offer.key(offer.cost()) + (offer.extra().isEmpty() ? "" : " + " + offer.extra().getCount() + " " + kittracker.Offer.key(offer.extra())) + " > " + offer.gives().getCount() + " " + kittracker.Offer.key(offer.gives()) + " (" + offer.uses() + "/" + offer.maxUses() + ")").collect(Collectors.joining(", "))));
 	}
 
 	/** Emeralds that the player may have thought of, but that no villager gets to see. */
@@ -510,7 +691,7 @@ final class Run extends Job {
 
 	// Chests
 
-	private boolean fetch(String stage, List<Want> wants, int spare) {
+	boolean fetch(String stage, List<Want> wants, int spare) {
 		List<Want> missing = wants.stream().filter(want -> goods.carried(want.item()) < want.count()).toList();
 		if (missing.isEmpty()) return false;
 		String key = "fetch " + missing.stream().map(Want::name).collect(Collectors.joining(", "));
@@ -547,7 +728,7 @@ final class Run extends Job {
 	}
 
 	/** Brings books, gear and the like to the barrels, so that the whole bag is there for something else. Only worth it when the bag is too small for that. */
-	private boolean stow() {
+	boolean stow() {
 		return goods.carried(this::isIdle) > 0 && storeGoods("what is not needed yet", this::isIdle);
 	}
 
@@ -569,7 +750,8 @@ final class Run extends Job {
 	}
 
 	/** Makes room. Every step looks first whether it needs that. */
-	private boolean putAway() {
+	boolean putAway() {
+		if (goods.carried(Take::isEmerald) > 0 && places.containsKey(Spot.EMERALDS) && panes.bank(0)) return true;
 		Spot woodChest = places.containsKey(Spot.WOOD) ? Spot.WOOD : Spot.STASH;
 		Predicate<ItemStack> wood = stack -> Goods.isWood(stack) || Goods.isStick(stack) || Goods.isSapling(stack);
 		if (goods.carried(wood) > 0 && places.containsKey(woodChest) && store(woodChest, "wood", wood)) return true;
@@ -609,7 +791,7 @@ final class Run extends Job {
 	// Looking around
 
 	private boolean lookIntoChests() {
-		for (Spot spot : List.of(Spot.WOOD, Spot.STASH)) {
+		for (Spot spot : List.of(Spot.WOOD, Spot.EMERALDS, Spot.STASH)) {
 			if (!places.containsKey(spot)) continue;
 			BlockPos main = pos(spot);
 			// Others may have been at it since it was last open.
@@ -684,7 +866,7 @@ final class Run extends Job {
 	private boolean goBackToVillagers() {
 		if (sellers.leftOut().isEmpty() || secondChances >= SECOND_CHANCES) return false;
 		secondChances++;
-		GsetRunner.LOGGER.info("Another try with {} villagers", sellers.leftOut().size());
+		GsetRunner.LOGGER.info("Another try with {} of the villagers", sellers.leftOut().size());
 		for (UUID id : sellers.leftOut().keySet()) {
 			for (String key : List.of("look " + id, "visit " + id)) {
 				blocked.remove(key);
@@ -697,7 +879,7 @@ final class Run extends Job {
 	}
 
 	/** Without this villager the plan may look different. A sleeping one is back in the morning. */
-	private void leaveOut(UUID id, String reason) {
+	void leaveOut(UUID id, String reason) {
 		if (!reason.endsWith(Visit.SLEEPS)) sellers.leaveOut(id, reason);
 	}
 
@@ -940,7 +1122,7 @@ final class Run extends Job {
 		return false;
 	}
 
-	private void waitForRestock(List<Seller> sellers, String reason) {
+	void waitForRestock(List<Seller> sellers, String reason) {
 		sellers.stream().mapToInt(seller -> {
 			Blocked blocked = this.blocked.get("visit " + seller.trader().id);
 			// Somebody who had not restocked yet when they should have is worth another visit later.
@@ -1139,7 +1321,17 @@ final class Run extends Job {
 			needsYou.add("Your bag is too full for the gear, and so are the chests. Empty them a little");
 		}
 		List<Integer> levels = work.stream().filter(Autopilot.Work::onlyLevels).map(Autopilot.Work::levels).sorted().toList();
-		return !levels.isEmpty() && farm(levels);
+		if (levels.isEmpty()) return false;
+		if (usesPanes) {
+			paneXp = true;
+			if (panes.next(true)) return true;
+			paneXp = false;
+			if (!places.containsKey(Spot.XP_FARM)) {
+				if (!isWaiting()) needsYou.add("Level " + levels.getFirst() + " is needed for the anvil, and the glass panes bring no XP right now");
+				return false;
+			}
+		}
+		return farm(levels);
 	}
 
 	/** Nobody may be there any more when it breaks. */
@@ -1183,7 +1375,7 @@ final class Run extends Job {
 		noRoom = false;
 		int left = CROWDED - 2;
 		// A tight fit is better than none.
-		for (int spare : new int[] {CROWDED + 1, 1}) {
+		for (int spare : new int[] {usesPanes ? ROOM_FOR_PANES : CROWDED + 1, 1}) {
 			int room = hands.freeSlots() - spare;
 			left = Math.min(left, spare);
 			for (GearPlanner.Job job : plan.jobs()) {
@@ -1273,22 +1465,23 @@ final class Run extends Job {
 
 	private void finish() {
 		KitPlan plan = tracker.plan();
+		if (usesPanes && panes.bank(0)) return;
 		if (goods.carried(this::isFinished) > 0 && (places.containsKey(Spot.STASH) ? store(Spot.STASH, "finished gear", this::isFinished) : !depot.chests().isEmpty() && storeGoods("finished gear", this::isFinished))) return;
 		int wanted = tracker.kit().wanted;
 		if (plan.complete() >= wanted) {
 			needsYou.clear();
-			done(wanted == 1 ? "your kit is ready" : "all " + wanted + " kits are ready");
+			over(true, wanted == 1 ? "your kit is ready" : "all " + wanted + " kits are ready");
 			return;
 		}
 		listMissing(plan);
 		needsYou.forEach(line -> tell("Needs you: " + line));
-		done(plan.complete() + " of " + count(wanted, "kit", "kits") + " ready. " + (needsYou.isEmpty() ? "Nothing is left that I can do right now" : "The rest needs you, see the menu"));
+		over(true, plan.complete() + " of " + count(wanted, "kit", "kits") + " ready. " + (needsYou.isEmpty() ? "Nothing is left that I can do right now" : "The rest needs you, see the menu"));
 	}
 
 	/** What nobody here sells and no job gets. */
 	private void listMissing(KitPlan plan) {
 		for (Step step : plan.steps()) {
-			if (step.method().kind() != Kind.GATHER || step.output().equals(Keys.XP) || step.method().inputs().containsKey(BOOKSHELF) || isLog(step.output())) continue;
+			if (step.method().kind() != Kind.GATHER || step.output().equals(Keys.XP) || step.output().equals(Keys.EMERALD) || step.method().inputs().containsKey(BOOKSHELF) || isLog(step.output())) continue;
 			needsYou.add((int) Math.ceil(step.missing()) + " " + goods.want(step.output(), 1).name() + ": " + (step.output().startsWith(Keys.ENCHANTED_BOOK) ? "no villager here sells it" : step.method().how().toLowerCase(java.util.Locale.ROOT)));
 		}
 		plan.jobs().stream().filter(job -> job.books() == null).forEach(job -> needsYou.add(Things.name(job.want().item(), tracker.registries()) + " can't get all of its enchantments on an anvil"));

@@ -18,6 +18,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
@@ -63,10 +64,14 @@ final class Sellers {
 	private final Map<UUID, Trader> likely = new HashMap<>();
 	/** Whether the plan may only count on villagers that were seen here. */
 	private boolean seen;
+	/** Who has to be opened. The rest does not matter for what is done here. */
+	private final Predicate<Villager> matters;
 	/** Those to leave alone for a while. */
 	private final Predicate<UUID> resting;
 
-	Sellers(Tracker tracker, BlockPos middle, int range, Predicate<UUID> resting) {
+	/** @param matters which villagers have a trade that is wanted here @param resting those to leave alone for a while */
+	Sellers(Tracker tracker, BlockPos middle, int range, Predicate<Villager> matters, Predicate<UUID> resting) {
+		this.matters = matters;
 		this.resting = resting;
 		this.tracker = tracker;
 		this.middle = middle;
@@ -112,13 +117,19 @@ final class Sellers {
 		return likely.containsKey(trader.id);
 	}
 
+	/** Whether it may sell glass or buy panes. */
+	static boolean isForPanes(Villager villager) {
+		var profession = villager.getVillagerData().profession();
+		return profession.is(VillagerProfession.LIBRARIAN) || profession.is(VillagerProfession.CARTOGRAPHER);
+	}
+
 	private static boolean isFletcher(Villager villager) {
 		return villager.getVillagerData().profession().is(VillagerProfession.FLETCHER);
 	}
 
 	/** Grown villagers with a job in the hall. */
 	private List<Villager> nearby() {
-		return nearby(middle, range);
+		return nearby(middle, range).stream().filter(matters).toList();
 	}
 
 	static List<Villager> nearby(BlockPos middle, int range) {
@@ -217,6 +228,17 @@ final class Sellers {
 		if (stock == 0 || missing <= 0) return 0;
 		int next = sellers.stream().filter(seller -> seller.trader().soldOut(seller.offer())).mapToInt(seller -> seller.trader().restocksIn()).min().orElse((int) RESTOCK_SECONDS * 20);
 		return next / 20.0 + (Math.ceil(missing / stock) - 1) * RESTOCK_SECONDS;
+	}
+
+	/** Everyone who takes only the one and gives the other, cheapest first and then the nearest. */
+	List<Seller> trading(Item pays, Item gives) {
+		return all().flatMap(trader -> trader.offers.stream().filter(offer -> offer.cost().is(pays) && offer.extra().isEmpty() && offer.gives().is(gives)).map(offer -> new Seller(trader, expected(trader, offer))))
+				.sorted(Comparator.comparingDouble((Seller seller) -> seller.price()).thenComparingDouble(seller -> seller.pos().distToCenterSqr(Minecraft.getInstance().player.position()))).toList();
+	}
+
+	/** Whether it is worth going there now. */
+	boolean isOpen(Seller seller) {
+		return !resting.test(seller.trader().id) && !seller.trader().soldOut(seller.offer());
 	}
 
 	/** Those from {@link #forStep} to go to now. */

@@ -1,6 +1,8 @@
 package gsetrunner.test;
 
 import grindworker.GrindWorker;
+import gsetrunner.Config;
+import gsetrunner.GsetRunner;
 import gsetrunner.PartHelp;
 import gsetrunner.Spot;
 import java.io.IOException;
@@ -117,19 +119,33 @@ public final class MacroClientTest extends RunTest {
 			int height = Math.min(client.getWindow().getGuiScaledHeight() - 20, 290);
 			return new int[] {(client.getWindow().getGuiScaledWidth() - width) / 2, (client.getWindow().getGuiScaledHeight() - height) / 2, width, height};
 		});
-		List<String> pages = List.of("macro", "emeralds", "places", "villagers", "settings");
+		List<String> pages = List.of("macro", "emeralds", "places", "villagers", "settings", "log");
 		for (int i = 0; i < pages.size(); i++) {
 			clickAt(window[0] + 30, window[1] + 28 + 20 * i + 10);
 			context.waitTicks(3);
 			context.takeScreenshot("menu-" + pages.get(i));
 		}
+		// Rows are 24 high and 9 more for every other line of help, with 3 between them.
 		clickAt(window[0] + 30, window[1] + 28 + 20 + 10);
-		clickAt(window[0] + 150, window[1] + 28 + 24 + 3 + 10);
-		check("the second row of Emeralds is the mode in which the server fells the trees", () -> context.computeOnClient(client -> GrindWorker.config().treePlugin));
+		int second = window[1] + 28 + 33 + 3;
+		clickAt(window[0] + 150, second + 24 + 3 + 10);
+		check("the third row of Emeralds is the mode in which the server fells the trees", () -> context.computeOnClient(client -> GrindWorker.config().treePlugin && !GsetRunner.config().panes));
 		clickAt(window[0] + 150, window[1] + 28 + 10);
-		check("the first row is the vanilla mode", () -> !context.computeOnClient(client -> GrindWorker.config().treePlugin));
-		clickAt(window[0] + 150, window[1] + 28 + 24 + 3 + 42 + 3 + 10);
-		check("nothing happens for the mode that does not exist yet", () -> !context.computeOnClient(client -> GrindWorker.config().treePlugin));
+		check("the first row is the glass panes", () -> context.computeOnClient(client -> GsetRunner.config().panes));
+		context.waitTicks(3);
+		context.takeScreenshot("menu-emeralds-panes");
+		clickAt(window[0] + 150, second + 10);
+		check("the second row is the vanilla mode", () -> context.computeOnClient(client -> !GrindWorker.config().treePlugin && !GsetRunner.config().panes));
+		clickAt(window[0] + 30, window[1] + 28 + 10);
+		clickAt(window[0] + 150, window[1] + 28 + 10);
+		check("the first row of Macro makes only emeralds", () -> context.computeOnClient(client -> GsetRunner.config().macro == Config.Macro.EMERALDS));
+		context.waitTicks(3);
+		context.takeScreenshot("menu-macro-emeralds");
+		clickAt(window[0] + 40, window[1] + window[3] - 17);
+		context.waitTicks(5);
+		check("without an emerald stash it does not start, and says so", () -> context.computeOnClient(client -> client.gui.screen() != null && !PartHelp.isActive()));
+		context.takeScreenshot("menu-no-stash");
+		context.runOnClient(client -> GsetRunner.config().macro = Config.Macro.BOTH);
 		clickAt(window[0] + 40, window[1] + window[3] - 17);
 		context.waitTicks(5);
 		check("the button starts the macro and closes the menu", () -> context.computeOnClient(client -> client.gui.screen() == null && PartHelp.isActive()));
@@ -138,6 +154,13 @@ public final class MacroClientTest extends RunTest {
 		press("key.gsetrunner.run");
 		context.waitTicks(3);
 		check("the key stops it", () -> !context.computeOnClient(client -> PartHelp.isActive()));
+		openScreen("key.gsetrunner.menu");
+		clickAt(window[0] + 30, window[1] + 28 + 20 * 5 + 10);
+		clickAt(window[0] + 150, window[1] + 28 + 10);
+		context.waitTicks(3);
+		context.takeScreenshot("menu-log-copied");
+		check("the button copies the log of the last run", () -> context.computeOnClient(client -> client.keyboardHandler.getClipboard()).contains("GSET Macro log"));
+		close();
 	}
 
 	/** The player opens everyone, and the macro counts along. */

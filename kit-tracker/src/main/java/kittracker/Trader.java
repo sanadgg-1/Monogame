@@ -21,6 +21,9 @@ import net.minecraft.world.item.ItemStack;
 public final class Trader {
 	private static final List<String> LEVELS = List.of("Novice", "Apprentice", "Journeyman", "Expert", "Master");
 
+	/** Whether villagers here restock at once and as often as they like, as on servers with a plugin for that. */
+	static boolean endless;
+
 	public final UUID id;
 	public final String dimension;
 	public final String profession;
@@ -65,7 +68,7 @@ public final class Trader {
 
 	/** Ticks until used up trades have probably restocked, or 0. */
 	public int restocksIn() {
-		return restock.ticksLeft(GameTime.now());
+		return endless ? 0 : restock.ticksLeft(GameTime.now());
 	}
 
 	JsonObject save(HolderLookup.Provider registries) {

@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 import kittracker.KitTracker;
 import kittracker.Trader;
 import kittracker.Tracker;
@@ -18,19 +19,22 @@ final class HandIndex {
 	private final Tracker tracker = KitTracker.tracker();
 	private final BlockPos middle;
 	private final int range;
+	/** Who has to be opened. */
+	private final Predicate<Villager> matters;
 	private final String dimension = Minecraft.getInstance().level.dimension().identifier().toString();
 	/** Everyone who was in sight, and whether the player has opened them. They stay when the player walks away. */
 	private final Map<UUID, Boolean> seen = new HashMap<>();
 	private int ticks;
 
-	HandIndex(BlockPos middle, int range) {
+	HandIndex(BlockPos middle, int range, Predicate<Villager> matters) {
+		this.matters = matters;
 		this.middle = middle;
 		this.range = range;
 		look();
 	}
 
 	private void look() {
-		List<Villager> here = Sellers.nearby(middle, range);
+		List<Villager> here = Sellers.nearby(middle, range).stream().filter(matters).toList();
 		here.forEach(villager -> seen.put(villager.getUUID(), Sellers.isKnown(tracker, villager)));
 		tracker.highlights().mark(here.stream().filter(villager -> !seen.get(villager.getUUID()))
 				.map(villager -> Trader.likely(villager.getUUID(), dimension, villager.blockPosition(), Sellers.profession(villager), villager.getVillagerData().level(), List.of())).toList());

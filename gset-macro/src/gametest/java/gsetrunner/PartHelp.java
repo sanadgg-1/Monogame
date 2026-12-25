@@ -94,6 +94,17 @@ public final class PartHelp {
 		return GsetRunner.run() == null || GsetRunner.run().pace() == null ? -1 : GsetRunner.run().pace().secondsLeft();
 	}
 
+	/** Emeralds from glass panes so far, and rounds. */
+	public static int[] panes() {
+		return GsetRunner.run() == null ? null : new int[] {GsetRunner.run().panes().made(), GsetRunner.run().panes().rounds()};
+	}
+
+	/** The newest log as text, or an empty one. */
+	public static String log() {
+		String text = Journal.text();
+		return text == null ? "" : text;
+	}
+
 	public static List<String> needsYou() {
 		return GsetRunner.needsYou();
 	}

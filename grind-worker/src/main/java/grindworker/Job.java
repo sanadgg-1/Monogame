@@ -154,6 +154,11 @@ public abstract class Job {
 		return new Approach(walker, body, entity);
 	}
 
+	/** Gets the player to where they can click this entity and this block without another step. */
+	protected final Approach approach(Entity entity, BlockPos block) {
+		return new Approach(walker, body, entity, block);
+	}
+
 	/** Gets the player to where they can click one of these blocks. */
 	protected final Approach approach(BlockPos... blocks) {
 		return new Approach(walker, body, blocks);

@@ -10,7 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.npc.villager.Villager;
 
 /** Walks up to a villager and opens its trades. */
-final class Visit extends Opened {
+class Visit extends Opened {
 	static final String SLEEPS = " sleeps";
 	static final String NO_STICKS = "Stick Trader makes no sticks out of the wood in the bag";
 
@@ -24,7 +24,7 @@ final class Visit extends Opened {
 
 	private final UUID id;
 	private final BlockPos lastSeen;
-	private final String who;
+	final String who;
 	private final String doing;
 	/** It is only opened with at least this many sticks. */
 	private final int sticks;

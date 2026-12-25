@@ -25,6 +25,31 @@ public final class Config {
 		}
 	}
 
+	/** What the key starts. */
+	public enum Macro {
+		/** Makes emeralds out of emeralds with glass panes until somebody stops it. */
+		EMERALDS("Emeralds"),
+		/** Makes the kits with the emeralds that are there. */
+		GSETS("Gsets"),
+		/** Gets the emeralds for the kits and makes the kits. */
+		BOTH("Both");
+
+		final String title;
+
+		Macro(String title) {
+			this.title = title;
+		}
+	}
+
+	public Macro macro = Macro.BOTH;
+	/** Whether {@link Macro#BOTH} gets its emeralds with glass panes, and not with wood. */
+	public boolean panes = true;
+	/** Whether the panes are thrown on the ground, so that the bag can hold everything else. */
+	public boolean dropPanes = true;
+	/** Whether the emeralds that glass panes bring are stored as blocks. */
+	public boolean packEmeralds = true;
+	/** Writes down everything a run does, for when something goes wrong. */
+	public boolean log = true;
 	/** By server and dimension. */
 	public Map<String, Map<Spot, Place>> places = new TreeMap<>();
 	/** Gear for the kits that was in the bag when the last run ended, by server and dimension. Everything else there is the player's. */
@@ -39,6 +64,11 @@ public final class Config {
 	public boolean panel = true;
 	/** How far from the middle of the hall a villager may be. */
 	public int hallRange = 32;
+
+	/** Whether glass panes are traded, for emeralds or only for XP. */
+	boolean usesPanes() {
+		return macro != Macro.BOTH || panes;
+	}
 
 	public Map<Spot, Place> placesAt(String world) {
 		return places.computeIfAbsent(world, any -> new EnumMap<>(Spot.class));
@@ -57,6 +87,7 @@ public final class Config {
 	}
 
 	private Config checked() {
+		if (macro == null) macro = Macro.BOTH;
 		if (places == null) places = new TreeMap<>();
 		if (kitGear == null) kitGear = new TreeMap<>();
 		kitGear.values().removeIf(there -> there == null);

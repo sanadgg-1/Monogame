@@ -261,13 +261,27 @@ class PlannerTest {
 		Map<String, Double> wants = Map.of("minecraft:book", 6.0);
 		List<Step> byHand = new Planner(new Methods(data, deals), Map.of()).plan(wants, Map.of());
 		assertTrue(byHand.stream().anyMatch(step -> step.output().equals("minecraft:leather")), byHand.toString());
-		Methods handsOff = new Methods(data, deals, true);
+		Methods handsOff = new Methods(data, deals, true, 0);
 		List<Step> alone = new Planner(handsOff, Map.of()).plan(wants, Map.of());
 		assertTrue(alone.stream().anyMatch(step -> step.output().equals("minecraft:bookshelf") && step.method().kind() == Method.Kind.BUY), alone.toString());
 		assertTrue(alone.stream().noneMatch(step -> step.output().equals("minecraft:leather")), alone.toString());
 		// What nobody sells is still listed, and the times on screen stay real.
 		assertTrue(new Planner(handsOff, Map.of()).plan(Map.of("minecraft:leather", 1.0), Map.of()).stream().anyMatch(step -> step.output().equals("minecraft:leather")));
 		assertTrue(new Planner(handsOff, Map.of()).secondsEach("minecraft:leather").values().stream().allMatch(seconds -> seconds < 3600));
+	}
+
+	/** With glass panes nobody has to sell anything, so no logs are asked for. */
+	@Test
+	void takesEmeraldsFromElsewhere() {
+		List<Deal> deals = List.of(STICKS, sells("minecraft:bookshelf", 7, "librarian"));
+		Methods panes = new Methods(data, deals, true, 0.5);
+		List<Step> steps = new Planner(panes, Map.of()).plan(Map.of("minecraft:bookshelf", 3.0), Map.of("minecraft:emerald", 4.0, "minecraft:stick", 64.0));
+		print("3 bookshelves with emeralds from glass panes", steps);
+		Step emeralds = step(steps, "minecraft:emerald");
+		assertEquals(Kind.GATHER, emeralds.method().kind());
+		assertEquals(17, emeralds.missing(), 1e-6);
+		assertTrue(steps.stream().noneMatch(step -> step.method().kind() == Kind.SELL), steps.toString());
+		assertTrue(steps.stream().noneMatch(step -> step.output().endsWith("_log") || step.output().equals("minecraft:stick")), steps.toString());
 	}
 
 	@Test

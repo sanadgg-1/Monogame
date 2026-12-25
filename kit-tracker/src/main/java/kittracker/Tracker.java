@@ -75,6 +75,8 @@ public final class Tracker {
 	private Predicate<Place> reach;
 	/** How many sticks an emerald takes on average, or 0 for the best price there is. */
 	private int stickPrice;
+	/** Seconds for one emerald, or 0 as long as things are sold for them. */
+	private double emeraldSeconds;
 	/** Methods with the trades of known villagers, and which version of them. */
 	private Methods real;
 	private int realVersion;
@@ -89,7 +91,7 @@ public final class Tracker {
 		sellers = null;
 		likely = List.of();
 		extra = Map.of();
-		stickPrice = 0;
+		emeraldSeconds = stickPrice = 0;
 		reach(null);
 		keep(null);
 	}
@@ -154,7 +156,7 @@ public final class Tracker {
 		if (usesRealTrades()) {
 			if (real == null || realVersion != traders.version()) {
 				realVersion = traders.version();
-				real = new Methods(loaded.game(), Stream.concat(traders.all().stream().filter(trader -> sellers == null || sellers.test(trader)), likely.stream()).flatMap(Trader::deals).map(this::withStickPrice).toList(), sellers != null);
+				real = new Methods(loaded.game(), Stream.concat(traders.all().stream().filter(trader -> sellers == null || sellers.test(trader)), likely.stream()).flatMap(Trader::deals).map(this::withStickPrice).toList(), sellers != null, sellers == null ? 0 : emeraldSeconds);
 			}
 			return real;
 		}
@@ -176,6 +178,18 @@ public final class Tracker {
 		this.sellers = sellers;
 		this.likely = List.copyOf(likely);
 		if (sellers == null) stickPrice = 0;
+		real = null;
+		outdated = true;
+	}
+
+	/**
+	 * Has the plan sell nothing, because the mod that does all of it gets emeralds in a way of its own.
+	 *
+	 * @param seconds how long that takes for one emerald, or 0 to sell things again
+	 */
+	public void expectEmeralds(double seconds) {
+		if (emeraldSeconds == seconds) return;
+		emeraldSeconds = seconds;
 		real = null;
 		outdated = true;
 	}

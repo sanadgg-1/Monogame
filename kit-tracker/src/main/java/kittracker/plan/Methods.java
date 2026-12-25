@@ -48,12 +48,15 @@ public final class Methods {
 	private final GameData data;
 	private final int reputation;
 	private final boolean handsOff;
+	/** Seconds that a mod takes for one emerald in a way of its own, or 0 when things are sold for them. */
+	private final double emeraldSeconds;
 
 	/** @param cured whether villagers sell at cured prices */
 	public Methods(GameData data, boolean cured) {
 		this.data = data;
 		this.reputation = cured ? CURED_REPUTATION : 0;
 		this.handsOff = false;
+		this.emeraldSeconds = 0;
 		data.recipes.values().forEach(this::addRecipe);
 		data.trades.forEach(this::addTrade);
 		addBooks();
@@ -63,14 +66,18 @@ public final class Methods {
 
 	/** Only knows the trades that villagers really offer, at their price. */
 	public Methods(GameData data, Collection<Deal> deals) {
-		this(data, deals, false);
+		this(data, deals, false, 0);
 	}
 
-	/** @param handsOff whether a mod does the work, which can fell trees and trade but not hunt or farm */
-	public Methods(GameData data, Collection<Deal> deals, boolean handsOff) {
+	/**
+	 * @param handsOff whether a mod does the work, which can fell trees and trade but not hunt or farm
+	 * @param emeraldSeconds how long that mod takes for an emerald in a way of its own, or 0 when things are sold for them
+	 */
+	public Methods(GameData data, Collection<Deal> deals, boolean handsOff, double emeraldSeconds) {
 		this.data = data;
 		this.reputation = 0;
 		this.handsOff = handsOff;
+		this.emeraldSeconds = emeraldSeconds;
 		data.recipes.values().forEach(this::addRecipe);
 		addDeals(deals);
 		addCombines();
@@ -89,7 +96,7 @@ public final class Methods {
 
 	/** Whether nobody is there to do this. */
 	boolean isLeftOver(Method method) {
-		return handsOff && method.kind() == Kind.GATHER && method.inputs().isEmpty() && !method.output().equals(Keys.XP) && !members("#minecraft:logs").contains(method.output());
+		return handsOff && method.kind() == Kind.GATHER && method.inputs().isEmpty() && !method.output().equals(Keys.XP) && !(emeraldSeconds > 0 && method.output().equals(Keys.EMERALD)) && !members("#minecraft:logs").contains(method.output());
 	}
 
 	/** Method ids to use unless the player picks something else. */
@@ -263,10 +270,15 @@ public final class Methods {
 		Map<String, Deal> sells = new TreeMap<>();
 		for (Deal deal : deals) {
 			if (deal.output().equals(Keys.EMERALD)) {
-				if (deal.inputs().size() == 1) sells.merge(deal.inputs().keySet().iterator().next(), deal, (a, b) -> total(a) / a.count() <= total(b) / b.count() ? a : b);
+				if (deal.inputs().size() == 1 && emeraldSeconds == 0) sells.merge(deal.inputs().keySet().iterator().next(), deal, (a, b) -> total(a) / a.count() <= total(b) / b.count() ? a : b);
 			} else if (deal.emeralds() > 0) {
 				buys.merge(deal.output(), deal, (a, b) -> a.emeralds() / a.count() <= b.emeralds() / b.count() ? a : b);
 			}
+		}
+		if (emeraldSeconds > 0) {
+			Method own = Method.gather(Keys.EMERALD, emeraldSeconds, "Trade for more emeralds");
+			add(own);
+			usual.put(Keys.EMERALD, own.id());
 		}
 		sells.forEach((item, deal) -> {
 			Method sell = new Method(Kind.SELL, Keys.EMERALD, deal.count(), deal.inputs(), SECONDS_PER_SELL, "Sell to " + article(deal.villager()), deal.perRestock());

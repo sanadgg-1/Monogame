@@ -8,8 +8,18 @@ import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.MerchantOffer;
 
-/** Opens something and leaves the rest to Stick Trader and Kit Autopilot, until they are done with it. */
+/** Opens something and leaves the rest to Stick Trader and Kit Autopilot, until they are done with it. Or does something there itself. */
 abstract class Opened extends Job {
+	/** What comes next in what is open. */
+	enum Act {
+		/** It is still at it. */
+		BUSY,
+		/** It has to be closed and opened again. */
+		AGAIN,
+		/** Nothing is left to do here. */
+		DONE
+	}
+
 	private static final int OPEN_TICKS = 40;
 	private static final int OFFER_TICKS = 60;
 	/** So long nothing may happen before it counts as done. */
@@ -32,6 +42,9 @@ abstract class Opened extends Job {
 	private long last;
 	/** Whether the click came from here, so that what is open belongs to this. */
 	private boolean clicked;
+	/** So long the server gets to notice that it is closed. */
+	private int pause;
+	private int cutShort;
 
 	/** Walks there and clicks it once. @return whether it clicked */
 	abstract boolean click();
@@ -39,6 +52,16 @@ abstract class Opened extends Job {
 	/** Whether it has been open since the last click, even if it is closed again. */
 	boolean wasOpen() {
 		return false;
+	}
+
+	/** Whether {@link #act} does the work, and no other mod. */
+	boolean actsItself() {
+		return false;
+	}
+
+	/** Does something in what is open, called every tick. */
+	Act act() {
+		return Act.DONE;
 	}
 
 	/** What the player reads when it does not open. */
@@ -61,13 +84,17 @@ abstract class Opened extends Job {
 	}
 
 	/** The server needs a moment for every answer. */
-	private int ping() {
+	final int ping() {
 		PlayerInfo info = client.getConnection().getPlayerInfo(player().getUUID());
 		return info == null ? 0 : Math.min(40, info.getLatency() / 50 + 1);
 	}
 
 	@Override
 	protected void tick() {
+		if (pause > 0) {
+			pause--;
+			return;
+		}
 		if (!opened) {
 			if (clicked && isOpen()) {
 				opened = true;
@@ -95,6 +122,10 @@ abstract class Opened extends Job {
 			return;
 		}
 		openFor++;
+		if (actsItself()) {
+			actItself();
+			return;
+		}
 		long now = fingerprint();
 		still = now == last ? still + 1 : 0;
 		quiet = still == 0 || isStickTraderBusy() && still < MOST_CRAFTING_TICKS || Autopilot.isWorking() && still < MOST_STILL_TICKS ? 0 : quiet + 1;
@@ -107,6 +138,33 @@ abstract class Opened extends Job {
 		} else if (quiet >= QUIET_CLOSED + ping()) {
 			finish();
 		}
+	}
+
+	private void actItself() {
+		if (!isOpen()) {
+			// The server closed it, or the villager went out of reach.
+			if (++cutShort >= TRIES) finish();
+			else again();
+			return;
+		}
+		if (player().containerMenu instanceof MerchantMenu menu && menu.getOffers().isEmpty() && openFor < OFFER_TICKS) return;
+		switch (act()) {
+			case BUSY -> {}
+			case AGAIN -> {
+				player().closeContainer();
+				again();
+			}
+			case DONE -> {
+				player().closeContainer();
+				finish();
+			}
+		}
+	}
+
+	private void again() {
+		opened = clicked = false;
+		tries = 0;
+		pause = 1;
 	}
 
 	/** Whether the player stands where it can be clicked. */

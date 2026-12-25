@@ -1,6 +1,7 @@
 package gsetrunner.test;
 
 import grindworker.GrindWorker;
+import gsetrunner.Config;
 import gsetrunner.GsetRunner;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -48,6 +49,8 @@ abstract class RunTest extends ClientTest {
 		context.runOnClient(client -> {
 			GrindWorker.worker().stop(null);
 			// The built-in path finder has to be chosen.
+			GsetRunner.config().macro = Config.Macro.BOTH;
+			GsetRunner.config().panes = false;
 			GrindWorker.config().baritone = FabricLoader.getInstance().isModLoaded("baritone");
 			List.copyOf(tracker().traders().all()).forEach(tracker().traders()::forget);
 			List.copyOf(tracker().storage().places()).forEach(tracker().storage()::forget);

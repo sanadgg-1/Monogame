@@ -45,6 +45,8 @@ public final class KitAutopilot implements ClientModInitializer {
 	private static String server;
 	/** Another mod wants the logs left as they are. */
 	static boolean holdsSticks;
+	/** Another mod is at everything that opens. */
+	static boolean paused;
 	/** Trades that another mod wants done now, or null for all that the plan asks for. */
 	static Predicate<Offer> onlyTrades;
 	private static Predicate<LocalPlayer> working = player -> false;
@@ -67,7 +69,7 @@ public final class KitAutopilot implements ClientModInitializer {
 
 	/** Whether any part is still busy with what is open, or between two containers. */
 	static boolean isWorking(LocalPlayer player) {
-		return isOn() && working.test(player);
+		return isOn() && !paused && working.test(player);
 	}
 
 	static Workshop workshop() {
@@ -118,7 +120,7 @@ public final class KitAutopilot implements ClientModInitializer {
 			LocalPlayer player = client.player;
 			if (player == null) server = null;
 			else if (server == null) joined(client, player);
-			if (player == null || tracker().storage() == null || player.isSpectator() || !player.isAlive() || !isOn()) {
+			if (player == null || tracker().storage() == null || player.isSpectator() || !player.isAlive() || !isOn() || paused) {
 				while (rollKey.consumeClick()) if (player != null && !isOn()) say("Kit Autopilot", "off on this server. Switch it on in Kit Tracker, tab Autopilot");
 				clicks.reset();
 				buyer.stop();
