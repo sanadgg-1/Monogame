@@ -71,7 +71,7 @@ While it runs, a box at the top right shows the stage, what it is doing, emerald
 
 - **It works with what you have.** Only villagers in your hall count, with the prices they really ask. If nobody sells a level IV book but someone sells III, it buys two and combines them. A book nobody sells is listed under **Needs you**, and everything else still gets done.
 - **Sold out?** It waits near the villagers until they restock, or until your trees are back. Switch **Wait for restocks** off and it stops instead.
-- **A broken anvil** is replaced from your chest, or crafted from 3 iron blocks and 4 iron ingots. Keep some iron in the stash.
+- **A broken anvil** is replaced from your chest, or crafted from 3 iron blocks and 4 iron ingots. Keep some iron in the stash. If a big order starts without any, it tells you.
 - **Lock your own things.** Anything the plan can use counts as material: loose emeralds, books, clean diamond gear. Alt+click a slot in Sanadian HUD to lock it, or leave it at home.
 - **Damaged gear with Mending eats your XP.** Take it off at the farm.
 - It clicks only within normal reach and only what you could see yourself. A villager in a cell needs an opening through which you can click them.

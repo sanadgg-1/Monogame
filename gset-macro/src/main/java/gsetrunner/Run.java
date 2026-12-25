@@ -93,6 +93,9 @@ final class Run extends Job {
 	private static final double USUAL_XP_RATE = 10;
 	private static final int SETTLE_TICKS = 4;
 	private static final int LOOK_TICKS = 40;
+	/** An anvil rarely breaks before that. */
+	private static final int SAFE_USES = 8;
+	private static final int ANVIL_IRON = 31;
 	/** Dearer books take more emeralds, and more emeralds make the sticks dearer. */
 	private static final int PRICE_ROUNDS = 2;
 	/** Walking, carrying and trading never take so long at one thing. */
@@ -390,6 +393,7 @@ final class Run extends Job {
 			Step sale = stickSale(plan);
 			int best = sale == null ? 0 : (int) sellers.forStep(sale).stream().mapToDouble(Seller::price).min().orElse(0);
 			if (best > 0 && sums.price() > best + 0.5) tell("Fletchers ask for more sticks each time they sold out. So I count " + Math.round(sums.price()) + " for an emerald, not " + best);
+			warnOfAnvil(plan);
 		}
 		if (wood(plan) || sell(plan, false) || buy(plan) || shelves(plan) || make(plan) || goToVillagers()) return;
 		if (sellers.sleeping() > 0) waitFor(SLEEP_TICKS, "the villagers are awake");
@@ -992,6 +996,18 @@ final class Run extends Job {
 		}
 		List<Integer> levels = work.stream().filter(Autopilot.Work::onlyLevels).map(Autopilot.Work::levels).sorted().toList();
 		return !levels.isEmpty() && farm(levels);
+	}
+
+	/** Nobody may be there any more when it breaks. */
+	private void warnOfAnvil(KitPlan plan) {
+		double books = plan.steps().stream().filter(step -> step.method().kind() == Kind.COMBINE).mapToDouble(Step::times).sum();
+		for (GearPlanner.Job job : plan.jobs()) {
+			books += job.count() * job.needs().entrySet().stream().filter(need -> need.getKey().startsWith(Keys.ENCHANTED_BOOK)).mapToDouble(Map.Entry::getValue).sum();
+		}
+		int iron = goods.stored(stack -> stack.is(Items.IRON_INGOT)) + 9 * goods.stored(stack -> stack.is(Items.IRON_BLOCK));
+		boolean spare = goods.carried(stack -> stack.is(ItemTags.ANVIL)) + goods.stored(stack -> stack.is(ItemTags.ANVIL)) > 0;
+		if (books < SAFE_USES || spare || iron >= ANVIL_IRON) return;
+		tell("These kits take about " + count((int) books, "anvil use", "anvil uses") + ", and an anvil breaks after 25 or so. Put a spare one or " + ANVIL_IRON + " iron ingots in your stash chest");
 	}
 
 	private static boolean needsAnvil(KitPlan plan) {
