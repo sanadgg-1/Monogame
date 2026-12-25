@@ -225,7 +225,7 @@ final class Sellers {
 		if (offer.paysEmeralds()) return true;
 		String key = Offer.key(offer.gives());
 		double price = (double) offer.cost().getCount() / offer.gives().getCount();
-		return all().filter(trader -> !resting.test(trader.id)).flatMap(trader -> trader.offers.stream().filter(other -> !other.paysEmeralds() && Offer.key(other.gives()).equals(key) && other.cost().is(offer.cost().getItem()) && !trader.soldOut(other)))
+		return all().filter(trader -> !resting.test(trader.id)).flatMap(trader -> trader.offers.stream().filter(other -> !other.paysEmeralds() && Offer.key(other.gives()).equals(key) && other.cost().is(offer.cost().getItem()) && !trader.soldOut(other)).map(other -> expected(trader, other)))
 				.noneMatch(other -> (double) other.cost().getCount() / other.gives().getCount() < price - SAME);
 	}
 }
