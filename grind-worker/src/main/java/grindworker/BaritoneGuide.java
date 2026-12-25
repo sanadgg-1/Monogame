@@ -10,8 +10,12 @@ import baritone.api.pathing.path.IPathExecutor;
 import baritone.api.utils.BetterBlockPos;
 import grindworker.Goal.Area;
 import grindworker.Terrain.Kind;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -29,6 +33,7 @@ final class BaritoneGuide {
 	private static final double IN_SIGHT = 32;
 	private static final int NEAR = 10;
 	private static final int LOOK_AHEAD = 4;
+	private static final int SAVE_SECONDS = 3;
 	private static final double LOOK_HEIGHT = 1.2;
 
 	/** A setting of the player that is another one while this walks. */
@@ -43,6 +48,34 @@ final class BaritoneGuide {
 	private baritone.api.pathing.goals.Goal goal;
 	/** Whether the goal is only close to where the player really wants to be. */
 	private boolean partly;
+
+	/**
+	 * Baritone's threads go on after the game has closed. Without this the game waits for them for 15 seconds and
+	 * then writes a crash report. Call it while the game is closing.
+	 */
+	static void endWithGame() {
+		Thread game = Thread.currentThread();
+		Thread end = new Thread(() -> {
+			try {
+				game.join();
+				for (Field field : BaritoneAPI.getProvider().getPrimaryBaritone().getClass().getDeclaredFields()) {
+					if (!Modifier.isStatic(field.getModifiers()) || !ExecutorService.class.isAssignableFrom(field.getType())) continue;
+					field.setAccessible(true);
+					ExecutorService threads = (ExecutorService) field.get(null);
+					// What it still saves comes first.
+					threads.shutdown();
+					threads.awaitTermination(SAVE_SECONDS, TimeUnit.SECONDS);
+					threads.shutdownNow();
+				}
+			} catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+				GrindWorker.LOGGER.warn("Could not end Baritone's threads", e);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		}, "End of Baritone");
+		end.setDaemon(true);
+		end.start();
+	}
 
 	/** @return whether there is a place to go to */
 	boolean start(Area area, boolean sprint) {

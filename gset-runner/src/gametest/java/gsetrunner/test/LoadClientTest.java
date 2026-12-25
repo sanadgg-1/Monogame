@@ -41,6 +41,7 @@ public final class LoadClientTest extends RunTest {
 			if (isChosen("empty")) empty();
 			if (isChosen("few")) few();
 			if (isChosen("scarce")) scarce();
+			if (isChosen("crowded")) crowded();
 			if (isChosen("off")) off();
 			if (isChosen("broken")) broken();
 		});
@@ -131,6 +132,24 @@ public final class LoadClientTest extends RunTest {
 		});
 		neverEmptyHanded();
 		check("sells all of it", () -> openings.getFirst().worth() >= 3 * 4 * 8);
+	}
+
+	/** Two free slots in the bag, none in the chest, and still a helmet to make. */
+	private void crowded() {
+		base(0);
+		ItemStack[] full = new ItemStack[27];
+		Arrays.fill(full, new ItemStack(Items.DIRT, 64));
+		full[13] = new ItemStack(Items.DIAMOND_HELMET);
+		chest(STASH, Blocks.CHEST, false, full);
+		ItemStack[] bag = new ItemStack[34];
+		Arrays.fill(bag, new ItemStack(Items.COBBLESTONE, 64));
+		bag[0] = new ItemStack(Items.COOKED_BEEF, 16);
+		bag[20] = book(Enchantments.PROTECTION, 4);
+		give(bag);
+		startRun();
+		await("a run with hardly any room", 1200, this::watch);
+		check("still makes the helmet", () -> inChest(STASH, stack -> isLike(stack, want)) == 1);
+		check("throws nothing away", () -> dropped(stack -> true) == 0 && carried(Items.COBBLESTONE) == 32 * 64);
 	}
 
 	/** Stick Trader is switched off, as it is on some servers to begin with. */

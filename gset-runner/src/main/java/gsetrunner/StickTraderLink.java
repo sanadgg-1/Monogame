@@ -28,7 +28,22 @@ final class StickTraderLink {
 
 	/** Sells only to villagers who ask for at most this many sticks. 0 leaves it to the player's settings. */
 	static void limit(int sticks) {
-		if (sticks > 0) FabricLoader.getInstance().getObjectShare().put("sticktrader:limit", sticks);
-		else FabricLoader.getInstance().getObjectShare().remove("sticktrader:limit");
+		set("limit", sticks);
+	}
+
+	/** Makes no more sticks than this at once. 0 leaves it to Stick Trader. */
+	static void enough(int sticks) {
+		set("enough", sticks);
+	}
+
+	/** Goes back to how the player has it. */
+	static void release() {
+		limit(0);
+		enough(0);
+	}
+
+	private static void set(String name, int sticks) {
+		if (sticks > 0) FabricLoader.getInstance().getObjectShare().put("sticktrader:" + name, sticks);
+		else FabricLoader.getInstance().getObjectShare().remove("sticktrader:" + name);
 	}
 }

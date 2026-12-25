@@ -3,6 +3,7 @@ package grindworker;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
@@ -54,6 +55,9 @@ public final class GrindWorker implements ClientModInitializer {
 		menuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.grindworker.menu", InputConstants.KEY_X, category));
 		putAwayKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.grindworker.put_away", InputConstants.KEY_LBRACKET, category));
 
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+			if (Walker.hasBaritone()) BaritoneGuide.endWithGame();
+		});
 		ClientTickEvents.START_CLIENT_TICK.register(client -> worker.body().turnTick());
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			LocalPlayer player = client.player;

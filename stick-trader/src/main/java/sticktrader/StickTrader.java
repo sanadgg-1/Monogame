@@ -56,6 +56,8 @@ public final class StickTrader implements ClientModInitializer {
 	private static final String ON_KEY = "sticktrader:on";
 	/** Other mods can set the most sticks to give for an emerald for a while. The player's own limit still counts. */
 	private static final String LIMIT_KEY = "sticktrader:limit";
+	/** Other mods can set how many sticks are enough to carry. The rest stays wood, which takes an eighth of the room. */
+	private static final String ENOUGH_KEY = "sticktrader:enough";
 	/** Why the villager that was opened last got no sticks, or an empty text. */
 	private static final String PROBLEM_KEY = "sticktrader:problem";
 
@@ -366,7 +368,8 @@ public final class StickTrader implements ClientModInitializer {
 		}
 		if (!budget.ready()) return;
 
-		Step step = CraftPlanner.next(slots(player));
+		boolean enough = FabricLoader.getInstance().getObjectShare().get(ENOUGH_KEY) instanceof Integer most && count(player, Kind.STICK) >= most;
+		Step step = enough ? null : CraftPlanner.next(slots(player));
 		if (reopenVillager && (step == null || count(player, Kind.STICK) >= sticksToReopen)) {
 			reopen(client, player);
 			return;

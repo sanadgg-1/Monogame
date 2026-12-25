@@ -73,7 +73,7 @@ public final class Walker {
 	}
 
 	/** Whether Baritone is there for other mods to use. Its standalone version is not. */
-	private static boolean hasBaritone() {
+	static boolean hasBaritone() {
 		return Baritone.IS_THERE;
 	}
 

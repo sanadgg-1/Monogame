@@ -123,6 +123,8 @@ final class Run extends Job {
 	private boolean askedForPotions;
 	/** Whether the gear and books for the anvil were brought since it was last used. */
 	private boolean broughtGear;
+	/** Whether everything for a piece is there, but the bag has no room for it. */
+	private boolean noRoom;
 	/** What the player has to do, from the last look at the plan. */
 	private final Set<String> needsYou = new LinkedHashSet<>();
 	/** The next time that waiting is worth it, and what for. */
@@ -190,7 +192,7 @@ final class Run extends Job {
 		tracker.alsoNeed(Map.of());
 		Autopilot.onlyTrade(null);
 		Autopilot.holdSticks(false);
-		StickTraderLink.limit(0);
+		StickTraderLink.release();
 	}
 
 	@Override
@@ -346,6 +348,8 @@ final class Run extends Job {
 	private boolean putAway(boolean all) {
 		int free = hands.freeSlots();
 		// The fletchers take the sticks, but only as long as emeralds are missing.
+		// What was brought for the anvil stays until it is used.
+		if (!all && broughtGear) return false;
 		if (!all && free + (stickSale(tracker.plan()) == null ? 0 : stickSlots()) > CROWDED) return false;
 		Spot woodChest = places.containsKey(Spot.WOOD) ? Spot.WOOD : Spot.STASH;
 		Predicate<ItemStack> wood = stack -> Goods.isWood(stack) || Goods.isStick(stack);
@@ -581,15 +585,17 @@ final class Run extends Job {
 		return treesBackAt > ticks && logsMissing(plan) > 0;
 	}
 
-	private void sellSticks(Seller seller) {
+	/** @param sticks how many the plan still sells */
+	private void sellSticks(Seller seller, int sticks) {
 		int had = sticksCarried();
 		boolean likely = sellers.isLikely(seller.trader());
 		int price = seller.offer().cost().getCount();
 		// Somebody who asks for more than usual has to wait until the cheaper ones are sold out.
 		StickTraderLink.limit(likely ? price : 0);
+		StickTraderLink.enough(Math.max(sticks, price));
 		String key = "visit " + seller.trader().id;
 		start("Emeralds", key, new Visit(seller.trader().id, seller.pos(), seller.who(), "sells sticks to " + seller.who(), price), outcome -> {
-			StickTraderLink.limit(0);
+			StickTraderLink.release();
 			String problem = StickTraderLink.problem();
 			if (outcome.result().equals(Visit.NO_STICKS)) block("sell sticks", outcome.result());
 			else if (!outcome.good()) leaveOut(seller.trader().id, outcome.result());
@@ -626,7 +632,7 @@ final class Run extends Job {
 				if (load(sticks)) return true;
 				if (sticksCarried() < price) continue;
 				if (!isLoaded(sticks) && isWoodComing(plan) && sticksCarried() < (rest ? LEAST_TRADES * price : LEAST_STICKS)) continue;
-				sellSticks(seller);
+				sellSticks(seller, sticks);
 				return true;
 			}
 			if (step.ready() < 1) continue;
@@ -819,7 +825,7 @@ final class Run extends Job {
 			return true;
 		}
 		// The gear is still in the chest because the bag has no room for it.
-		if (needsAnvil(plan) && hands.freeSlots() <= CROWDED + 2 && work.stream().noneMatch(next -> next.missing() == null || next.onlyLevels())) {
+		if (noRoom && work.stream().noneMatch(next -> next.missing() == null || next.onlyLevels())) {
 			if (putAway(true)) return true;
 			needsYou.add("Your bag is too full for the gear, and so are the chests. Empty them a little");
 		}
@@ -833,11 +839,11 @@ final class Run extends Job {
 
 	/** Brings gear and books for as many pieces as fit in the bag. */
 	private boolean fetchForAnvil(KitPlan plan) {
-		int room = hands.freeSlots() - CROWDED - 1;
 		List<Want> wants = new ArrayList<>();
 		Map<String, Double> stock = new HashMap<>(tracker.stock().plain());
 		Map<Gear, Integer> pieces = new HashMap<>();
 		Map<String, Double> books = new HashMap<>();
+		Map<String, Double> bag = new HashMap<>();
 		for (Step step : plan.steps()) {
 			if (step.method().kind() != Kind.COMBINE) continue;
 			for (Map.Entry<String, Double> input : step.method().inputs().entrySet()) {
@@ -846,18 +852,40 @@ final class Run extends Job {
 				if (pairs >= 1) books.merge(input.getKey(), pairs * input.getValue(), Double::sum);
 			}
 		}
-		for (GearPlanner.Job job : plan.jobs()) {
-			if (job.books() == null || !job.owned()) continue;
-			for (int i = 0; i < job.count() && room > job.needs().size(); i++) {
-				if (job.needs().entrySet().stream().anyMatch(need -> !need.getKey().equals(Keys.XP) && stock.getOrDefault(need.getKey(), 0.0) < need.getValue())) break;
-				job.needs().forEach((key, count) -> {
-					stock.merge(key, -count, Double::sum);
-					if (!key.equals(Keys.XP)) books.merge(key, count, Double::sum);
-				});
-				pieces.merge(job.start(), 1, Integer::sum);
-				room -= job.needs().size() + 1;
+		noRoom = false;
+		int left = CROWDED - 2;
+		// A tight fit is better than none.
+		for (int spare : new int[] {CROWDED + 1, 1}) {
+			int room = hands.freeSlots() - spare;
+			left = Math.min(left, spare);
+			for (GearPlanner.Job job : plan.jobs()) {
+				if (job.books() == null || !job.owned()) continue;
+				int carried = goods.carried(goods.want(job.start(), 1).item());
+				for (int i = 0; i < job.count(); i++) {
+					if (job.needs().entrySet().stream().anyMatch(need -> !need.getKey().equals(Keys.XP) && stock.getOrDefault(need.getKey(), 0.0) < need.getValue())) break;
+					// Only what is not in the bag yet takes room.
+					double slots = i < carried ? 0 : 1;
+					for (Map.Entry<String, Double> need : job.needs().entrySet()) {
+						if (need.getKey().equals(Keys.XP)) continue;
+						slots += Math.max(0, need.getValue() - bag.computeIfAbsent(need.getKey(), key -> (double) goods.carried(goods.want(key, 1).item())));
+					}
+					if (slots > room) {
+						noRoom = true;
+						break;
+					}
+					room -= (int) slots;
+					job.needs().forEach((key, count) -> {
+						stock.merge(key, -count, Double::sum);
+						if (key.equals(Keys.XP)) return;
+						books.merge(key, count, Double::sum);
+						bag.merge(key, -count, (there, less) -> Math.max(0, there + less));
+					});
+					pieces.merge(job.start(), 1, Integer::sum);
+				}
 			}
+			if (!pieces.isEmpty()) break;
 		}
+		noRoom &= pieces.isEmpty();
 		pieces.forEach((piece, count) -> wants.add(goods.want(piece, count)));
 		books.forEach((key, count) -> wants.add(goods.want(key, count)));
 		// What is not in a chest here can't be brought, but the rest can.
@@ -866,7 +894,7 @@ final class Run extends Job {
 		if (hands.freeSlots() <= CROWDED + 2 && putAway(true)) return true;
 		// What did not fit comes along the next time.
 		broughtGear = true;
-		return fetch("Gear", there, CROWDED - 2);
+		return fetch("Gear", there, left);
 	}
 
 	/** @param levels what the next step of each piece costs, cheapest first */
