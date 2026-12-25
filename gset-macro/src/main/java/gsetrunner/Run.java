@@ -372,6 +372,8 @@ final class Run extends Job {
 
 	@Override
 	protected void end() {
+		// Otherwise things stay in the grid until the player closes it.
+		if ((current instanceof Crafting || current instanceof Unpack) && player() != null) player().closeContainer();
 		noteGear();
 		tracker.expectEmeralds(0);
 		Autopilot.pause(false);

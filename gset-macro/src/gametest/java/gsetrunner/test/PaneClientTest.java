@@ -204,6 +204,8 @@ public final class PaneClientTest extends RunTest {
 		check("the stash has blocks again", () -> inChest(EMERALDS, stack -> stack.is(Items.EMERALD_BLOCK)) > 40);
 		int says = made();
 		stop();
+		context.waitTicks(10);
+		check("nothing is left open", () -> context.computeOnClient(client -> client.gui.screen() == null));
 		check("no emerald is lost with the blocks", () -> emeralds() >= 90 + says);
 	}
 

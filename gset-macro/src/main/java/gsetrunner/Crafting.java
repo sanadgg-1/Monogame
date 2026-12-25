@@ -2,6 +2,7 @@ package gsetrunner;
 
 import grindworker.Approach;
 import grindworker.Clicker;
+import java.util.List;
 import net.minecraft.client.gui.screens.recipebook.RecipeCollection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.inventory.CraftingMenu;
@@ -144,6 +145,30 @@ abstract class Crafting extends Opened {
 
 	private void empty(CraftingMenu menu) {
 		for (Slot slot : menu.getInputGridSlots()) if (slot.hasItem()) clicks.move(slot);
+	}
+
+	/**
+	 * Spreads each of these stacks evenly over slots of the grid that all hold the same number.
+	 *
+	 * @param most not more items than this altogether
+	 * @return whether there is something in the grid now
+	 */
+	final boolean spread(List<Slot> stacks, List<Slot> grid, int most) {
+		int each = 0;
+		Slot rest = null;
+		for (Slot stack : stacks) {
+			int count = stack.getItem().getCount();
+			int share = count / grid.size();
+			if (share == 0 || count > most || each + share > stack.getItem().getMaxStackSize()) continue;
+			clicks.pick(stack);
+			clicks.drag(grid);
+			each += share;
+			most -= share * grid.size();
+			// What is left of all of them goes together, so that it does not take a slot for each.
+			if (rest == null) rest = stack;
+			if (count % grid.size() > 0) clicks.pick(rest);
+		}
+		return each > 0;
 	}
 
 	/** Lets the recipe book fill the grid with as much as fits. @return false if the player has not learned the recipe */

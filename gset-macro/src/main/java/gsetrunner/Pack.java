@@ -50,19 +50,7 @@ final class Pack extends Crafting {
 		List<Slot> stacks = new ArrayList<>();
 		for (Slot slot : menu.slots) if (slot.container == player().getInventory() && slot.getContainerSlot() < BAG && !Hands.isLocked(slot.getContainerSlot()) && Take.isEmerald(slot.getItem())) stacks.add(slot);
 		stacks.sort(Comparator.comparingInt((Slot slot) -> slot.getItem().getCount()).reversed());
-		List<Slot> grid = menu.getInputGridSlots();
-		boolean any = false;
-		for (Slot slot : stacks) {
-			int count = slot.getItem().getCount();
-			int share = count / EACH;
-			if (share == 0 || count > spare || grid.getFirst().getItem().getCount() + share > STACK) continue;
-			clicks.pick(slot);
-			clicks.drag(grid);
-			if (!menu.getCarried().isEmpty()) clicks.pick(slot);
-			spare -= share * EACH;
-			any = true;
-		}
-		return any;
+		return spread(stacks, menu.getInputGridSlots(), spare);
 	}
 
 	@Override

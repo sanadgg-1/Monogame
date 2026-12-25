@@ -133,13 +133,7 @@ final class PaneMaker extends Crafting {
 			clicks.pick(stacks.removeLast());
 			clicks.pick(stacks.getFirst());
 		}
-		for (Slot slot : stacks) {
-			int share = slot.getItem().getCount() / GLASS;
-			if (share == 0 || grid.getFirst().getItem().getCount() + share > STACK) continue;
-			clicks.pick(slot);
-			clicks.drag(grid);
-			if (!menu.getCarried().isEmpty()) clicks.pick(slot);
-		}
+		spread(stacks, grid, Integer.MAX_VALUE);
 	}
 
 	private boolean hasRoom() {
