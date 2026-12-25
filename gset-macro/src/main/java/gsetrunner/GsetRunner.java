@@ -6,14 +6,20 @@ import grindworker.Worker;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import kittracker.KitTracker;
 import kittracker.gui.TrackerScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -52,6 +58,9 @@ public final class GsetRunner implements ClientModInitializer {
 		menuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.gsetrunner.menu", InputConstants.KEY_PERIOD, category));
 		TrackerScreen.addLink("Macro", MacroScreen::new);
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("gsetrunner", "panel"), new Panel()::draw);
+		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+			if (screen instanceof AbstractContainerScreen<?>) ScreenKeyboardEvents.allowKeyPress(screen).register((pressedIn, event) -> !stopsWith(event));
+		});
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (runKey.consumeClick()) if (client.player != null) toggle();
 			while (menuKey.consumeClick()) if (client.player != null && KitTracker.tracker().storage() != null) client.gui.setScreen(new MacroScreen());
@@ -96,6 +105,21 @@ public final class GsetRunner implements ClientModInitializer {
 	static void toggle() {
 		if (isActive()) stop();
 		else say(start());
+	}
+
+	/**
+	 * The game takes no keys to walk or of mods while a chest or a villager is open, and the macro has one open most of the
+	 * time.
+	 */
+	private static boolean stopsWith(KeyEvent event) {
+		Options options = Minecraft.getInstance().options;
+		if (isRunning() && Stream.of(options.keyUp, options.keyDown, options.keyLeft, options.keyRight).anyMatch(key -> key.matches(event))) {
+			GrindWorker.worker().stop("you moved");
+			return true;
+		}
+		if (!isActive() || !runKey.matches(event)) return false;
+		stop();
+		return true;
 	}
 
 	/** Whether it is running or waits for the player to click the villagers. */

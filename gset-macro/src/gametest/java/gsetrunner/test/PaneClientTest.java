@@ -6,6 +6,7 @@ import gsetrunner.PartHelp;
 import gsetrunner.Spot;
 import java.util.Arrays;
 import java.util.List;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -55,6 +56,7 @@ public final class PaneClientTest extends RunTest {
 			if (isChosen("asks")) asks();
 			if (isChosen("blocks")) blocks();
 			if (isChosen("hall")) hall();
+			if (isChosen("stop")) stops();
 			if (isChosen("gsets")) gsets(Config.Macro.GSETS, new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 64));
 			if (isChosen("packed")) gsets(Config.Macro.GSETS, new ItemStack(Items.EMERALD, 7), new ItemStack(Items.EMERALD_BLOCK, 40));
 			if (isChosen("both")) gsets(Config.Macro.BOTH, new ItemStack(Items.EMERALD, 5));
@@ -207,6 +209,29 @@ public final class PaneClientTest extends RunTest {
 		context.waitTicks(10);
 		check("nothing is left open", () -> context.computeOnClient(client -> client.gui.screen() == null));
 		check("no emerald is lost with the blocks", () -> emeralds() >= 90 + says);
+	}
+
+	/** The game takes no keys while a villager is open, and one is open most of the time. */
+	private void stops() {
+		fresh();
+		endless(-1.5, 10.5, VillagerProfession.LIBRARIAN, glass(4));
+		endless(7.5, 10.5, VillagerProfession.CARTOGRAPHER, panes(1));
+		set(TABLE, Blocks.CRAFTING_TABLE);
+		chest(EMERALDS, Blocks.CHEST, false, new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 64));
+		for (boolean moves : new boolean[] {false, true}) {
+			String how = moves ? "a key to walk" : "its key";
+			for (String open : List.of("MerchantScreen", "CraftingScreen")) {
+				start(Config.Macro.EMERALDS);
+				for (int i = 0; i < 1500 && !(isBusy() && status().contains("lass") && screenName().equals(open)); i++) context.waitTick();
+				check("has a " + open + " open", () -> screenName().equals(open));
+				context.getInput().pressKey(options -> moves ? options.keyUp : KeyMapping.get("key.gsetrunner.run"));
+				context.waitTicks(10);
+				check(how + " stops it while a " + open + " is open", () -> !isBusy());
+				check("and closes it, after " + how, () -> screenName().isEmpty());
+				check("the log has an end, after " + how, () -> context.computeOnClient(client -> PartHelp.log()).contains("The end: "));
+				System.out.println("RESULT log " + how + ", " + open + ": " + emeralds() + " emeralds, " + carried(Items.GLASS) + " glass, " + carried(Items.GLASS_PANE) + " panes");
+			}
+		}
 	}
 
 	/** A narrow corridor with everyone in a cell, the crafting table in the wall, and villagers that restock as they do without any plugin. */
