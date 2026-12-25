@@ -29,6 +29,7 @@ public final class AutoReplantClientTest extends TreeTest {
 			onlySquares();
 			touchingTrees();
 			widePatch();
+			halfGrown();
 			oneTree();
 			otherTrees();
 			missingSaplings();
@@ -119,6 +120,28 @@ public final class AutoReplantClientTest extends TreeTest {
 		stand(0.9, 5.2);
 		eventuallyOnServer(60, "trees that a plugin takes from the patch too are planted as full squares", () -> count(patch, Blocks.SPRUCE_SAPLING) >= 8 && count(patch, Blocks.SPRUCE_SAPLING) % 4 == 0);
 		// Off and on again makes it forget the patch.
+		press("key.autoreplant.toggle");
+		press("key.autoreplant.toggle");
+	}
+
+	/** Three trunks and a sapling in one square, and only saplings in the next one. */
+	private void halfGrown() {
+		List<BlockPos> patch = new ArrayList<>();
+		for (int x = 0; x < 4; x++) for (int z = 0; z < 2; z++) patch.add(TREE.offset(x, 0, z));
+		BlockPos young = TREE.offset(0, 0, 1);
+		plant(Blocks.SPRUCE_LOG, List.of(), 0);
+		onServer(() -> patch.forEach(pos -> {
+			level().setBlockAndUpdate(pos.below(), Blocks.GRASS_BLOCK.defaultBlockState());
+			boolean log = pos.getX() < TREE.getX() + 2 && !pos.equals(young);
+			level().setBlockAndUpdate(pos, (log ? Blocks.SPRUCE_LOG : Blocks.SPRUCE_SAPLING).defaultBlockState());
+			if (log) level().setBlockAndUpdate(pos.above(), Blocks.SPRUCE_LOG.defaultBlockState());
+		}));
+		context.waitTicks(5);
+		giveSaplings(1, new ItemStack(Items.SPRUCE_SAPLING, 20));
+		stand(0.9, 3.4);
+		for (BlockPos pos : List.of(TREE.offset(1, 0, 1), TREE, TREE.offset(1, 0, 0))) mine(pos);
+		eventuallyOnServer(60, "a square that has not grown in one corner is filled up again", () -> count(patch, Blocks.SPRUCE_SAPLING) == 8 && has(Items.SPRUCE_SAPLING) == 17);
+		onServer(() -> patch.forEach(pos -> level().setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState())));
 		press("key.autoreplant.toggle");
 		press("key.autoreplant.toggle");
 	}

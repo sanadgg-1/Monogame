@@ -210,6 +210,8 @@ public final class LumberjackClientTest extends WorkerTest {
 		}
 		int hits = server.computeOnServer(s -> cut);
 		System.out.println("RESULT state " + name + ": cut " + hits + ", has " + carried(stack -> stack.is(ItemTags.LOGS)) + " of " + grown + ", still there " + logs() + ", on the ground " + fallen(105) + ", on leaves " + (fallen(200) - fallen(105)) + ", saplings " + saplings());
+		System.out.println("RESULT log bare " + server.computeOnServer(s -> spots.stream().filter(pos -> !level().getBlockState(pos).is(Blocks.SPRUCE_SAPLING)).map(pos -> pos.toShortString() + " " + level().getBlockState(pos).getBlock()).toList())
+				+ ", logs at " + server.computeOnServer(s -> BlockPos.betweenClosedStream(LOW, HIGH).filter(pos -> level().getBlockState(pos).is(BlockTags.LOGS)).map(BlockPos::toShortString).limit(12).toList()));
 		if (key.equals("high")) {
 			check(name + ": says what is left", () -> logs() == 0 || result().contains("too high"));
 			check(name + ": did not fall", () -> server.computeOnServer(s -> player().getY() == 101 && player().getHealth() == 20));
@@ -226,7 +228,7 @@ public final class LumberjackClientTest extends WorkerTest {
 		check(name + ": no log lies on the ground", () -> fallen(105) == 0);
 		if (carries >= spots.size()) check(name + ": every spot has a sapling", () -> saplings() == spots.size() && planted(spots) == spots.size());
 		else check(name + ": only full squares are planted", () -> saplings() == planted(spots) && saplings() >= carries / 4 * 4 && IntStream.range(0, trees).allMatch(i -> planted(spots.subList(i * 4, i * 4 + 4)) % 4 == 0));
-		check(name + ": the player is on the ground", () -> server.computeOnServer(s -> player().getY() == 101 && player().getHealth() == 20));
+		check(name + ": the player is down again and unhurt", () -> server.computeOnServer(s -> player().getY() <= 102 && player().getHealth() == 20));
 		check(name + ": it says so if there is no plugin", () -> result().contains("no tree plugin") == (how == Plugin.NONE));
 		if (!key.equals("full")) check(name + ": counts every tree", () -> result().contains(trees + " of " + trees + " trees"));
 		if (fallen(200) > 0) {

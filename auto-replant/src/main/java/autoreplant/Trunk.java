@@ -106,14 +106,15 @@ final class Trunk {
 	/** Every full 2x2, also in a patch where big trees stand right next to each other. */
 	private static List<Trunk> squares(Level level, BlockPos broken, BlockState log, Item sapling, Predicate<BlockPos> known, long now) {
 		Predicate<BlockPos> isLog = pos -> pos.equals(broken) || level.getBlockState(pos).is(log.getBlock()) && sapling(level.getBlockState(pos)) != null;
-		Predicate<BlockPos> isFoot = pos -> isLog.test(pos) && canGrow(sapling, level, pos);
+		// Some spots of a patch may not have grown yet.
+		Predicate<BlockPos> isFoot = pos -> isLog.test(pos) && canGrow(sapling, level, pos) || level.getBlockState(pos).is(Block.byItem(sapling));
 		List<Trunk> trunks = new ArrayList<>();
 		Set<BlockPos> seen = new HashSet<>();
 		for (BlockPos pos : tree(level, broken, log.getBlock())) {
 			if (seen.contains(pos) || !isFoot.test(pos)) continue;
 			for (List<BlockPos> spots : Patch.trees(pos, isFoot, isLog)) {
 				seen.addAll(spots);
-				if (spots.size() == SQUARE && spots.stream().noneMatch(known)) trunks.add(new Trunk(log.getBlock(), sapling, new ArrayList<>(spots), now));
+				if (spots.size() == SQUARE && spots.stream().noneMatch(known) && spots.stream().anyMatch(isLog)) trunks.add(new Trunk(log.getBlock(), sapling, new ArrayList<>(spots), now));
 			}
 		}
 		// The nearest last, because the first ones are forgotten first.

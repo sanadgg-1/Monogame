@@ -47,6 +47,7 @@ While you look into a chest or your inventory, the job waits. The chat does not 
   - **Vanilla, every log** cuts them all. It climbs on the logs it just cut and digs itself down again. If the server fells trees after all, it notices that and goes on with one log for each tree.
   - **Plugin, 1 log** is for servers that fell the whole tree by themselves. It cuts the lowest log, waits for the rest to drop and collects everything. If the server leaves a tree standing, it cuts that one log by log, and after two of them it says that there is no such plugin. Some plugins stop after a number of logs. What then hangs too high to reach needs a stack of dirt in your bag to climb on, or a pickaxe and a stack of cobblestone.
 - Knows a patch of 2x2 spruces without gaps. It works tree by tree and plants every 2x2 where it was. If the server takes down more than the tree you cut, or the whole patch, it collects all of that and plants all of it again.
+- A full bag halfway up a tree is fine. The next job finishes what still hangs there.
 - Too few saplings for a full 2x2? It keeps the spot in mind, picks up what the leaves drop and plants it later.
 - Cuts low leaves away when a fallen log lies behind them.
 - Picks everything up and plants the same saplings again. Spruce is only planted as a full 2x2, never as a single sapling. Works together with Auto Replant.

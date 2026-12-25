@@ -72,6 +72,8 @@ public final class Lumberjack extends Job {
 	/** After so many trees in a row that stayed as they were there is no such plugin. */
 	private static final int MOST_STANDING = 2;
 
+	private static final int MOST_MENDS = 3;
+
 	private enum Phase { FIND, CUT, DOWN, COLLECT, REPLANT }
 
 	private final int wanted;
@@ -112,6 +114,8 @@ public final class Lumberjack extends Job {
 	private final Set<BlockPos> left = new HashSet<>();
 	private final Set<BlockPos> given = new HashSet<>();
 	private final Set<BlockPos> done = new HashSet<>();
+	/** How often it went back to a tree to plant it again. */
+	private final Map<BlockPos, Integer> mended = new HashMap<>();
 	/** Spots that could not be planted from here, and where that was tried from. */
 	private final Set<BlockPos> unplanted = new HashSet<>();
 	private final Set<BlockPos> triedFrom = new HashSet<>();
@@ -381,6 +385,10 @@ public final class Lumberjack extends Job {
 		return isSameWood(state(pos)) && state(pos.below()).is(BlockTags.SUPPORTS_VEGETATION);
 	}
 
+	private boolean isYoungSpruce(BlockPos pos) {
+		return state(pos).is(Blocks.SPRUCE_SAPLING) && wood(kind).equals("spruce");
+	}
+
 	/** How many logs are above the spots of a big tree. */
 	private int standing(Tree tree) {
 		int count = 0;
@@ -488,13 +496,14 @@ public final class Lumberjack extends Job {
 			return true;
 		}
 		kind = state(from).getBlock();
-		patch = Patch.trees(from, this::isFoot, pos -> isSameWood(state(pos)));
+		// Some spots of the patch may not have grown yet.
+		patch = Patch.trees(from, pos -> isFoot(pos) || isYoungSpruce(pos), pos -> isSameWood(state(pos)));
 		int leaves = follow(patch.stream().filter(tree -> tree.contains(from)).findFirst().orElseThrow());
 		done.addAll(base);
 		if (patch.size() == 1) done.addAll(left.stream().filter(this::isFoot).toList());
 		if (left.size() > BIGGEST_TREE || leaves < FEWEST_LEAVES) return false;
 		for (List<BlockPos> spots : patch.size() > 1 ? patch : List.of(List.copyOf(base))) {
-			if (patch.size() > 1 && spots.size() < Patch.SQUARE || patches.stream().anyMatch(tree -> tree.spots().contains(spots.getFirst()))) continue;
+			if (patch.size() > 1 && spots.size() < Patch.SQUARE || spots.stream().noneMatch(this::isFoot) || patches.stream().anyMatch(tree -> tree.spots().contains(spots.getFirst()))) continue;
 			Tree tree = new Tree(client.level.dimension(), kind, spots, 0, System.nanoTime());
 			patches.add(new Tree(tree.where(), kind, spots, standing(tree), tree.at()));
 		}
@@ -834,7 +843,17 @@ public final class Lumberjack extends Job {
 				.min(Comparator.comparingDouble(tree -> tree.spots().getFirst().distToCenterSqr(player().position()))).orElse(null);
 	}
 
+	/** Saplings can break again, for example where it climbed up to the next tree. */
+	private void findBroken() {
+		for (Tree tree : patches) {
+			BlockPos spot = tree.spots().getFirst();
+			if (!done.containsAll(tree.spots()) || BARE.stream().anyMatch(bare -> bare.spots().getFirst().equals(spot)) || !isHere(tree) || standing(tree) > 0 || bare(tree.spots()).isEmpty()) continue;
+			if (mended.merge(spot, 1, Integer::sum) <= MOST_MENDS) BARE.add(new Tree(tree.where(), tree.kind(), tree.spots(), 0, System.nanoTime()));
+		}
+	}
+
 	private boolean plantMore() {
+		findBroken();
 		Tree tree = plantable();
 		if (tree == null) return false;
 		BARE.remove(tree);
