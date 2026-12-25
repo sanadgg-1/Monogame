@@ -3,7 +3,7 @@
 	"id": "gsetmacro",
 	"version": "${version}",
 	"name": "GSET Macro",
-	"description": "Makes god sets by itself, from trees to finished gear: wood, fletchers, librarians, bookshelves, XP farm and anvil. Kit Tracker, Kit Autopilot, Grind Worker, Stick Trader and Baritone are inside.",
+	"description": "Makes emeralds with glass panes or wood, and god sets with them: librarians, bookshelves, XP and anvil. Three macros: Emeralds, Gsets or both. Kit Tracker, Kit Autopilot, Grind Worker, Stick Trader and Baritone are inside.",
 	"license": "All-Rights-Reserved",
 	"environment": "client",
 	"entrypoints": {
