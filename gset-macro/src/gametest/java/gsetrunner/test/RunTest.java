@@ -176,6 +176,8 @@ abstract class RunTest extends ClientTest {
 		onServer(() -> {
 			villager.setPos(x + 0.5, floor, z + 0.5);
 			villager.setNoAi(false);
+			// Otherwise it does not know that it has a job, and never restocks.
+			villager.refreshBrain(level());
 		});
 		return villager;
 	}
