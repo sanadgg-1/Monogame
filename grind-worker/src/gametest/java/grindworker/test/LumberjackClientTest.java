@@ -228,6 +228,7 @@ public final class LumberjackClientTest extends WorkerTest {
 		context.takeScreenshot("patch-" + key + "-after");
 		if (key.equals("full")) {
 			check(name + ": stops with a full bag", () -> result().contains("bag is full"));
+			check(name + ": does not count the tree that is left", () -> !result().contains(trees + " of " + trees + " trees"));
 			check(name + ": a part of a tree hangs there", () -> logs() > 0 && spots.stream().anyMatch(pos -> server.computeOnServer(s -> !level().getBlockState(pos).is(BlockTags.LOGS))));
 			System.out.println("RESULT state " + name + ": has " + carried(stack -> stack.is(ItemTags.LOGS)) + " of " + grown + ", still there " + logs());
 			command("clear @a minecraft:cobblestone");

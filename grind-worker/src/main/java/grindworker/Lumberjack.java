@@ -887,7 +887,9 @@ public final class Lumberjack extends Job {
 			phase = Phase.CUT;
 			return;
 		}
-		felled++;
+		// A full bag or a worn axe leaves the rest for later, so this one is not done yet.
+		if (!left.isEmpty() && (hands.freeSlots() == 0 || isAxeWorn())) done.removeAll(base);
+		else felled++;
 		GrindWorker.LOGGER.info("Felled the tree at {}: {} of {} logs, {}", base.getFirst().toShortString(), all - left.size(), all, byHand ? "one by one" : "with one cut");
 		STUMPS.add(new Stump(client.level.dimension(), base.getFirst().above(LOW), System.nanoTime()));
 		logs += all - left.size();
