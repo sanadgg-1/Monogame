@@ -224,9 +224,15 @@ public final class PaneClientTest extends RunTest {
 			String how = moves ? "a key to walk" : "its key";
 			for (String open : List.of("MerchantScreen", "CraftingScreen")) {
 				start(Config.Macro.EMERALDS);
-				for (int i = 0; i < 1500 && !(isBusy() && status().contains("lass") && screenName().equals(open)); i++) context.waitTick();
-				check("has a " + open + " open", () -> screenName().equals(open));
+				boolean isOpen = false;
+				for (int i = 0; i < 1500 && !isOpen; i++) {
+					context.waitTick();
+					isOpen = isBusy() && status().contains("lass") && screenName().equals(open);
+				}
+				// Right away, as it opens and closes them all the time.
 				context.getInput().pressKey(options -> moves ? options.keyUp : KeyMapping.get("key.gsetrunner.run"));
+				boolean was = isOpen;
+				check("has a " + open + " open", () -> was);
 				context.waitTicks(10);
 				check(how + " stops it while a " + open + " is open", () -> !isBusy());
 				check("and closes it, after " + how, () -> screenName().isEmpty());
