@@ -139,7 +139,10 @@ public final class AutoReplantClientTest extends TreeTest {
 		context.waitTicks(5);
 		giveSaplings(1, new ItemStack(Items.SPRUCE_SAPLING, 20));
 		stand(0.9, 3.4);
-		for (BlockPos pos : List.of(TREE.offset(1, 0, 1), TREE, TREE.offset(1, 0, 0))) mine(pos);
+		for (BlockPos pos : List.of(TREE.offset(1, 0, 1), TREE, TREE.offset(1, 0, 0))) {
+			// The axe may already have gone on with the one behind.
+			if (server.computeOnServer(s -> level().getBlockState(pos).is(Blocks.SPRUCE_LOG))) mine(pos);
+		}
 		eventuallyOnServer(60, "a square that has not grown in one corner is filled up again", () -> count(patch, Blocks.SPRUCE_SAPLING) == 8 && has(Items.SPRUCE_SAPLING) == 17);
 		onServer(() -> patch.forEach(pos -> level().setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState())));
 		press("key.autoreplant.toggle");

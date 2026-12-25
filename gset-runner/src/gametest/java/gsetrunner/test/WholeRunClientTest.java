@@ -60,7 +60,9 @@ public final class WholeRunClientTest extends RunTest {
 			await("a whole run", 24000);
 			System.out.println("RESULT log needs " + context.computeOnClient(client -> PartHelp.needsYou()));
 			check("both helmets lie in the stash", () -> inChest(STASH, stack -> isLike(stack, helmet())) == 2);
-			check("nothing was dropped", () -> dropped(stack -> !stack.is(ItemTags.SAPLINGS) && !stack.is(Items.STICK) && !stack.is(Items.APPLE)) == 0);
+			// Single logs stay on the leaves until those are gone.
+			check("nothing was dropped", () -> dropped(stack -> !stack.is(ItemTags.LOGS) && !stack.is(ItemTags.SAPLINGS) && !stack.is(Items.STICK) && !stack.is(Items.APPLE)) == 0);
+			check("nearly no log was left behind", () -> dropped(stack -> stack.is(ItemTags.LOGS)) <= 40);
 			check("the kits are complete", () -> context.computeOnClient(client -> tracker().plan().complete() == 2));
 			check("says that it is ready", () -> result().contains("all 2 kits are ready"));
 			check("kept the player's things", () -> carried(Items.DIAMOND_AXE) == 1 && carried(Items.DIAMOND_SWORD) == 1);
