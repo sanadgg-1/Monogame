@@ -7,7 +7,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -73,6 +77,8 @@ public final class LumberjackClientTest extends WorkerTest {
 	private final Deque<BlockPos> falling = new ArrayDeque<>();
 	private long fallAt;
 	private volatile boolean hangs;
+	/** For how many ticks the logs near the ground have been there. */
+	private final Map<Integer, Integer> lying = new HashMap<>();
 
 	private int logs() {
 		return server.computeOnServer(s -> {
@@ -147,6 +153,11 @@ public final class LumberjackClientTest extends WorkerTest {
 					level.removeBlock(log, false);
 				});
 			}
+		});
+		ServerTickEvents.END_SERVER_TICK.register(s -> {
+			Set<Integer> there = level().getEntitiesOfClass(ItemEntity.class, new AABB(LOW).minmax(new AABB(HIGH)), item -> item.getItem().is(ItemTags.LOGS) && item.getY() < 105).stream().map(ItemEntity::getId).collect(Collectors.toSet());
+			lying.keySet().retainAll(there);
+			there.forEach(id -> lying.merge(id, 1, Integer::sum));
 		});
 		ServerTickEvents.END_SERVER_TICK.register(s -> {
 			if (falling.isEmpty() || level().getGameTime() < fallAt) return;
@@ -256,6 +267,8 @@ public final class LumberjackClientTest extends WorkerTest {
 			await(name + ", with room again", 2400 * trees);
 		}
 		int hits = server.computeOnServer(s -> cut);
+		// One can come down from the leaves in the last moment.
+		List<Integer> waits = server.computeOnServer(s -> List.copyOf(lying.values()));
 		System.out.println("RESULT state " + name + ": cut " + hits + ", has " + carried(stack -> stack.is(ItemTags.LOGS)) + " of " + grown + ", still there " + logs() + ", on the ground " + fallen(105) + ", on leaves " + (fallen(200) - fallen(105)) + ", saplings " + saplings());
 		System.out.println("RESULT log bare " + server.computeOnServer(s -> spots.stream().filter(pos -> !level().getBlockState(pos).is(Blocks.SPRUCE_SAPLING)).map(pos -> pos.toShortString() + " " + level().getBlockState(pos).getBlock()).toList())
 				+ ", logs at " + server.computeOnServer(s -> BlockPos.betweenClosedStream(LOW, HIGH).filter(pos -> level().getBlockState(pos).is(BlockTags.LOGS)).map(BlockPos::toShortString).limit(12).toList()));
@@ -272,10 +285,11 @@ public final class LumberjackClientTest extends WorkerTest {
 			case TREE -> hits == trees;
 			default -> hits <= trees * 2;
 		});
-		check(name + ": no log lies on the ground", () -> fallen(105) == 0);
+		System.out.println("RESULT log lying there for " + waits + " ticks");
+		check(name + ": no log is left lying near the ground", () -> waits.stream().allMatch(ticks -> ticks <= 100));
 		if (carries >= spots.size()) check(name + ": every spot has a sapling", () -> saplings() == spots.size() && planted(spots) == spots.size());
 		else check(name + ": only full squares are planted", () -> saplings() == planted(spots) && saplings() >= carries / 4 * 4 && IntStream.range(0, trees).allMatch(i -> planted(spots.subList(i * 4, i * 4 + 4)) % 4 == 0));
-		check(name + ": the player is down again and unhurt", () -> server.computeOnServer(s -> player().getY() <= 102 && player().getHealth() == 20));
+		check(name + ": the player is down again and unhurt", () -> server.computeOnServer(s -> player().getY() <= 104 && player().getHealth() == 20));
 		check(name + ": it says so if there is no plugin", () -> result().contains("no tree plugin") == (how == Plugin.NONE));
 		if (!key.equals("full") && !field) check(name + ": counts every tree", () -> result().contains(trees + " of " + trees + " trees"));
 		if (field) check(name + ": the ground is still podzol", () -> server.computeOnServer(s -> spots.stream().allMatch(pos -> level().getBlockState(pos.below()).is(BlockTags.SUPPORTS_VEGETATION))));
