@@ -80,6 +80,8 @@ public final class Lumberjack extends Job {
 	private final BooleanSupplier enough;
 	private Phase phase = Phase.FIND;
 	private BlockPos start;
+	/** How far below the start the ground is. */
+	private int lowest;
 	private int felled;
 	/** Of the trees before this one. */
 	private int logs;
@@ -122,7 +124,12 @@ public final class Lumberjack extends Job {
 	private BlockPos cutting;
 	/** A log on the ground that low leaves keep the player from, and those that were freed already. */
 	private ItemEntity buried;
-	private final Set<Integer> freed = new HashSet<>();
+	private BlockPos buriedAt;
+	private final Set<Freed> freed = new HashSet<>();
+
+	/** One that fell onto the next leaves is worth another try. */
+	private record Freed(int id, BlockPos pos) {}
+
 	private Goal leafGoal;
 	private Pickup pickup;
 	private Goal goal;
@@ -136,6 +143,8 @@ public final class Lumberjack extends Job {
 	private int descents;
 	/** Climbing steps in a row that failed, and when to try again. */
 	private int slips;
+	/** The same on the way down. */
+	private int stumbles;
 	private long climbAt;
 	/** What it had and what was left when it last got further, and for how long it has not. */
 	private int lastLeft;
@@ -203,6 +212,10 @@ public final class Lumberjack extends Job {
 	@Override
 	protected String begin() {
 		start = feet();
+		// It may start up in a tree.
+		lowest = 0;
+		while (lowest < HIGHEST && !state(start.below(lowest + 1)).is(BlockTags.SUPPORTS_VEGETATION)) lowest++;
+		if (lowest == HIGHEST) lowest = 0;
 		usesAxe = hands.has(stack -> stack.is(ItemTags.AXES));
 		pickup = new Pickup(walker, hands);
 		for (Hanging hanging : List.copyOf(HANGING)) {
@@ -303,8 +316,9 @@ public final class Lumberjack extends Job {
 	private boolean openUp(BlockPos around) {
 		if (buried == null) {
 			if (isAxeWorn() || hands.freeSlots() == 0) return false;
-			buried = fallen(around).stream().filter(item -> !freed.contains(item.getId())).min(Comparator.comparingDouble(item -> item.distanceToSqr(player()))).orElse(null);
+			buried = fallen(around).stream().filter(item -> !freed.contains(new Freed(item.getId(), item.blockPosition()))).min(Comparator.comparingDouble(item -> item.distanceToSqr(player()))).orElse(null);
 			if (buried == null) return false;
+			buriedAt = buried.blockPosition();
 			leafGoal = null;
 		}
 		BlockPos leaf = null;
@@ -326,7 +340,7 @@ public final class Lumberjack extends Job {
 			}
 		}
 		// The way is open, or nothing more can be done about it.
-		freed.add(buried.getId());
+		freed.add(new Freed(buried.getId(), buriedAt));
 		buried = null;
 		pickup.again();
 		return true;
@@ -457,7 +471,7 @@ public final class Lumberjack extends Job {
 	private boolean find() {
 		int range = config.treeRange;
 		List<BlockPos> found = new ArrayList<>();
-		for (BlockPos pos : BlockPos.betweenClosed(start.offset(-range, -HEIGHT, -range), start.offset(range, HEIGHT, range))) {
+		for (BlockPos pos : BlockPos.betweenClosed(start.offset(-range, -HEIGHT - lowest, -range), start.offset(range, HEIGHT, range))) {
 			if (isLog(state(pos)) && state(pos.below()).is(BlockTags.SUPPORTS_VEGETATION) && !done.contains(pos)) found.add(pos.immutable());
 		}
 		found.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(player().position())));
@@ -474,7 +488,7 @@ public final class Lumberjack extends Job {
 		phase = Phase.CUT;
 		goal = null;
 		ground = null;
-		slips = 0;
+		slips = stumbles = 0;
 		gathering = gathered = again = false;
 		descents = 0;
 		idle = 0;
@@ -786,7 +800,20 @@ public final class Lumberjack extends Job {
 		if (height() > 0 || tower.isBusy()) {
 			// From up here it gets to logs on the leaves that are out of reach from the ground.
 			if (!tower.isBusy() && hands.freeSlots() > 0 && shakeDown()) return;
-			if (tower.down() == Tower.State.FAILED) fail("I can't get down safely from here, " + progress());
+			if (climbAt > client.level.getGameTime()) return;
+			switch (tower.down()) {
+				case WORKING -> {}
+				case DONE -> stumbles = 0;
+				case FAILED -> {
+					// On a slow server a block may be there again for a moment.
+					if (++stumbles > MOST_SLIPS) {
+						fail("I can't get down safely from here, " + progress());
+						return;
+					}
+					miner.expectNew(feet().below());
+					climbAt = client.level.getGameTime() + SLIP_TICKS;
+				}
+			}
 			return;
 		}
 		ground = null;

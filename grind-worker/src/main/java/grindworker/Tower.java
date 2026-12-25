@@ -77,7 +77,11 @@ final class Tower {
 	State up(Predicate<ItemStack> block, Predicate<BlockState> inTheWay) {
 		LocalPlayer player = client.player;
 		if (!begin()) return State.WORKING;
-		if (player.onGround() && player.getY() > from.getY() + 0.9) return end(State.DONE);
+		if (player.onGround() && player.getY() > from.getY() + 0.9) {
+			// Otherwise it looks as if the server had put back what was mined there before.
+			miner.expectNew(from);
+			return end(State.DONE);
+		}
 		if (++ticks > MOST_TICKS) return end(State.FAILED);
 		BlockPos ceiling = from.above(2);
 		if (player.onGround() && !client.level.getBlockState(ceiling).getCollisionShape(client.level, ceiling).isEmpty()) {
