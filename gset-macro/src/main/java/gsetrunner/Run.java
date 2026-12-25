@@ -93,6 +93,7 @@ final class Run extends Job {
 	private static final double USUAL_XP_RATE = 10;
 	private static final int SETTLE_TICKS = 4;
 	private static final int LOOK_TICKS = 40;
+	private static final String TREES_BACK = "the trees are back";
 	/** An anvil rarely breaks before that. */
 	private static final int SAFE_USES = 8;
 	private static final int ANVIL_IRON = 31;
@@ -293,7 +294,8 @@ final class Run extends Job {
 	private void lookAtPlan() {
 		expectPrices();
 		sums = Sums.of(tracker.plan(), tracker, logsMissing(tracker.plan()));
-		pace.rest(current instanceof Rest);
+		// How often the villagers restock is part of the estimate. How fast the trees grow only shows here.
+		pace.rest(current instanceof Rest rest && !rest.reason().equals(TREES_BACK));
 		pace.update(tracker.plan(), config.treePlugin, sellers);
 	}
 
@@ -635,7 +637,7 @@ final class Run extends Job {
 		}
 		if (tooHigh) needsYou.add("Logs hang too high at your trees, and nothing grows below them. Put a stack of dirt in your bag for me to climb on");
 		if (treesBackAt > ticks && !areTreesBack(logs)) {
-			waitFor((int) (treesBackAt - ticks), "the trees are back");
+			waitFor((int) (treesBackAt - ticks), TREES_BACK);
 			return false;
 		}
 		if (isBlocked("chop") || isBlocked("go to trees")) return false;

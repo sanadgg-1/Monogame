@@ -20,6 +20,10 @@ final class Rest extends Job {
 		this.reason = reason;
 	}
 
+	String reason() {
+		return reason;
+	}
+
 	@Override
 	public String name() {
 		return "Wait";

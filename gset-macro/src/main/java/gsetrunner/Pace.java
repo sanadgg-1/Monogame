@@ -68,7 +68,7 @@ final class Pace {
 		villagers = known;
 	}
 
-	/** Waiting says nothing about how fast it works. */
+	/** Waiting for the villagers says nothing about how fast it works. */
 	void rest(boolean rests) {
 		if (rests == restsSince > 0) return;
 		if (!rests) rested += (System.nanoTime() - restsSince) / 1e9;
