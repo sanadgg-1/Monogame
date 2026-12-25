@@ -3,7 +3,10 @@ package gsetrunner.test;
 import gsetrunner.PartHelp;
 import gsetrunner.Spot;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -24,6 +27,9 @@ public final class HallClientTest extends RunTest {
 	private static final BlockPos STASH = new BlockPos(8, 101, -8);
 	private static final int LOWER = 101;
 	private static final int UPPER = 106;
+
+	/** Experience of the villagers before the run. */
+	private final Map<Villager, Integer> before = new HashMap<>();
 
 	@Override
 	protected void run() {
@@ -49,6 +55,8 @@ public final class HallClientTest extends RunTest {
 				shelves.startRiding(cart);
 			});
 
+			Stream.concat(fletchers.stream(), Stream.of(unbreaking, protection, shelves)).forEach(villager -> before.put(villager, villager.getVillagerXp()));
+
 			chest(WOOD, Blocks.CHEST, false, new ItemStack(Items.SPRUCE_LOG, 64), new ItemStack(Items.SPRUCE_LOG, 64), new ItemStack(Items.SPRUCE_LOG, 64), new ItemStack(Items.SPRUCE_LOG, 64), new ItemStack(Items.SPRUCE_LOG, 64));
 			chest(STASH, Blocks.CHEST, false, new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.DIAMOND_HELMET));
 			set(new BlockPos(12, 101, -4), Blocks.ANVIL);
@@ -73,7 +81,7 @@ public final class HallClientTest extends RunTest {
 			});
 			System.out.println("RESULT log needs " + context.computeOnClient(client -> PartHelp.needsYou()));
 			check("both helmets lie in the stash", () -> inChest(STASH, stack -> isLike(stack, helmet())) == 2);
-			check("got sticks to the fletchers in their cells", () -> fletchers.stream().mapToInt(HallClientTest::uses).sum() >= 50);
+			check("got sticks to the fletchers in their cells", () -> fletchers.stream().mapToInt(this::uses).sum() >= 50);
 			check("got to the librarian behind a lectern", () -> uses(unbreaking) == 2);
 			check("got to the one upstairs", () -> uses(protection) == 2);
 			check("got to the one in a minecart", () -> uses(shelves) == 2);
@@ -82,7 +90,8 @@ public final class HallClientTest extends RunTest {
 		});
 	}
 
-	private static int uses(Villager villager) {
-		return villager.getOffers().getFirst().getUses();
+	/** How often it traded. The uses of a trade are gone after a restock, but the experience stays. */
+	private int uses(Villager villager) {
+		return (villager.getVillagerXp() - before.get(villager)) / villager.getOffers().getFirst().getXp();
 	}
 }
