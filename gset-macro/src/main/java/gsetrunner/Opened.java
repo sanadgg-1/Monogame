@@ -1,6 +1,7 @@
 package gsetrunner;
 
 import grindworker.Job;
+import grindworker.Pulse;
 import kitautopilot.Autopilot;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -91,6 +92,8 @@ abstract class Opened extends Job {
 
 	@Override
 	protected void tick() {
+		// Nothing comes of it as long as the server hangs, and that says nothing about this.
+		if (clicked && Pulse.isStalled()) return;
 		if (pause > 0) {
 			pause--;
 			return;

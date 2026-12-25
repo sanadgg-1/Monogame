@@ -2,6 +2,7 @@ package gsetrunner;
 
 import grindworker.Hands;
 import grindworker.Job;
+import grindworker.Pulse;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -35,7 +36,7 @@ final class Unpack extends Job {
 			player().closeContainer();
 			return;
 		}
-		if (!clicks.ready()) return;
+		if (!clicks.ready() || Pulse.isStalled()) return;
 		Slot grid = menu.getInputGridSlots().getFirst();
 		if (Take.isEmerald(menu.getResultSlot().getItem()) && hasRoom()) {
 			clicks.move(menu.getResultSlot());

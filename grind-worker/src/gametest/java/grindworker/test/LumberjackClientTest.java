@@ -42,6 +42,7 @@ public final class LumberjackClientTest extends WorkerTest {
 			listen();
 			patch("whole", "a patch that falls at once", Plugin.PATCH, 3, 3, 64);
 			patch("slow", "a patch that falls bit by bit", Plugin.SLOWLY, 3, 2, 64);
+			patch("hang", "a server that hangs after the first cut", Plugin.SLOWLY, 2, 1, 64);
 			patch("one", "a patch that falls tree by tree", Plugin.TREE, 4, 2, 64);
 			patch("some", "a patch with a plugin that stops after 100 logs", Plugin.SOME, 3, 2, 64);
 			patch("wrong", "the vanilla mode where the server fells trees", Plugin.PATCH, 3, 2, 64);
@@ -69,6 +70,7 @@ public final class LumberjackClientTest extends WorkerTest {
 	private volatile int cut;
 	private final Deque<BlockPos> falling = new ArrayDeque<>();
 	private long fallAt;
+	private volatile boolean hangs;
 
 	private int logs() {
 		return server.computeOnServer(s -> {
@@ -136,6 +138,7 @@ public final class LumberjackClientTest extends WorkerTest {
 					falling.clear();
 					falling.addAll(rest);
 					fallAt = level.getGameTime() + 25;
+					if (hangs) hang();
 				}
 				default -> rest.forEach(log -> {
 					player.getInventory().add(new ItemStack(level.getBlockState(log).getBlock()));
@@ -150,6 +153,16 @@ public final class LumberjackClientTest extends WorkerTest {
 			level().destroyBlock(log, true);
 			fallAt = level().getGameTime() + 2;
 		});
+	}
+
+	/** The server does nothing at all for a while, as when it saves a large world. */
+	private void hang() {
+		hangs = false;
+		try {
+			Thread.sleep(3500);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	private static List<BlockPos> connected(Level level, BlockPos from) {
@@ -212,6 +225,7 @@ public final class LumberjackClientTest extends WorkerTest {
 			cut = 0;
 			falling.clear();
 			plugin = how == null ? Plugin.NONE : how;
+			hangs = key.equals("hang");
 		});
 		boolean byHand = how == null || how == Plugin.NONE;
 		// Every log by hand takes so long that the first new trees would be back before the last old one is gone.

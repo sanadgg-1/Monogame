@@ -302,6 +302,7 @@ public final class Lumberjack extends Job {
 
 	/** Whether a plugin may still drop some of the logs. It can also put them into the bag. */
 	private boolean isMoreToCome() {
+		if (Pulse.isStalled()) waited = 0;
 		return !byHand && hands.count(stack -> stack.is(ItemTags.LOGS)) < due && ++waited <= SHOW_UP_TICKS;
 	}
 
@@ -501,7 +502,7 @@ public final class Lumberjack extends Job {
 	private void watchOthers() {
 		if (!reacted && before == 0 || age % WATCH_TICKS != 0) return;
 		int now = standingOthers();
-		if (now < others) fallsUntil = age + REACT_TICKS;
+		if (now < others || isStillFalling() && Pulse.isStalled()) fallsUntil = age + REACT_TICKS;
 		others = now;
 	}
 
@@ -709,7 +710,7 @@ public final class Lumberjack extends Job {
 			// Some plugins take the tree down bit by bit.
 			int now = standing();
 			boolean reacts = now < before;
-			if (reacts) waited = 0;
+			if (reacts || Pulse.isStalled()) waited = 0;
 			before = now;
 			fell |= reacts;
 			reacted |= reacts;

@@ -67,6 +67,7 @@ public final class Chests {
 			}
 			return clicks.ready() ? State.OPEN : State.OPENING;
 		}
+		if (clicked && Pulse.isStalled()) return State.OPENING;
 		if (++openingFor > TIMEOUT) return fail();
 		if (!clicked) {
 			switch (clicker.click(pos)) {

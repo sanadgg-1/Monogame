@@ -10,6 +10,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
@@ -57,6 +58,7 @@ public final class PaneClientTest extends RunTest {
 			if (isChosen("blocks")) blocks();
 			if (isChosen("hall")) hall();
 			if (isChosen("stop")) stops();
+			if (isChosen("hang")) hangs();
 			if (isChosen("gsets")) gsets(Config.Macro.GSETS, new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 64));
 			if (isChosen("packed")) gsets(Config.Macro.GSETS, new ItemStack(Items.EMERALD, 7), new ItemStack(Items.EMERALD_BLOCK, 40));
 			if (isChosen("both")) gsets(Config.Macro.BOTH, new ItemStack(Items.EMERALD, 5));
@@ -232,6 +234,45 @@ public final class PaneClientTest extends RunTest {
 				System.out.println("RESULT log " + how + ", " + open + ": " + emeralds() + " emeralds, " + carried(Items.GLASS) + " glass, " + carried(Items.GLASS_PANE) + " panes");
 			}
 		}
+	}
+
+	/** The server does nothing for three seconds again and again, as when it saves a large world. */
+	private void hangs() {
+		fresh();
+		endless(-1.5, 10.5, VillagerProfession.LIBRARIAN, glass(4));
+		endless(7.5, 10.5, VillagerProfession.CARTOGRAPHER, panes(1));
+		set(TABLE, Blocks.CRAFTING_TABLE);
+		chest(EMERALDS, Blocks.CHEST, false, new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 64));
+		boolean[] over = {false};
+		MinecraftServer hanging = server.computeOnServer(s -> s);
+		Thread clock = new Thread(() -> {
+			for (int i = 0; !over[0]; i++) {
+				try {
+					// Never at the same point of a round.
+					Thread.sleep(5000 + 700 * (i % 5));
+				} catch (InterruptedException e) {
+					return;
+				}
+				hanging.execute(() -> {
+					try {
+						Thread.sleep(3200);
+					} catch (InterruptedException e) {
+						Thread.currentThread().interrupt();
+					}
+				});
+			}
+		});
+		clock.setDaemon(true);
+		clock.start();
+		start(Config.Macro.EMERALDS);
+		until("a server that hangs", 4000, 1200);
+		over[0] = true;
+		int says = made();
+		check("goes on after the server hung", () -> says >= 1200);
+		stop();
+		context.waitTicks(80);
+		check("no emerald is lost when the server hangs", () -> emeralds() >= 128 + says);
+		check("leaves nobody out because of it", () -> !context.computeOnClient(client -> PartHelp.log()).contains("< FAILED"));
 	}
 
 	/** A narrow corridor with everyone in a cell, the crafting table in the wall, and villagers that restock as they do without any plugin. */

@@ -15,7 +15,7 @@
 		"minecraft": "~26.3",
 		"java": ">=25",
 		"fabric-api": "*",
-		"grindworker": ">=1.3.5",
+		"grindworker": ">=1.3.6",
 		"kittracker": ">=1.4.4",
 		"kitautopilot": ">=1.3.3",
 		"sticktrader": ">=1.1.4"
