@@ -31,7 +31,7 @@ public final class WholeRunClientTest extends RunTest {
 	protected void run() {
 		joined(() -> {
 			fresh();
-			for (int x = -26; x <= -14; x += 6) for (int z = -6; z <= 6; z += 6) tree("oak", x, z);
+			patch(-24, -7, 3, 3);
 			villager(-2.5, 10.5, VillagerProfession.FLETCHER, 5, buys(32, Items.STICK));
 			villager(0.5, 10.5, VillagerProfession.FLETCHER, 5, buys(32, Items.STICK));
 			villager(3.5, 10.5, VillagerProfession.FLETCHER, 5, buys(32, Items.STICK));
@@ -43,7 +43,7 @@ public final class WholeRunClientTest extends RunTest {
 			set(ANVIL.east(2), Blocks.CRAFTING_TABLE);
 			farm();
 			kit(2, helmet());
-			give(enchant(new ItemStack(Items.DIAMOND_AXE), Enchantments.EFFICIENCY, 5), new ItemStack(Items.DIAMOND_SWORD), new ItemStack(Items.COOKED_BEEF, 32), new ItemStack(Items.OAK_SAPLING, 16));
+			give(enchant(new ItemStack(Items.DIAMOND_AXE), Enchantments.EFFICIENCY, 5), new ItemStack(Items.DIAMOND_SWORD), new ItemStack(Items.COOKED_BEEF, 32), new ItemStack(Items.SPRUCE_SAPLING, 36));
 			wearArmor();
 			context.runOnClient(client -> {
 				PartHelp.forgetPlaces();

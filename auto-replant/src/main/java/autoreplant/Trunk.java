@@ -7,7 +7,6 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -91,19 +90,34 @@ final class Trunk {
 	static List<Trunk> of(Level level, BlockPos broken, BlockState log, Predicate<BlockPos> known, long now) {
 		Item sapling = sapling(log);
 		if (sapling == null) return List.of();
+		if (onlySquare(sapling)) return squares(level, broken, log, sapling, known, now);
 		Set<BlockPos> bottom = new HashSet<>();
 		for (BlockPos pos : tree(level, broken, log.getBlock())) {
 			boolean trunk = pos.equals(broken) || sapling(level.getBlockState(pos)) != null;
 			if (trunk && !known.test(pos) && canGrow(sapling, level, pos)) bottom.add(pos);
 		}
 		List<Trunk> trunks = new ArrayList<>();
-		if (onlySquare(sapling)) {
-			for (List<BlockPos> square : squares(bottom)) trunks.add(new Trunk(log.getBlock(), sapling, square, now));
-			return trunks;
-		}
 		// The broken log first, so it decides which logs go together.
 		if (bottom.contains(broken)) trunks.add(new Trunk(log.getBlock(), sapling, takeSquare(bottom, broken), now));
 		while (!bottom.isEmpty()) trunks.add(new Trunk(log.getBlock(), sapling, takeSquare(bottom, bottom.iterator().next()), now));
+		return trunks;
+	}
+
+	/** Every full 2x2, also in a patch where big trees stand right next to each other. */
+	private static List<Trunk> squares(Level level, BlockPos broken, BlockState log, Item sapling, Predicate<BlockPos> known, long now) {
+		Predicate<BlockPos> isLog = pos -> pos.equals(broken) || level.getBlockState(pos).is(log.getBlock()) && sapling(level.getBlockState(pos)) != null;
+		Predicate<BlockPos> isFoot = pos -> isLog.test(pos) && canGrow(sapling, level, pos);
+		List<Trunk> trunks = new ArrayList<>();
+		Set<BlockPos> seen = new HashSet<>();
+		for (BlockPos pos : tree(level, broken, log.getBlock())) {
+			if (seen.contains(pos) || !isFoot.test(pos)) continue;
+			for (List<BlockPos> spots : Patch.trees(pos, isFoot, isLog)) {
+				seen.addAll(spots);
+				if (spots.size() == SQUARE && spots.stream().noneMatch(known)) trunks.add(new Trunk(log.getBlock(), sapling, new ArrayList<>(spots), now));
+			}
+		}
+		// The nearest last, because the first ones are forgotten first.
+		trunks.sort(Comparator.comparingDouble(trunk -> -trunk.spots.getFirst().distSqr(broken)));
 		return trunks;
 	}
 
@@ -122,24 +136,6 @@ final class Trunk {
 			}
 		}
 		return found;
-	}
-
-	/** Every full 2x2, also when big trees stand right next to each other. */
-	private static List<List<BlockPos>> squares(Set<BlockPos> bottom) {
-		// The first log of a row can only be the corner of its square, so nothing has to be guessed.
-		TreeSet<BlockPos> left = new TreeSet<>(Comparator.<BlockPos>comparingInt(BlockPos::getY).thenComparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ));
-		left.addAll(bottom);
-		List<List<BlockPos>> squares = new ArrayList<>();
-		while (!left.isEmpty()) {
-			List<BlockPos> square = square(left.first());
-			if (left.containsAll(square)) {
-				square.forEach(left::remove);
-				squares.add(new ArrayList<>(square));
-			} else {
-				left.pollFirst();
-			}
-		}
-		return squares;
 	}
 
 	private static List<BlockPos> square(BlockPos corner) {

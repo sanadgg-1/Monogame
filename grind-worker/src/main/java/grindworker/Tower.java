@@ -9,6 +9,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -47,9 +48,14 @@ final class Tower {
 		return from != null;
 	}
 
-	/** Blocks to climb on that nobody misses. */
+	/** Blocks that nobody misses. */
 	static boolean isSpare(ItemStack stack) {
 		return SPARE.contains(stack.getItem());
+	}
+
+	/** Blocks to climb on: the player has to break them again on the way down. */
+	boolean isClimbable(ItemStack stack) {
+		return isSpare(stack) && hands.canMine(Block.byItem(stack.getItem()).defaultBlockState());
 	}
 
 	private boolean begin() {

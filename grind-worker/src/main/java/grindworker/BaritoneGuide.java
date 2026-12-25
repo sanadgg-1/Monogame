@@ -125,6 +125,11 @@ final class BaritoneGuide {
 		return goal != null && goal.isInGoal(baritone.getPlayerContext().playerFeet());
 	}
 
+	@Override
+	public String toString() {
+		return String.valueOf(goal);
+	}
+
 	/** Whether to start once more after arriving, now that it is close enough to see the place. */
 	boolean isPartly() {
 		return partly;

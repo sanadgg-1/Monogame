@@ -1,6 +1,7 @@
 package gsetrunner;
 
 import grindworker.GrindWorker;
+import grindworker.Lumberjack;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +85,12 @@ final class RunScreen extends TrackerScreen {
 				: guided ? "Baritone walks, without breaking or placing blocks. Click for the built-in path finder" : "Click to have Baritone walk, which gets stuck less",
 				missing != null ? "no Baritone" : guided ? "Baritone" : "built in", missing != null ? RED : guided ? GREEN : YELLOW, click -> {
 			GrindWorker.config().baritone = !GrindWorker.config().baritone;
+			GrindWorker.config().save();
+		}));
+		boolean plugin = GrindWorker.config().treePlugin;
+		rows.add(new Row("Tree mining", plugin ? "For servers with a tree plugin: cuts the lowest log and collects everything that drops. Click to cut every log" : "Cuts every log. Click if your server fells the whole tree when you cut one log",
+				Lumberjack.mode(GrindWorker.config()), plugin ? GREEN : WHITE, click -> {
+			GrindWorker.config().treePlugin = !plugin;
 			GrindWorker.config().save();
 		}));
 		rows.add(toggle("Wait for restocks", "Waits for sold out villagers and for trees when nothing else is left to do", config.waits, () -> config.waits = !config.waits));

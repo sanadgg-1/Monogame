@@ -59,10 +59,11 @@ public final class LoadClientTest extends RunTest {
 		base(12, carried);
 	}
 
-	/** @param trees how far north and south they stand */
+	/** @param trees 0 for three thin trees, or else a patch of big ones */
 	private void base(int trees, ItemStack... carried) {
 		fresh();
-		for (int x = -26; x <= -14; x += 6) for (int z = -trees; z <= trees; z += 6) tree("oak", x, z);
+		if (trees > 0) patch(-24, -7, 3, 2);
+		else for (int x = -26; x <= -14; x += 6) tree("spruce", x, 0);
 		fletchers.clear();
 		for (int i = 0; i < 3; i++) fletchers.add(villager(-2.5 + 3 * i, 10.5, VillagerProfession.FLETCHER, 5, buys(PRICE, Items.STICK)));
 		villager(9.5, 10.5, VillagerProfession.LIBRARIAN, 5, sells(14, book(Enchantments.PROTECTION, 4), 12));
@@ -70,7 +71,7 @@ public final class LoadClientTest extends RunTest {
 		set(ANVIL, Blocks.ANVIL);
 		want = enchant(new ItemStack(Items.DIAMOND_HELMET), Enchantments.PROTECTION, 4);
 		kit(1, want);
-		List<ItemStack> bag = new ArrayList<>(List.of(new ItemStack(Items.IRON_AXE), new ItemStack(Items.COOKED_BEEF, 16), new ItemStack(Items.OAK_SAPLING, 16)));
+		List<ItemStack> bag = new ArrayList<>(List.of(new ItemStack(Items.IRON_AXE), new ItemStack(Items.COOKED_BEEF, 16), new ItemStack(Items.SPRUCE_SAPLING, 16)));
 		bag.addAll(List.of(carried));
 		give(bag.toArray(ItemStack[]::new));
 		onServer(() -> player().setExperienceLevels(30));
@@ -117,7 +118,7 @@ public final class LoadClientTest extends RunTest {
 
 	/** Enough for one trade, which is not worth the walk. */
 	private void few() {
-		base(new ItemStack(Items.OAK_LOG, 5));
+		base(new ItemStack(Items.SPRUCE_LOG, 5));
 		startRun();
 		await("a run with five logs", 6000, this::watch);
 		neverEmptyHanded();
@@ -160,7 +161,7 @@ public final class LoadClientTest extends RunTest {
 		base();
 		press("key.sticktrader.toggle");
 		context.waitTicks(5);
-		give(new ItemStack(Items.IRON_AXE), new ItemStack(Items.OAK_LOG, 64));
+		give(new ItemStack(Items.IRON_AXE), new ItemStack(Items.SPRUCE_LOG, 64));
 		String problem = context.computeOnClient(client -> gsetrunner.GsetRunner.start());
 		System.out.println("RESULT log start says " + problem);
 		await("a run with Stick Trader off", 1200, this::watch);
@@ -173,7 +174,7 @@ public final class LoadClientTest extends RunTest {
 	/** Without Baritone it says what to install, and walks by itself only if the player chose that. */
 	private void missing() {
 		if (FabricLoader.getInstance().isModLoaded("baritone")) return;
-		base(new ItemStack(Items.OAK_LOG, 64));
+		base(new ItemStack(Items.SPRUCE_LOG, 64));
 		context.runOnClient(client -> GrindWorker.config().baritone = true);
 		String problem = context.computeOnClient(client -> gsetrunner.GsetRunner.start());
 		System.out.println("RESULT log start says " + problem);
@@ -186,7 +187,7 @@ public final class LoadClientTest extends RunTest {
 
 	/** Stick Trader is switched off in the middle of a run. */
 	private void broken() {
-		base(new ItemStack(Items.OAK_LOG, 64));
+		base(new ItemStack(Items.SPRUCE_LOG, 64));
 		startRun();
 		boolean[] off = {false};
 		await("a run that loses Stick Trader", 2400, () -> {

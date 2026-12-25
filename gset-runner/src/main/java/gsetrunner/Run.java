@@ -116,6 +116,8 @@ final class Run extends Job {
 	private final Set<BlockPos> looked = new HashSet<>();
 	private boolean beenThere;
 	private long treesBackAt;
+	/** Whether the last visit to the trees left logs hanging that nobody gets to without blocks to climb on. */
+	private boolean tooHigh;
 	private double xpRate = USUAL_XP_RATE;
 	private final Set<Station> wanted = new LinkedHashSet<>();
 	private long calmAt;
@@ -486,6 +488,7 @@ final class Run extends Job {
 			if (missing > 0) needsYou.add(missing + " logs are missing. Show me your trees, or bring wood");
 			return false;
 		}
+		if (tooHigh) needsYou.add("Logs hang too high at your trees, and nothing grows below them. Put a stack of dirt in your bag for me to climb on");
 		if (treesBackAt > ticks) {
 			waitFor((int) (treesBackAt - ticks), "the trees are back");
 			return false;
@@ -507,6 +510,7 @@ final class Run extends Job {
 		}), outcome -> {
 			tracker.refresh();
 			boolean full = hands.freeSlots() <= 1 || oneLoad && isLoaded(roomForSticks());
+			tooHigh = outcome.result().contains("too high");
 			if (outcome.result().contains("no axe is left")) {
 				block("chop", "your axe is about to break. Bring a new one");
 				return;

@@ -1,5 +1,6 @@
 package gsetrunner.test;
 
+import grindworker.GrindWorker;
 import gsetrunner.PartHelp;
 import gsetrunner.Spot;
 import java.util.ArrayDeque;
@@ -11,6 +12,8 @@ import java.util.Set;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.item.ItemStack;
@@ -32,11 +35,15 @@ public final class AvailableClientTest extends RunTest {
 
 	/** Set while the server fells whole trees at once. */
 	private boolean fells;
+	/** Logs that the player cut. */
+	private volatile int cut;
 
 	@Override
 	protected void run() {
 		PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, entity) -> {
-			if (fells && state.is(BlockTags.LOGS)) fell(level, pos);
+			if (!fells || !state.is(BlockTags.LOGS)) return;
+			cut++;
+			fell(level, pos);
 		});
 		joined(() -> {
 			if (isChosen("prices")) prices();
@@ -203,23 +210,29 @@ public final class AvailableClientTest extends RunTest {
 	/** One log is enough on servers that fell the rest of the tree. */
 	private void fellsTrees() {
 		fresh();
-		for (int x = -26; x <= -14; x += 6) for (int z = -6; z <= 0; z += 6) tree("oak", x, z);
+		patch(-24, -7, 3, 2);
 		villager(0.5, 10.5, VillagerProfession.FLETCHER, 5, buys(32, Items.STICK));
 		villager(3.5, 10.5, VillagerProfession.LIBRARIAN, 5, sells(3, book(Enchantments.PROTECTION, 4), 12));
 		chest(STASH, Blocks.CHEST, false, new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.BOOK, 3));
 		set(ANVIL, Blocks.ANVIL);
 		ItemStack want = enchant(new ItemStack(Items.DIAMOND_HELMET), Enchantments.PROTECTION, 4);
 		kit(1, want);
-		give(new ItemStack(Items.IRON_AXE), new ItemStack(Items.COOKED_BEEF, 16), new ItemStack(Items.OAK_SAPLING, 16));
+		give(new ItemStack(Items.IRON_AXE), new ItemStack(Items.COOKED_BEEF, 16), new ItemStack(Items.SPRUCE_SAPLING, 32));
 		levels(30);
 		places();
 		context.runOnClient(client -> PartHelp.place(Spot.TREES, new BlockPos(-20, 101, 3)));
 		fells = true;
+		cut = 0;
+		context.runOnClient(client -> GrindWorker.config().treePlugin = true);
 		startRun();
 		await("a run on a server that fells trees", 6000);
 		fells = false;
+		context.runOnClient(client -> GrindWorker.config().treePlugin = false);
+		System.out.println("RESULT log cut " + cut + " logs, " + result());
+		check("cuts one log for the whole patch", () -> cut == 1);
+		check("plants the whole patch again", () -> server.computeOnServer(s -> BlockPos.betweenClosedStream(-24, 101, -7, -19, 101, -4).allMatch(pos -> level().getBlockState(pos).is(BlockTags.SAPLINGS))));
 		check("gets there with whole trees", () -> inChest(STASH, stack -> isLike(stack, want)) == 1);
-		check("leaves no logs lying around", () -> dropped(stack -> stack.is(net.minecraft.tags.ItemTags.LOGS)) == 0);
+		check("leaves no logs lying around", () -> server.computeOnServer(s -> level().getEntitiesOfClass(ItemEntity.class, AREA, any -> any.getItem().is(ItemTags.LOGS) && any.getY() < 104)).isEmpty());
 	}
 
 	private static void fell(Level level, BlockPos from) {

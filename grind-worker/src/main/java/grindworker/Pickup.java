@@ -19,7 +19,10 @@ public final class Pickup {
 	/** How long it waits for things that are still falling. */
 	private static final int MOST_FALLING_TICKS = 60;
 	private static final double FALLING = 0.1;
+	/** Things hop a little when they are dropped. */
+	private static final int POP_TICKS = 8;
 	private static final int TRIES = 2;
+	private static final double MOVED = 1;
 	/** How long the server takes to drop something, on top of the way there and back. */
 	private static final int DROP_TICKS = 8;
 	private static final int MOST_DROP_TICKS = 40;
@@ -27,8 +30,10 @@ public final class Pickup {
 	private final Minecraft client = Minecraft.getInstance();
 	private final Walker walker;
 	private final Hands hands;
-	/** How often it could not get to an item. */
-	private final Map<Integer, Integer> failed = new HashMap<>();
+	/** How often it could not get to an item that lay there. */
+	private record Failure(int times, Vec3 at) {}
+
+	private final Map<Integer, Failure> failed = new HashMap<>();
 	private ItemEntity target;
 	private Goal goal;
 	private int ticks;
@@ -81,16 +86,29 @@ public final class Pickup {
 		return true;
 	}
 
+	/** Whether there is something it could not get to. */
+	public boolean hasFailed() {
+		return !failed.isEmpty();
+	}
+
+	/** Something is out of the way now, so everything gets another try. */
+	public void again() {
+		failed.clear();
+	}
+
 	private int tries(ItemEntity item) {
-		return failed.getOrDefault(item.getId(), 0);
+		Failure failure = failed.get(item.getId());
+		// What lay on leaves falls down when they are gone, and may be easy to get then.
+		return failure == null || failure.at().distanceTo(item.position()) > MOVED ? 0 : failure.times();
 	}
 
 	private void giveUp() {
-		failed.merge(target.getId(), 1, Integer::sum);
+		GrindWorker.LOGGER.info("Can't get to {} at {} from {}", target.getItem(), target.position(), client.player.position());
+		failed.put(target.getId(), new Failure(tries(target) + 1, target.position()));
 	}
 
 	private static boolean isFalling(ItemEntity item) {
-		return !item.onGround() && item.getDeltaMovement().y < -FALLING;
+		return !item.onGround() && (item.getDeltaMovement().y < -FALLING || item.tickCount < POP_TICKS);
 	}
 
 	private boolean hasRoom(ItemStack stack) {

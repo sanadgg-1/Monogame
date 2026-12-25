@@ -28,6 +28,7 @@ public final class AutoReplantClientTest extends TreeTest {
 			heldDown();
 			onlySquares();
 			touchingTrees();
+			widePatch();
 			oneTree();
 			otherTrees();
 			missingSaplings();
@@ -90,6 +91,36 @@ public final class AutoReplantClientTest extends TreeTest {
 		stand(0, 3.4);
 		for (int row = 0; row < 2; row++) for (int x : new int[] {-1, 0, -2, 1}) mine(TREE.offset(x, 0, row));
 		eventuallyOnServer(60, "two big trees side by side get eight saplings", () -> count(both, Blocks.SPRUCE_SAPLING) == 8 && has(Items.SPRUCE_SAPLING) == 12);
+	}
+
+	/** Big trees without a gap between them, more than one can see from the first log. */
+	private void widePatch() {
+		List<BlockPos> patch = new ArrayList<>();
+		for (int x = -14; x < 14; x++) for (int z = 0; z < 8; z++) patch.add(TREE.offset(x, 0, z));
+		for (int first = 0; first < 2; first++) {
+			String test = "a wide patch, starting " + (first == 0 ? "left" : "right");
+			plant(Blocks.SPRUCE_LOG, List.of(), 0);
+			onServer(() -> patch.forEach(pos -> level().setBlockAndUpdate(pos.below(), Blocks.GRASS_BLOCK.defaultBlockState())));
+			onServer(() -> patch.forEach(pos -> {
+				for (int up = 0; up < 3; up++) level().setBlockAndUpdate(pos.above(up), Blocks.SPRUCE_LOG.defaultBlockState());
+			}));
+			context.waitTicks(5);
+			giveSaplings(1, new ItemStack(Items.SPRUCE_SAPLING, 20));
+			stand(0.9, 3.4);
+			for (int row = 0; row < 2; row++) for (int x : new int[] {first, 1 - first}) mine(TREE.offset(x, 0, row));
+			eventuallyOnServer(60, test + ": the four saplings stand where the tree was", () -> count(BASE, Blocks.SPRUCE_SAPLING) == 4 && has(Items.SPRUCE_SAPLING) == 16);
+			context.waitTicks(20);
+			eventuallyOnServer(1, test + ": and nowhere else", () -> count(patch, Blocks.SPRUCE_SAPLING) == 4);
+		}
+		giveSaplings(1, new ItemStack(Items.SPRUCE_SAPLING, 64));
+		onServer(() -> patch.forEach(pos -> {
+			for (int up = 0; up < 3; up++) level().setBlockAndUpdate(pos.above(up), Blocks.AIR.defaultBlockState());
+		}));
+		stand(0.9, 5.2);
+		eventuallyOnServer(60, "trees that a plugin takes from the patch too are planted as full squares", () -> count(patch, Blocks.SPRUCE_SAPLING) >= 8 && count(patch, Blocks.SPRUCE_SAPLING) % 4 == 0);
+		// Off and on again makes it forget the patch.
+		press("key.autoreplant.toggle");
+		press("key.autoreplant.toggle");
 	}
 
 	private void growsBack() {

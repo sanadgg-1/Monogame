@@ -115,9 +115,10 @@ final class WorkerScreen extends Screen {
 						number("Length", () -> config.tunnelLength, value -> config.tunnelLength = value, 1, 10_000),
 						toggle("Take ores", () -> config.ores, on -> config.ores = on),
 						toggle("Place torches", () -> config.torches, on -> config.torches = on)), () -> new Tunnel(config.tunnelLength)),
-				new Page("Lumberjack", Items.DIAMOND_AXE, "Fells whole trees around you, also big spruces: climbs inside the trunk on its own logs and digs itself down again. Then it plants new ones.", List.of(
+				new Page("Lumberjack", Items.DIAMOND_AXE, "Fells whole trees around you and plants new ones. Vanilla cuts every log and climbs big spruces from the inside. Plugin cuts one log and collects what the server drops.", List.of(
 						number("Trees", () -> config.trees, value -> config.trees = value, 1, 1000),
-						number("Range", () -> config.treeRange, value -> config.treeRange = value, 4, 64)), () -> new Lumberjack(config.trees)),
+						number("Range", () -> config.treeRange, value -> config.treeRange = value, 4, 64),
+						new Option("Tree mining", () -> Lumberjack.mode(config), step -> config.treePlugin = !config.treePlugin, false)), () -> new Lumberjack(config.trees)),
 				new Page("Farm", Items.WHEAT, "Harvests what is ripe, plants it again and picks everything up. Knows all field crops, nether wart, sugar cane, melons and pumpkins.", List.of(
 						number("Range", () -> config.farmRange, value -> config.farmRange = value, 4, 64),
 						toggle("Wait and harvest again", () -> config.keepFarming, on -> config.keepFarming = on)), () -> new Farm(config.keepFarming)),

@@ -60,6 +60,8 @@ public final class Config {
 	// Lumberjack
 	public int trees = 10;
 	public int treeRange = 24;
+	/** The server fells the whole tree when its lowest log is cut, as tree feller plugins do. Off cuts every log. */
+	public boolean treePlugin = false;
 
 	// Farm
 	public int farmRange = 32;

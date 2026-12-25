@@ -49,7 +49,7 @@ Right-click a row to forget it. What you leave out, you do yourself, and the run
 
 Press `'` or **Start** in the Run tab. Press `'` again, or any movement key, to stop. It looks at what is there before every step, so you can stop, die, log out or help at any time and just start again.
 
-1. **Wood.** It chops until there are enough logs for what is missing, or no trees left. A full bag goes into the wood chest. If it does not know your villagers yet, it takes the first full bag to them and looks at what they sell.
+1. **Wood.** Click **Tree mining** in the Run tab to choose: **Plugin, 1 log** where the server fells the whole tree when you cut one log, or **Vanilla, every log**. Have a stack of dirt in your bag if your plugin leaves the top of big trees hanging. It chops until there are enough logs for what is missing, or no trees left. A full bag goes into the wood chest. If it does not know your villagers yet, it takes the first full bag to them and looks at what they sell.
 2. **Emeralds.** It goes from fletcher to fletcher and sells sticks until they are sold out. It never walks there without a proper load, and never opens one before the sticks are made. What is in your chests comes first.
 3. **Trades and books.** It buys bookshelves and breaks them for three books each, then buys every enchanted book.
 4. **Crafting.** It crafts, smelts and brews what the plan lists.

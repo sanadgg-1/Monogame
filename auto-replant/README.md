@@ -14,7 +14,7 @@ The server does not need the mod.
 ## Use
 
 - Chop trees as usual with saplings anywhere in your inventory. What you hold stays in your hand.
-- Spruce is only planted as a full 2x2: four ground-level logs that stood in a square get four saplings, once all four are gone and you carry enough. Single spruce trunks and half-chopped ones get nothing.
+- Spruce is only planted as a full 2x2: four ground-level logs that stood in a square get four saplings, once all four are gone and you carry enough. Single spruce trunks and half-chopped ones get nothing. A patch of big spruces without gaps works too, however wide it is: every 2x2 goes back exactly where the tree was.
 - Other thick trunks, such as dark oak and big jungle trees, also get four saplings once all four bottom logs are gone. If you walk off with some logs still standing, the free spots are planted first.
 - Each kind of wood gets its own sapling. Crimson and warped stems get fungus.
 - If you run out of saplings, the mod remembers the empty spots for ten minutes. Pick up more saplings and walk past to fill them.

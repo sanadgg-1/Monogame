@@ -649,7 +649,7 @@ public final class Build extends Job {
 
 	/** Starts to look for spots from where a pillar gets to one of the targets. */
 	private boolean planTower(List<BlockPos> targets) {
-		if (!config.towers || badTowers.size() >= MOST_BAD_TOWERS || hands.count(Tower::isSpare) == 0) return false;
+		if (!config.towers || badTowers.size() >= MOST_BAD_TOWERS || hands.count(tower::isClimbable) == 0) return false;
 		towerTargets = targets.subList(0, Math.min(TOWER_TARGETS, targets.size()));
 		looked = 0;
 		towers.clear();
@@ -661,7 +661,7 @@ public final class Build extends Job {
 	private void findTowers(BlockPos pos, Terrain terrain) {
 		Step next = next(pos);
 		if (!isPossible(pos, next)) return;
-		int most = Math.min(HIGHEST_TOWER, hands.count(Tower::isSpare));
+		int most = Math.min(HIGHEST_TOWER, hands.count(tower::isClimbable));
 		for (int x = -3; x <= 3; x++) {
 			for (int z = -3; z <= 3; z++) {
 				if (x == 0 && z == 0) continue;
@@ -737,7 +737,7 @@ public final class Build extends Job {
 			}
 			return;
 		}
-		switch (tower.up(Tower::isSpare, state -> false)) {
+		switch (tower.up(tower::isClimbable, state -> false)) {
 			case WORKING -> {}
 			case DONE -> {
 				if (++height >= (towers.containsKey(towerBase) ? towers.get(towerBase).height() : 1)) stopClimbing();

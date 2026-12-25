@@ -11,6 +11,7 @@ import kittracker.Tracker;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -25,7 +26,7 @@ import testtools.ClientTest;
 @SuppressWarnings("UnstableApiUsage")
 abstract class RunTest extends ClientTest {
 	static final BlockPos MIDDLE = new BlockPos(0, 101, 0);
-	private static final AABB AREA = new AABB(-32, 95, -32, 32, 160, 32);
+	static final AABB AREA = new AABB(-32, 95, -32, 32, 160, 32);
 
 	static Tracker tracker() {
 		return KitTracker.tracker();
@@ -110,6 +111,15 @@ abstract class RunTest extends ClientTest {
 	void tree(String feature, int x, int z) {
 		command("fill " + (x - 2) + " 100 " + (z - 2) + " " + (x + 2) + " 100 " + (z + 2) + " minecraft:dirt");
 		command("place feature minecraft:" + feature + " " + x + " 101 " + z);
+	}
+
+	/** Big spruces without a gap between them. */
+	void patch(int x, int z, int width, int depth) {
+		command("fill " + (x - 2) + " 100 " + (z - 2) + " " + (x + 2 * width + 1) + " 100 " + (z + 2 * depth + 1) + " minecraft:dirt");
+		for (int i = 0; i < width * depth; i++) {
+			BlockPos corner = new BlockPos(x + i % width * 2, 101, z + i / width * 2);
+			for (int tries = 0; tries < 9 && !server.computeOnServer(s -> level().getBlockState(corner).is(BlockTags.LOGS)); tries++) command("place feature minecraft:mega_spruce " + corner.getX() + " 101 " + corner.getZ());
+		}
 	}
 
 	int dropped(Predicate<ItemStack> item) {

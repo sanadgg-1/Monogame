@@ -29,6 +29,11 @@ public final class Walker {
 	private static final int MOST_STILL = 20 * 12;
 	/** Baritone gets the first try with every way, and another one if the built-in path finder can't help either. */
 	private static final int GUIDE_TRIES = 2;
+	/** Once the built-in path finder is past what stopped Baritone by this many blocks, Baritone goes on, but not again and again. */
+	private static final int PAST = 6;
+	private static final int MOST_GUIDE_TRIES = 5;
+	/** So long Baritone may push against something, or think. */
+	private static final int GUIDE_STILL = 60;
 	private static final int MOST_RETRIES = 5;
 	private static final double PASSED = 0.35;
 	private static final double ARRIVED = 0.25;
@@ -66,6 +71,10 @@ public final class Walker {
 	/** Doors close by that are closed, to notice the ones that Baritone opens. */
 	private final Set<BlockPos> closed = new HashSet<>();
 	private boolean inDoor;
+	/** Where the player was when it last moved with Baritone, and for how long it has not moved since. */
+	private Vec3 stoodAt = Vec3.ZERO;
+	private int stood;
+	private int guidedTicks;
 
 	Walker(Config config, Body body) {
 		this.config = config;
@@ -130,10 +139,16 @@ public final class Walker {
 		if (guided) {
 			State state = followGuide(player);
 			if (state == State.WALKING) return state;
-			if (state == State.STUCK) GrindWorker.LOGGER.info("Baritone got stuck at {}, the built-in path finder has a try", feet.toShortString());
+			if (state == State.STUCK) GrindWorker.LOGGER.info("Baritone got stuck at {} after {} ticks, {} blocks from {}. The built-in path finder has a try", feet.toShortString(), guidedTicks, (int) Math.ceil(goal.left(feet)), guide);
 			stopGuide();
 			// The last step to the middle of the block, or all of it if Baritone knows no way.
 			newWay();
+		}
+		if (guideTries > 0 && guideTries < MOST_GUIDE_TRIES && newGround > PAST && opened == null && player.onGround() && !to.reached(feet) && startGuide()) {
+			path = null;
+			search = null;
+			newWay();
+			return State.WALKING;
 		}
 		State state = still > MOST_STILL ? stuck() : walk(player);
 		if (state == State.THERE) newWay();
@@ -166,7 +181,9 @@ public final class Walker {
 	private boolean startGuide() {
 		if (!config.baritone || goal.careful() || goal.area() == null || !hasBaritone()) return false;
 		guideTries++;
-		closed.clear();
+		guideTries++;
+		stood = guidedTicks = 0;
+
 		opened = null;
 		inDoor = false;
 		if (guide == null) guide = new BaritoneGuide();
@@ -182,7 +199,12 @@ public final class Walker {
 	}
 
 	private State followGuide(LocalPlayer player) {
-		if (still > MOST_STILL) return State.STUCK;
+		if (player.position().distanceToSqr(stoodAt) > 0.25) {
+			stoodAt = player.position();
+			stood = 0;
+		}
+		guidedTicks++;
+		if (still > MOST_STILL || ++stood > GUIDE_STILL) return State.STUCK;
 		boolean atDoor = watchDoors(player);
 		if (opened != null) {
 			boolean inside = player.getBoundingBox().inflate(0.1).intersects(new AABB(opened));
