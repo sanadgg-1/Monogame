@@ -326,6 +326,11 @@ public final class Lumberjack extends Job {
 				goal = high && !trunk.isEmpty() && Math.hypot(log.getX() - trunk.getFirst().getX(), log.getZ() - trunk.getFirst().getZ()) < 4 ? Goal.near(trunk.getFirst(), 0)
 						: new Goal() {
 					@Override
+					public Area area() {
+						return new Area(log.atY(base.getFirst().getY()), 3.5, this::reached);
+					}
+
+					@Override
 					public boolean reached(BlockPos feet) {
 						// Not up on the leaves, from where there may be no way back.
 						return left(feet) == 0 && feet.getY() <= base.getFirst().getY() + 1;

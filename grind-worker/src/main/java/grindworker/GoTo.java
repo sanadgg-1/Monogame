@@ -59,6 +59,12 @@ public final class GoTo extends Job {
 		else if (!anyHeight) goal = Goal.near(target, NEAR);
 		else goal = new Goal() {
 			@Override
+			public Area area() {
+				if (!client.level.hasChunkAt(target)) return new Area(target, NEAR, null, true);
+				return new Area(target.atY(client.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, target.getX(), target.getZ())), NEAR, null);
+			}
+
+			@Override
 			public boolean reached(BlockPos feet) {
 				return left(feet) <= 0 && feet.getY() >= client.level.getHeight(Heightmap.Types.MOTION_BLOCKING, feet.getX(), feet.getZ()) - 1;
 			}

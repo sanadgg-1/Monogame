@@ -27,8 +27,8 @@ public final class Walker {
 	private static final int STUCK_TICKS = 40;
 	/** So long the player may be where they have already been. */
 	private static final int MOST_STILL = 20 * 12;
-	/** Baritone gets the first try with ways of at least this many blocks, and the second one with shorter ones. */
-	private static final double FAR = 6;
+	/** Baritone gets the first try with every way, and another one if the built-in path finder can't help either. */
+	private static final int GUIDE_TRIES = 2;
 	private static final int MOST_RETRIES = 5;
 	private static final double PASSED = 0.35;
 	private static final double ARRIVED = 0.25;
@@ -59,8 +59,8 @@ public final class Walker {
 	/** Baritone, or null as long as it was not needed or is not there. */
 	private BaritoneGuide guide;
 	private boolean guided;
-	/** Whether Baritone had its turn with this goal. */
-	private boolean guideTried;
+	/** How often Baritone had its turn with this goal. */
+	private int guideTries;
 	/** Whether a job wanted to walk in this tick. */
 	private boolean asked;
 	/** Doors close by that are closed, to notice the ones that Baritone opens. */
@@ -83,7 +83,7 @@ public final class Walker {
 		private static boolean look() {
 			try {
 				Class.forName("baritone.api.BaritoneAPI", false, Walker.class.getClassLoader());
-				GrindWorker.LOGGER.info("Long ways are left to Baritone");
+				GrindWorker.LOGGER.info("Baritone finds the way");
 				return true;
 			} catch (ClassNotFoundException | LinkageError e) {
 				return false;
@@ -93,7 +93,8 @@ public final class Walker {
 
 	/** Who finds the way, for the menus: "Baritone", "built in", or "wrong Baritone" for the version that other mods can't use. */
 	static String finder(Config config) {
-		if (hasBaritone()) return config.baritone ? "Baritone" : "built in";
+		if (!config.baritone) return "built in";
+		if (hasBaritone()) return "Baritone";
 		return FabricLoader.getInstance().isModLoaded("baritone") ? "wrong Baritone" : "built in";
 	}
 
@@ -116,9 +117,9 @@ public final class Walker {
 			goal = to;
 			retries = 0;
 			closest = Double.POSITIVE_INFINITY;
-			guideTried = false;
+			guideTries = 0;
 			newWay();
-			if (to.left(feet) >= FAR) startGuide();
+			if (!to.reached(feet)) startGuide();
 		}
 		if (visited.add(feet.asLong())) {
 			newGround++;
@@ -129,7 +130,7 @@ public final class Walker {
 		if (guided) {
 			State state = followGuide(player);
 			if (state == State.WALKING) return state;
-			GrindWorker.LOGGER.debug("Baritone: {}", state);
+			if (state == State.STUCK) GrindWorker.LOGGER.info("Baritone got stuck at {}, the built-in path finder has a try", feet.toShortString());
 			stopGuide();
 			// The last step to the middle of the block, or all of it if Baritone knows no way.
 			newWay();
@@ -141,7 +142,7 @@ public final class Walker {
 		search = null;
 		retries = 0;
 		// Two path finders find more than one.
-		return !guideTried && startGuide() ? State.WALKING : State.STUCK;
+		return guideTries < GUIDE_TRIES && startGuide() ? State.WALKING : State.STUCK;
 	}
 
 	private void newWay() {
@@ -164,7 +165,7 @@ public final class Walker {
 
 	private boolean startGuide() {
 		if (!config.baritone || goal.careful() || goal.area() == null || !hasBaritone()) return false;
-		guideTried = true;
+		guideTries++;
 		closed.clear();
 		opened = null;
 		inDoor = false;

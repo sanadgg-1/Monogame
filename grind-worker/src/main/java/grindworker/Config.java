@@ -37,7 +37,7 @@ public final class Config {
 	/** Uses a tool has left when it goes back in the bag. */
 	public int spareTool = 10;
 	public boolean sprint = true;
-	/** Longer ways are left to Baritone, if it is installed. */
+	/** Baritone finds the way, if it is installed. */
 	public boolean baritone = true;
 	public int clicksPerSecond = 25;
 

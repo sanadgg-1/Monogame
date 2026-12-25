@@ -8,6 +8,7 @@ import java.util.stream.IntStream;
 import kittracker.KitTracker;
 import kittracker.Things;
 import kittracker.Tracker;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -34,6 +35,8 @@ abstract class RunTest extends ClientTest {
 	void fresh() {
 		context.runOnClient(client -> {
 			GrindWorker.worker().stop(null);
+			// The built-in path finder has to be chosen.
+			GrindWorker.config().baritone = FabricLoader.getInstance().isModLoaded("baritone");
 			List.copyOf(tracker().traders().all()).forEach(tracker().traders()::forget);
 			List.copyOf(tracker().storage().places()).forEach(tracker().storage()::forget);
 		});

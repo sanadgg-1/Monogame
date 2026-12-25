@@ -1,10 +1,12 @@
 package gsetrunner.test;
 
+import grindworker.GrindWorker;
 import gsetrunner.PartHelp;
 import gsetrunner.Spot;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -44,6 +46,7 @@ public final class LoadClientTest extends RunTest {
 			if (isChosen("crowded")) crowded();
 			if (isChosen("off")) off();
 			if (isChosen("broken")) broken();
+			if (isChosen("missing")) missing();
 		});
 	}
 
@@ -165,6 +168,20 @@ public final class LoadClientTest extends RunTest {
 		check("says that Stick Trader is off", () -> problem != null && problem.contains("Stick Trader is off"));
 		check("does not walk to a fletcher for nothing", openings::isEmpty);
 		press("key.sticktrader.toggle");
+	}
+
+	/** Without Baritone it says what to install, and walks by itself only if the player chose that. */
+	private void missing() {
+		if (FabricLoader.getInstance().isModLoaded("baritone")) return;
+		base(new ItemStack(Items.OAK_LOG, 64));
+		context.runOnClient(client -> GrindWorker.config().baritone = true);
+		String problem = context.computeOnClient(client -> gsetrunner.GsetRunner.start());
+		System.out.println("RESULT log start says " + problem);
+		check("names the file that is missing", () -> problem != null && problem.contains("baritone-api-fabric-1.20.0.jar") && status().isEmpty());
+		context.runOnClient(client -> GrindWorker.config().baritone = false);
+		String chosen = context.computeOnClient(client -> gsetrunner.GsetRunner.start());
+		check("starts with the built-in path finder once that is chosen", () -> chosen == null);
+		press("key.gsetrunner.run");
 	}
 
 	/** Stick Trader is switched off in the middle of a run. */

@@ -6,6 +6,7 @@ import baritone.api.Settings;
 import baritone.api.pathing.goals.GoalBlock;
 import baritone.api.pathing.goals.GoalComposite;
 import baritone.api.pathing.goals.GoalNear;
+import baritone.api.pathing.goals.GoalXZ;
 import baritone.api.pathing.path.IPathExecutor;
 import baritone.api.utils.BetterBlockPos;
 import grindworker.Goal.Area;
@@ -149,6 +150,10 @@ final class BaritoneGuide {
 		LocalPlayer player = Minecraft.getInstance().player;
 		BlockPos middle = area.middle();
 		partly = false;
+		if (area.anyHeight()) {
+			partly = true;
+			return new GoalXZ(middle.getX(), middle.getZ());
+		}
 		if (area.works() == null) return area.within() < 1 ? block(middle, player.level()) : new GoalNear(middle, (int) area.within());
 		if (!middle.closerToCenterThan(player.position(), IN_SIGHT)) {
 			partly = true;

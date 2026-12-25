@@ -12,22 +12,22 @@ A client-side Fabric mod for Minecraft 26.3. One key works through your whole go
    - [`kit-autopilot-26.3.jar`](../kit-autopilot/download/kit-autopilot-26.3.jar) (1.3 or newer) buys, crafts and combines
    - [`grind-worker-26.3.jar`](../grind-worker/download/grind-worker-26.3.jar) (1.2 or newer) walks, chops and carries
 3. [Auto Replant](../auto-replant) is optional. With it, felled trees grow back.
-4. **Baritone** is optional too, and makes the walking better. See below.
+4. [`baritone-api-fabric-1.20.0.jar`](https://github.com/cabaletta/baritone/releases/download/v1.20.0/baritone-api-fabric-1.20.0.jar) goes into the same folder and does all the walking. It needs **Fabric Loader 0.19.5** or newer.
 
-**Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag the jars in and launch. Lunar brings Fabric API itself.
+**Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag the jars in and launch. Lunar brings Fabric API itself. If the game does not start with Baritone, Lunar still has an older Fabric Loader. Then use plain Fabric, or take Baritone out and choose the built-in path finder as described below.
 
 This is a macro that plays for you, and many servers ban that. Read the rules first. It only runs where Stick Trader, Kit Autopilot and Grind Worker are switched on, and on DonutSMP all three start switched off. It tells you which one is off.
 
 ## Walking with Baritone
 
-With [Baritone](https://github.com/cabaletta/baritone) installed, it does the longer ways, and the built-in path finder does the last steps. If one of them knows no way, the other one tries.
+[Baritone](https://github.com/cabaletta/baritone) finds the way everywhere, from the trees to the last step in front of a chest. A run does not start without it and says which file is missing. The built-in path finder only has a try where Baritone gets stuck.
 
-- Take [`baritone-api-fabric-1.20.0.jar`](https://github.com/cabaletta/baritone/releases/download/v1.20.0/baritone-api-fabric-1.20.0.jar), the official release for 26.3. The one called `standalone` does not work with other mods.
-- It needs **Fabric Loader 0.19.5** or newer. The game does not start with an older one.
+- The file above is the official release for 26.3. The one called `standalone` does not work with other mods.
+- With a Fabric Loader older than 0.19.5 the game does not start.
 - While it walks for a run it breaks and places nothing, and doors behind you are closed. Your own Baritone settings come back afterwards.
 - Baritone reads chat for commands, so a message such as `stop` or `goto` may not reach the server. Type `#set chatControl false` once to end that. Commands with `#` still work.
 - It is a bot too, so check the rules of your server for it by name.
-- **Finds the way** in the Run tab shows who walks, and a click switches Baritone off.
+- **Finds the way** in the Run tab shows who walks. Click it to do without Baritone. The built-in path finder gets stuck more easily.
 
 ## Set up once per server
 

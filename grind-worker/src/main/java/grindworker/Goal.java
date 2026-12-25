@@ -1,6 +1,7 @@
 package grindworker;
 
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Set;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
@@ -26,10 +27,15 @@ public interface Goal {
 	 * Places that will do.
 	 *
 	 * @param works tells the ones within that distance that really do, or null if all of them do
+	 * @param anyHeight whether only x and z of the middle are known, as nobody has seen the ground there yet
 	 */
-	record Area(BlockPos middle, double within, Predicate<BlockPos> works) {}
+	record Area(BlockPos middle, double within, Predicate<BlockPos> works, boolean anyHeight) {
+		Area(BlockPos middle, double within, Predicate<BlockPos> works) {
+			this(middle, within, works, false);
+		}
+	}
 
-	/** Where it is, for other path finders, or null if that can't be said so simply. */
+	/** Where it is, for Baritone, or null if that can't be said so simply. */
 	default Area area() {
 		return null;
 	}
@@ -106,6 +112,12 @@ public interface Goal {
 	static Goal any(Collection<BlockPos> spots) {
 		Set<BlockPos> all = Set.copyOf(spots);
 		return new Goal() {
+			@Override
+			public Area area() {
+				BlockPos feet = Minecraft.getInstance().player.blockPosition();
+				return all.stream().min(Comparator.comparingDouble(feet::distSqr)).map(nearest -> new Area(nearest, 0, null)).orElse(null);
+			}
+
 			@Override
 			public boolean reached(BlockPos feet) {
 				return all.contains(feet);

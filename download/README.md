@@ -25,9 +25,15 @@
 1. Install Fabric Loader for 26.3.
 2. Unpack the zip into your `mods` folder, and add Fabric API for 26.3.
 
-For better walking, add [Baritone](https://github.com/cabaletta/baritone/releases/download/v1.20.0/baritone-api-fabric-1.20.0.jar) for 26.3. It needs Fabric Loader 0.19.5 or newer.
-
 For the Build job you also need [Litematica](https://modrinth.com/mod/litematica) and MaLiLib for 26.3.
+
+## Baritone does the walking
+
+Gset Runner needs [`baritone-api-fabric-1.20.0.jar`](https://github.com/cabaletta/baritone/releases/download/v1.20.0/baritone-api-fabric-1.20.0.jar) in the same `mods` folder, and Grind Worker walks better with it. It is not in the zip.
+
+- It needs **Fabric Loader 0.19.5** or newer. The game does not start with an older one, which Lunar Client may still have.
+- Take exactly this file. The one called `standalone` does not work with other mods.
+- To do without it, open the **Run** tab in Kit Tracker and click **Finds the way**.
 
 ## Before you join a server
 

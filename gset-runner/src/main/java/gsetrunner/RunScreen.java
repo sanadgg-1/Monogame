@@ -78,12 +78,11 @@ final class RunScreen extends TrackerScreen {
 				config.save();
 			}));
 		}
-		String finder = GrindWorker.pathFinder();
-		rows.add(new Row("Finds the way", switch (finder) {
-			case "Baritone" -> "Baritone does the longer ways, without breaking or placing blocks. Click for the built-in one";
-			case "wrong Baritone" -> "Other mods can't use this Baritone. Take the file called baritone-api-fabric instead";
-			default -> GrindWorker.config().baritone ? "Works better with Baritone: put baritone-api-fabric for 26.3 into your mods folder" : "Click to let Baritone do the longer ways, if you have it";
-		}, finder, finder.equals("Baritone") ? GREEN : YELLOW, click -> {
+		String missing = GsetRunner.whyNoBaritone();
+		boolean guided = GrindWorker.config().baritone;
+		rows.add(new Row("Finds the way", missing != null ? missing + ". Click for the built-in path finder, which gets stuck more easily"
+				: guided ? "Baritone walks, without breaking or placing blocks. Click for the built-in path finder" : "Click to have Baritone walk, which gets stuck less",
+				missing != null ? "no Baritone" : guided ? "Baritone" : "built in", missing != null ? RED : guided ? GREEN : YELLOW, click -> {
 			GrindWorker.config().baritone = !GrindWorker.config().baritone;
 			GrindWorker.config().save();
 		}));

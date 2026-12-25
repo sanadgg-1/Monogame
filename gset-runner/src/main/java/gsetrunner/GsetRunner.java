@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 public final class GsetRunner implements ClientModInitializer {
 	static final Logger LOGGER = LoggerFactory.getLogger("Gset Runner");
 
+	private static final String BARITONE = "baritone-api-fabric-1.20.0.jar";
 	private static Config config;
 	private static Run run;
 	static KeyMapping runKey;
@@ -73,10 +74,22 @@ public final class GsetRunner implements ClientModInitializer {
 	public static String start() {
 		String off = StickTraderLink.whyOff();
 		if (off != null) return off;
+		String missing = whyNoBaritone();
+		if (missing != null) return missing;
 		Run next = new Run(config, places());
 		String problem = GrindWorker.worker().start(List.of(next));
 		if (problem == null) run = next;
 		return problem;
+	}
+
+	/** Baritone does the walking, unless the player chose the built-in path finder. @return what to do about it, or null if it is there */
+	static String whyNoBaritone() {
+		if (!GrindWorker.config().baritone) return null;
+		return switch (GrindWorker.pathFinder()) {
+			case "Baritone" -> null;
+			case "wrong Baritone" -> "Wrong Baritone: other mods can only use " + BARITONE;
+			default -> "Baritone is missing: put " + BARITONE + " into your mods folder";
+		};
 	}
 
 	/** What the last run could not do by itself. */
