@@ -9,6 +9,6 @@
 			"gsetrunner.test.HallClientTest", "gsetrunner.test.LoadClientTest", "gsetrunner.test.MacroClientTest"]
 	},
 	"depends": {
-		"gsetrunner": "*"
+		"gsetmacro": "*"
 	}
 }

@@ -7,7 +7,7 @@ A client-side Fabric mod for Minecraft 26.3. One key makes your god sets: it loo
 1. Install Fabric Loader 0.19.3 or newer for 26.3.
 2. Put [`gset-macro-26.3.jar`](download/gset-macro-26.3.jar) and Fabric API for 26.3 in your `mods` folder.
 
-That one jar has everything inside: Kit Tracker, Kit Autopilot, Grind Worker, Stick Trader and Baritone. **Take the old jars of these mods out of the folder**, and `gset-runner-26.3.jar` too.
+That one jar has everything inside: Kit Tracker, Kit Autopilot, Grind Worker, Stick Trader and Baritone. **Take the old jars of these mods out of the folder**, and `gset-runner-26.3.jar` too. If the old Gset Runner is left, the game does not start and says that it conflicts with it.
 
 **Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag the jar in and launch. Lunar brings Fabric API itself.
 

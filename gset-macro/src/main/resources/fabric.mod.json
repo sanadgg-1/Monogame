@@ -1,6 +1,6 @@
 {
 	"schemaVersion": 1,
-	"id": "gsetrunner",
+	"id": "gsetmacro",
 	"version": "${version}",
 	"name": "GSET Macro",
 	"description": "Makes god sets by itself, from trees to finished gear: wood, fletchers, librarians, bookshelves, XP farm and anvil. Kit Tracker, Kit Autopilot, Grind Worker, Stick Trader and Baritone are inside.",
@@ -15,9 +15,12 @@
 		"minecraft": "~26.3",
 		"java": ">=25",
 		"fabric-api": "*",
-		"grindworker": ">=1.3.0",
-		"kittracker": ">=1.4.0",
+		"grindworker": ">=1.3.1",
+		"kittracker": ">=1.4.1",
 		"kitautopilot": ">=1.3.0",
 		"sticktrader": ">=1.1.3"
+	},
+	"breaks": {
+		"gsetrunner": "*"
 	}
 }
