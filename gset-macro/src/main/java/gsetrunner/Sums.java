@@ -37,7 +37,7 @@ record Sums(int needed, int have, double price, int wood, int logs) {
 		return new Sums((int) Math.ceil(needed), (int) (double) stock.getOrDefault(Keys.EMERALD, 0.0), price, price == 0 ? 0 : (int) (wood / price), logs);
 	}
 
-	/** Logs that no chest has. A few more than the plan says, because the price goes up while the villagers buy. */
+	/** Logs that no chest has. A few more than the plan says, because some stay up in the leaves. */
 	static int logsMissing(KitPlan plan, Tracker tracker) {
 		double logs = plan.steps().stream().filter(step -> step.method().kind() == Kind.GATHER && tracker.methods().members("#minecraft:logs").contains(step.output())).mapToDouble(Step::missing).sum();
 		return (int) Math.ceil(logs * WOOD_MARGIN - 1e-6);
