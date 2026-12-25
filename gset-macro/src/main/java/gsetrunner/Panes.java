@@ -327,16 +327,16 @@ final class Panes {
 				run.needs("Your bag is too full for glass. Empty it a little");
 				return false;
 			}
+			if (broughtBlocks && run.goods().carried(Take::isBlock) > 0 && !run.isBlocked("unpack")) {
+				run.start(STAGE, "unpack", new Unpack());
+				return true;
+			}
 			if (bank(MOST_EMERALDS)) return true;
 			int most = Math.min(MOST_EMERALDS, (free - 1) * (int) (GLASS_PER_SLOT * open.getFirst().price()));
 			int blocks = (most - emeralds() - loose()) / Pack.EACH;
 			if (!broughtBlocks && blocks > 0 && packed() > 0) {
 				broughtBlocks = true;
 				if (unpack(blocks * Pack.EACH)) return true;
-			}
-			if (broughtBlocks && run.goods().carried(Take::isBlock) > 0 && !run.isBlocked("unpack")) {
-				run.start(STAGE, "unpack", new Unpack());
-				return true;
 			}
 			if (!supplied && emeralds() < most && loose() > 0 && !run.isBlocked("take emeralds")) {
 				supplied = true;

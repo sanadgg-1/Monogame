@@ -150,6 +150,23 @@ final class MacroScreen extends Screen {
 	// Rows
 
 	private List<Row> rows() {
+		List<Row> rows = page();
+		if (problem.isEmpty() || fitsOnTop()) return rows;
+		List<Row> all = new ArrayList<>(rows);
+		all.addFirst(info("Needs you", problem, "", BAD));
+		return all;
+	}
+
+	/** Whether the problem has room next to the title. */
+	private boolean fitsOnTop() {
+		return font.width(problem) <= topWidth();
+	}
+
+	private int topWidth() {
+		return windowWidth - SIDE - 24 - font.width(page.title);
+	}
+
+	private List<Row> page() {
 		return switch (page) {
 			case MACRO -> macro();
 			case EMERALDS -> emeralds();
@@ -339,6 +356,7 @@ final class MacroScreen extends Screen {
 			}
 			pos = Chests.main(minecraft.level, block.getBlockPos());
 		}
+		problem = "";
 		put(spot, pos);
 	}
 
@@ -415,11 +433,11 @@ final class MacroScreen extends Screen {
 			y += ENTRY;
 		}
 		startButton(graphics, mouseX, mouseY);
-		String title = problem.isEmpty() ? GsetRunner.isActive() ? "Running. Press " + GsetRunner.name(GsetRunner.runKey) + " or move to stop" : "Press " + GsetRunner.name(GsetRunner.runKey) + " to start" : problem;
+		boolean isFine = problem.isEmpty() || !fitsOnTop();
+		String title = isFine ? GsetRunner.isActive() ? "Running. Press " + GsetRunner.name(GsetRunner.runKey) + " or move to stop" : "Press " + GsetRunner.name(GsetRunner.runKey) + " to start" : problem;
 		graphics.text(font, page.title, left + SIDE + 8, top + 9, Panel.TEXT);
-		int titleWidth = windowWidth - SIDE - 24 - font.width(page.title);
-		String shown = shorten(title, titleWidth);
-		graphics.text(font, shown, left + windowWidth - 8 - font.width(shown), top + 9, problem.isEmpty() ? Panel.DIM : BAD);
+		String shown = shorten(title, topWidth());
+		graphics.text(font, shown, left + windowWidth - 8 - font.width(shown), top + 9, isFine ? Panel.DIM : BAD);
 		list(graphics, mouseX, mouseY);
 	}
 
@@ -441,6 +459,7 @@ final class MacroScreen extends Screen {
 		}
 		String why = GsetRunner.start();
 		problem = why == null ? "" : why;
+		scroll = 0;
 		if (why == null) minecraft.gui.setScreen(null);
 	}
 

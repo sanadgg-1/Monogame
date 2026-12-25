@@ -67,6 +67,10 @@ One round:
 4. It stands on the panes and sells them while they come back into the bag.
 5. What is more than 2 stacks goes into the emerald stash.
 
+**Emerald blocks.** The Emeralds macro packs what it stores into blocks at the crafting table, because at 1 pane for an emerald a chest of loose emeralds is full after a few rounds. All three macros count the blocks in the stash and unpack what they need, so you can put blocks in it too. Switch it off with **Store emerald blocks** on the **Settings** page.
+
+**Servers that clear dropped items.** Switch off **Drop the panes** on the **Settings** page. Then the panes go into the bag instead of on the ground, and it crafts and sells as many as fit.
+
 | Panes for an emerald | 128 emeralds become |
 | --- | --- |
 | 1 | 1360 |
@@ -105,7 +109,7 @@ While it runs, a box at the top right shows the stage, what it is doing, emerald
 
 ## The log
 
-Every run writes a log: your settings and mods, the villagers with their prices, the plan, every step with its result and how long it took, every trade, what was in the bag, every error, and at the end where the time went. If something goes wrong, open the **Log** page and click **Copy the log**, or **Open the folder** to get the file. The last 10 runs are kept in `gset-macro-logs` in your game folder.
+Every run writes a log: your settings and mods, the villagers with their prices, the plan, every step with its result and how long it took, every trade, what was in the bag, every error, and at the end where the time went. If something is missing before a run, the menu says what it is. If something goes wrong later, open the **Log** page and click **Copy the log**, or **Open the folder** to get the file. The last 10 runs are kept in `gset-macro-logs` in your game folder.
 
 Your name, the server's address and your computer's user folder are left out. Places are written as steps from the middle of your hall, so nobody can find your base with it.
 

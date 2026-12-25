@@ -35,6 +35,7 @@ import kittracker.plan.Method.Kind;
 import kittracker.plan.Planner.Step;
 import kittracker.plan.Stock;
 import kittracker.plan.Thing;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -320,15 +321,24 @@ final class Run extends Job {
 		return places.containsKey(spot) ? places.get(spot).pos() : null;
 	}
 
-	@Override
-	protected String begin() {
-		if (tracker.storage() == null) return "join a world first";
+	/** What the player has to do before it can start, or null. */
+	String whyNot() {
 		boolean makesKits = macro != Config.Macro.EMERALDS;
 		if (makesKits && tracker.kit().contents().isEmpty()) return "put a kit together first, in the Kit tab";
 		if (!places.containsKey(Spot.VILLAGERS)) return "show me your villagers first: stand in the middle of them and click Villagers on the Places page";
 		if (usesPanes && !places.containsKey(Spot.EMERALDS)) return "show me your emerald stash first: look at the chest and click Emerald stash on the Places page" + (macro == Config.Macro.BOTH ? ". Or pick trees on the Emeralds page" : "");
 		if (makesKits && !Autopilot.isOn()) return "Kit Autopilot is off on this server";
 		if (makesKits && !Autopilot.isOn(Part.BUYER)) return "switch on Kit Buyer in the Autopilot tab first";
+		long free = Minecraft.getInstance().player.getInventory().getNonEquipmentItems().stream().filter(ItemStack::isEmpty).count();
+		if (free < FEWEST_FREE && !places.containsKey(Spot.STASH) && !places.containsKey(Spot.WOOD)) return "empty your bag first, " + FEWEST_FREE + " slots have to be free";
+		return null;
+	}
+
+	@Override
+	protected String begin() {
+		if (tracker.storage() == null) return "join a world first";
+		String why = whyNot();
+		if (why != null) return why;
 		if (!tracker.settings().countInventory) {
 			tracker.settings().countInventory = true;
 			tracker.changed();
@@ -339,7 +349,7 @@ final class Run extends Job {
 			journal.begin(settings, places);
 			journal.state("");
 		}
-		sellers = new Sellers(tracker, pos(Spot.VILLAGERS), settings.hallRange, makesKits ? any -> true : Sellers::isForPanes, id -> isBlocked("visit " + id));
+		sellers = new Sellers(tracker, pos(Spot.VILLAGERS), settings.hallRange, macro != Config.Macro.EMERALDS ? any -> true : Sellers::isForPanes, id -> isBlocked("visit " + id));
 		sellers.look(false);
 		sellers.tellPlan();
 		pace = new Pace(tracker);
@@ -351,7 +361,6 @@ final class Run extends Job {
 		Hands.spare(stack -> Own.isGear(stack) && !own.has(stack));
 		Autopilot.onlyTrade(offer -> false);
 		Autopilot.holdSticks(true);
-		if (hands.freeSlots() < FEWEST_FREE && !places.containsKey(Spot.STASH) && !places.containsKey(Spot.WOOD)) return "empty your bag first, " + FEWEST_FREE + " slots have to be free";
 		return null;
 	}
 

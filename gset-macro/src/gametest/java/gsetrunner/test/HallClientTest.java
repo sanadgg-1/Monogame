@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.entity.EntityTypes;
@@ -15,8 +14,6 @@ import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.item.trading.MerchantOffer;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
 
@@ -87,20 +84,5 @@ public final class HallClientTest extends RunTest {
 
 	private static int uses(Villager villager) {
 		return villager.getOffers().getFirst().getUses();
-	}
-
-	/** One block wide and two high, with the workstation in the opening and the head above it. */
-	private Villager cell(boolean left, int floor, int z, ResourceKey<VillagerProfession> profession, Block station, MerchantOffer... trades) {
-		int x = left ? -2 : 3;
-		int front = left ? -1 : 2;
-		command("fill " + x + " " + floor + " " + z + " " + x + " " + (floor + 1) + " " + z + " minecraft:air");
-		command("setblock " + front + " " + (floor + 1) + " " + z + " minecraft:air");
-		set(new BlockPos(front, floor, z), station);
-		Villager villager = villager(x + 0.5, z + 0.5, profession, 5, trades);
-		onServer(() -> {
-			villager.setPos(x + 0.5, floor, z + 0.5);
-			villager.setNoAi(false);
-		});
-		return villager;
 	}
 }

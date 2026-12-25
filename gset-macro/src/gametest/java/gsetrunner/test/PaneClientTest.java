@@ -54,6 +54,7 @@ public final class PaneClientTest extends RunTest {
 			if (isChosen("apart")) apart();
 			if (isChosen("asks")) asks();
 			if (isChosen("blocks")) blocks();
+			if (isChosen("hall")) hall();
 			if (isChosen("gsets")) gsets(Config.Macro.GSETS, new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 64));
 			if (isChosen("packed")) gsets(Config.Macro.GSETS, new ItemStack(Items.EMERALD, 7), new ItemStack(Items.EMERALD_BLOCK, 40));
 			if (isChosen("both")) gsets(Config.Macro.BOTH, new ItemStack(Items.EMERALD, 5));
@@ -204,6 +205,26 @@ public final class PaneClientTest extends RunTest {
 		int says = made();
 		stop();
 		check("no emerald is lost with the blocks", () -> emeralds() >= 90 + says);
+	}
+
+	/** A narrow corridor with everyone in a cell, the crafting table in the wall, and villagers that restock as they do without any plugin. */
+	private void hall() {
+		fresh();
+		command("fill -5 100 5 6 104 21 minecraft:stone_bricks");
+		command("fill 0 101 5 1 103 20 minecraft:air");
+		cell(true, 101, 7, VillagerProfession.LIBRARIAN, Blocks.LECTERN, sells(20, book(Enchantments.PROTECTION, 4), 12), glass(4));
+		cell(false, 101, 7, VillagerProfession.LIBRARIAN, Blocks.LECTERN, glass(4));
+		cell(true, 101, 11, VillagerProfession.CARTOGRAPHER, Blocks.CARTOGRAPHY_TABLE, panes(2));
+		cell(false, 101, 11, VillagerProfession.CARTOGRAPHER, Blocks.CARTOGRAPHY_TABLE, panes(2));
+		cell(true, 101, 15, VillagerProfession.CARTOGRAPHER, Blocks.CARTOGRAPHY_TABLE, panes(2));
+		cell(false, 101, 15, VillagerProfession.FLETCHER, Blocks.FLETCHING_TABLE, buys(32, Items.STICK));
+		set(new BlockPos(-1, 101, 12), Blocks.CRAFTING_TABLE);
+		chest(EMERALDS, Blocks.CHEST, false, new ItemStack(Items.EMERALD, 64));
+		start(Config.Macro.EMERALDS);
+		until("a narrow hall", 6000, 45);
+		check("goes on after a restock in a narrow hall", () -> made() >= 45);
+		check("drops the panes in the hall too", () -> context.computeOnClient(client -> PartHelp.log()).contains("dropped them at"));
+		stop();
 	}
 
 	/** Hardly any room in the bag, and no barrels to put anything. */

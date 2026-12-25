@@ -114,7 +114,7 @@ public final class GsetRunner implements ClientModInitializer {
 	}
 
 	private static void say(String problem) {
-		if (problem != null) Minecraft.getInstance().player.sendOverlayMessage(Component.literal(problem));
+		if (problem != null) Minecraft.getInstance().player.sendSystemMessage(Component.literal("[" + Run.NAME + "] " + problem));
 	}
 
 	/** Starts a run, or goes on with one. It looks at what is there, so it does not matter where the last one stopped. @return why it can't, or null */
@@ -124,6 +124,9 @@ public final class GsetRunner implements ClientModInitializer {
 		String missing = whyNoBaritone();
 		if (missing != null) return missing;
 		findPlaces();
+		// Said right away, and not only after everyone was clicked.
+		String why = KitTracker.tracker().storage() == null ? "Join a world first" : new Run(config, places()).whyNot();
+		if (why != null) return Panel.capital(why);
 		Config.Place hall = places().get(Spot.VILLAGERS);
 		if (config.indexByHand && hall != null) {
 			handIndex = new HandIndex(hall.pos(), config.hallRange, config.macro == Config.Macro.EMERALDS ? Sellers::isForPanes : any -> true);

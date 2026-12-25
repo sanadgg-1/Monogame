@@ -17,11 +17,15 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
@@ -159,6 +163,21 @@ abstract class RunTest extends ClientTest {
 			BlockPos corner = new BlockPos(x + i % width * 2, 101, z + i / width * 2);
 			for (int tries = 0; tries < 9 && !server.computeOnServer(s -> level().getBlockState(corner).is(BlockTags.LOGS)); tries++) command("place feature minecraft:mega_spruce " + corner.getX() + " 101 " + corner.getZ());
 		}
+	}
+
+	/** One block wide and two high, with the workstation in the opening and the head above it. */
+	Villager cell(boolean left, int floor, int z, ResourceKey<VillagerProfession> profession, Block station, MerchantOffer... trades) {
+		int x = left ? -2 : 3;
+		int front = left ? -1 : 2;
+		command("fill " + x + " " + floor + " " + z + " " + x + " " + (floor + 1) + " " + z + " minecraft:air");
+		command("setblock " + front + " " + (floor + 1) + " " + z + " minecraft:air");
+		set(new BlockPos(front, floor, z), station);
+		Villager villager = villager(x + 0.5, z + 0.5, profession, 5, trades);
+		onServer(() -> {
+			villager.setPos(x + 0.5, floor, z + 0.5);
+			villager.setNoAi(false);
+		});
+		return villager;
 	}
 
 	int dropped(Predicate<ItemStack> item) {
