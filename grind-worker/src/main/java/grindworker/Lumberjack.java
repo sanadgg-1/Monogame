@@ -167,6 +167,9 @@ public final class Lumberjack extends Job {
 
 	/** Whether this tree is cut log by log. */
 	private boolean byHand;
+	/** Whether leaves are in the way to the log, and whether it has cut some of them. */
+	private boolean overgrown;
+	private boolean opened;
 	/** Logs that went without being cut here, less with time. */
 	private int taken;
 	/** Whether the server left something of it that is out of reach from the ground. */
@@ -363,24 +366,41 @@ public final class Lumberjack extends Job {
 			BlockPos below = holder(buried);
 			leaf = below != null && below.getY() > feet().getY() ? below : firstLeaves(feet(), buried.blockPosition());
 		}
-		if (leaf != null) {
-			var hit = Sight.first(player().getEyePosition(), leaf);
-			if (hit != null && isLeaves(state(hit.getBlockPos())) && !miner.isRefused(hit.getBlockPos())) {
-				Miner.State mined = miner.mine(hit.getBlockPos(), Lumberjack::isLeaves);
-				if (mined == Miner.State.MINING || mined == Miner.State.DONE) {
-					leafGoal = null;
-					return true;
-				}
-			} else {
-				if (leafGoal == null) leafGoal = Goal.reach(leaf);
-				if (walker.go(leafGoal) == Walker.State.WALKING) return true;
-			}
-		}
+		if (cutLeaf(leaf)) return true;
 		// The way is open, or nothing more can be done about it.
 		freed.add(new Freed(buried.getId(), buriedAt));
 		buried = null;
 		pickup.again();
 		return true;
+	}
+
+	/** Cuts these leaves, or those before them. @return whether it is at it */
+	private boolean cutLeaf(BlockPos leaf) {
+		if (leaf == null) return false;
+		var hit = Sight.first(player().getEyePosition(), leaf);
+		if (hit == null || !isLeaves(state(hit.getBlockPos())) || miner.isRefused(hit.getBlockPos())) {
+			if (leafGoal == null) leafGoal = Goal.reach(leaf);
+			return walker.go(leafGoal) == Walker.State.WALKING;
+		}
+		Miner.State mined = miner.mine(hit.getBlockPos(), Lumberjack::isLeaves);
+		if (mined != Miner.State.MINING && mined != Miner.State.DONE) return false;
+		leafGoal = null;
+		opened |= mined == Miner.State.DONE;
+		return true;
+	}
+
+	/** Walks to the goal at this log. The leaves of some trees hang down to the ground, and it cuts its way through them if there is no other. */
+	private Walker.State walkTo(BlockPos log) {
+		if (!overgrown) {
+			Walker.State state = walker.go(goal);
+			if (state != Walker.State.STUCK) return state;
+			overgrown = true;
+			opened = false;
+			leafGoal = null;
+		}
+		if (cutLeaf(firstLeaves(feet(), log.atY(base.getFirst().getY())))) return Walker.State.WALKING;
+		overgrown = false;
+		return opened ? Walker.State.WALKING : Walker.State.STUCK;
 	}
 
 	/** The first leaves at the height of a player who walks straight there, or null if there are none before something else. */
@@ -761,8 +781,11 @@ public final class Lumberjack extends Job {
 			}
 			return;
 		}
-		if (goal == null) goal = Goal.reach(lowest);
-		if (walker.go(goal) == Walker.State.WALKING) return;
+		if (goal == null) {
+			goal = Goal.reach(lowest);
+			overgrown = false;
+		}
+		if (walkTo(lowest) == Walker.State.WALKING) return;
 		// What is left is too high up.
 		cutting = null;
 		goal = null;
@@ -801,6 +824,7 @@ public final class Lumberjack extends Job {
 				walker.reset();
 			}
 			if (goal == null) {
+				overgrown = false;
 				// Under it, or beside it if that is where the ground is. The trunk itself is the best place to climb.
 				List<BlockPos> trunk = base.stream().filter(pos -> (state(pos).isAir() || state(pos).is(BlockTags.SAPLINGS)) && state(pos.above()).isAir()).toList();
 				boolean high = log.getY() > base.getFirst().getY() + 3;
@@ -823,7 +847,7 @@ public final class Lumberjack extends Job {
 					}
 				};
 			}
-			switch (walker.go(goal)) {
+			switch (walkTo(log)) {
 				case WALKING -> {
 					return;
 				}

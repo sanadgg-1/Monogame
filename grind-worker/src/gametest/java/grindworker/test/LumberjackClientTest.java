@@ -43,6 +43,8 @@ public final class LumberjackClientTest extends WorkerTest {
 			patch("whole", "a patch that falls at once", Plugin.PATCH, 3, 3, 64);
 			patch("slow", "a patch that falls bit by bit", Plugin.SLOWLY, 3, 2, 64);
 			patch("hang", "a server that hangs after the first cut", Plugin.SLOWLY, 2, 1, 64);
+			patch("low", "trees with leaves down to the ground", Plugin.PATCH, 2, 2, 64);
+			patch("low-hand", "trees with leaves down to the ground cut by hand", null, 2, 1, 64);
 			patch("one", "a patch that falls tree by tree", Plugin.TREE, 4, 2, 64);
 			patch("some", "a patch with a plugin that stops after 100 logs", Plugin.SOME, 3, 2, 64);
 			patch("wrong", "the vanilla mode where the server fells trees", Plugin.PATCH, 3, 2, 64);
@@ -213,6 +215,7 @@ public final class LumberjackClientTest extends WorkerTest {
 			for (int spot = 0; spot < 4; spot++) spots.add(corner.offset(spot % 2, 0, spot / 2));
 		}
 		int grown = all;
+		if (key.startsWith("low")) command("fill 3 101 -5 " + (12 + 2 * width) + " 103 " + (4 + 2 * depth) + " minecraft:spruce_leaves[distance=4] replace air");
 		context.waitTicks(10);
 		give(new ItemStack(Items.STICK), enchant(new ItemStack(Items.DIAMOND_AXE), Enchantments.EFFICIENCY, 5), new ItemStack(Items.SPRUCE_SAPLING, carries), key.equals("some") ? new ItemStack(Items.DIRT, 64) : key.equals("high") ? new ItemStack(Items.COBBLESTONE, 64) : ItemStack.EMPTY);
 		if (key.equals("full")) {
