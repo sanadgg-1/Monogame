@@ -155,7 +155,7 @@ public final class LumberjackClientTest extends WorkerTest {
 			}
 		});
 		ServerTickEvents.END_SERVER_TICK.register(s -> {
-			Set<Integer> there = level().getEntitiesOfClass(ItemEntity.class, new AABB(LOW).minmax(new AABB(HIGH)), item -> item.getItem().is(ItemTags.LOGS) && item.getY() < 105).stream().map(ItemEntity::getId).collect(Collectors.toSet());
+			Set<Integer> there = s.overworld().getEntitiesOfClass(ItemEntity.class, new AABB(LOW).minmax(new AABB(HIGH)), item -> item.getItem().is(ItemTags.LOGS) && item.getY() < 105).stream().map(ItemEntity::getId).collect(Collectors.toSet());
 			lying.keySet().retainAll(there);
 			there.forEach(id -> lying.merge(id, 1, Integer::sum));
 		});
