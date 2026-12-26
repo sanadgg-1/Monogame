@@ -1,0 +1,1486 @@
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/gradle.properties b/grind-worker/gradle.properties
+--- a/grind-worker/gradle.properties	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/gradle.properties	2026-12-26 17:17:27.000000000 +0000
+@@ -1,10 +1,10 @@
+ org.gradle.jvmargs=-Xmx2G
+ org.gradle.parallel=true
+ 
+-minecraft_version=26.3
+-# The oldest versions for the 26.3 release, so that it also runs where newer ones have not arrived yet, such as on Lunar Client.
++minecraft_version=26.1.2
++# The oldest versions for 26.1.2, so that it also runs where newer ones have not arrived yet, such as on Lunar Client.
+ loader_version=0.19.3
+ loom_version=1.20.2
+-fabric_api_version=0.160.7+26.3
++fabric_api_version=0.145.4+26.1.2
+ 
+ mod_version=1.3.6
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/gametest/java/grindworker/test/ErrandsClientTest.java b/grind-worker/src/gametest/java/grindworker/test/ErrandsClientTest.java
+--- a/grind-worker/src/gametest/java/grindworker/test/ErrandsClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/gametest/java/grindworker/test/ErrandsClientTest.java	2026-12-26 17:08:37.000000000 +0000
+@@ -342,7 +342,7 @@
+ 	}
+ 
+ 	private void clickTab(int tab) {
+-		double[] corner = context.computeOnClient(client -> new double[] {(client.gui.screen().width - Math.min(client.gui.screen().width - 12, 420)) / 2, (client.gui.screen().height - Math.min(client.gui.screen().height - 12, 236)) / 2});
++		double[] corner = context.computeOnClient(client -> new double[] {(client.screen.width - Math.min(client.screen.width - 12, 420)) / 2, (client.screen.height - Math.min(client.screen.height - 12, 236)) / 2});
+ 		clickAt(corner[0] + 40, corner[1] + 16 + tab * 24);
+ 	}
+ 
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/main/java/grindworker/Build.java b/grind-worker/src/main/java/grindworker/Build.java
+--- a/grind-worker/src/main/java/grindworker/Build.java	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/main/java/grindworker/Build.java	2026-12-26 17:05:20.000000000 +0000
+@@ -220,7 +220,7 @@
+ 	@Override
+ 	protected void tick() {
+ 		ticks++;
+-		if (client.gui.screen() instanceof AbstractSignEditScreen sign) sign.onClose();
++		if (client.screen instanceof AbstractSignEditScreen sign) sign.onClose();
+ 		verify();
+ 		switch (phase) {
+ 			case FETCH -> fetch();
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/main/java/grindworker/Clicker.java b/grind-worker/src/main/java/grindworker/Clicker.java
+--- a/grind-worker/src/main/java/grindworker/Clicker.java	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/main/java/grindworker/Clicker.java	2026-12-26 17:05:20.000000000 +0000
+@@ -5,7 +5,6 @@
+ import net.minecraft.client.player.LocalPlayer;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+-import net.minecraft.network.protocol.game.ServerboundPunchPacket;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.InteractionResult;
+ import net.minecraft.world.entity.Entity;
+@@ -60,7 +59,7 @@
+ 		InteractionResult others = UseEntityCallback.EVENT.invoker().interact(player, player.level(), InteractionHand.MAIN_HAND, entity, hit);
+ 		if (others != InteractionResult.PASS) return State.CLICKED;
+ 		if (client.gameMode.interact(player, entity, hit, InteractionHand.MAIN_HAND) instanceof InteractionResult.Success) {
+-			player.swing(InteractionHand.MAIN_HAND, player.getMainHandItem().getInteractAnimation(), false);
++			player.swing(InteractionHand.MAIN_HAND);
+ 		}
+ 		return State.CLICKED;
+ 	}
+@@ -73,8 +72,7 @@
+ 		ItemStack held = player.getMainHandItem();
+ 		if (player.getAttackStrengthScale(0) < 1 || player.cannotAttackWithItem(held, 0)) return State.TURNING;
+ 		client.gameMode.attack(player, entity);
+-		player.swing(InteractionHand.MAIN_HAND, held.getAttackAnimation(), false);
+-		player.connection.send(ServerboundPunchPacket.INSTANCE);
++		player.swing(InteractionHand.MAIN_HAND);
+ 		return State.CLICKED;
+ 	}
+ 
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/main/java/grindworker/Fish.java b/grind-worker/src/main/java/grindworker/Fish.java
+--- a/grind-worker/src/main/java/grindworker/Fish.java	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/main/java/grindworker/Fish.java	2026-12-26 17:05:20.000000000 +0000
+@@ -122,7 +122,7 @@
+ 	private void use() {
+ 		if (!(player().getMainHandItem().getItem() instanceof FishingRodItem)) return;
+ 		client.gameMode.useItem(player(), InteractionHand.MAIN_HAND);
+-		player().swing(InteractionHand.MAIN_HAND, player().getMainHandItem().getInteractAnimation(), false);
++		player().swing(InteractionHand.MAIN_HAND);
+ 	}
+ 
+ 	@Override
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/main/java/grindworker/GrindWorker.java b/grind-worker/src/main/java/grindworker/GrindWorker.java
+--- a/grind-worker/src/main/java/grindworker/GrindWorker.java	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/main/java/grindworker/GrindWorker.java	2026-12-26 17:05:20.000000000 +0000
+@@ -66,7 +66,7 @@
+ 			while (menuKey.consumeClick()) {
+ 				if (player == null) continue;
+ 				if (worker.isBusy()) worker.stop("");
+-				else client.gui.setScreen(new WorkerScreen());
++				else client.setScreen(new WorkerScreen());
+ 			}
+ 			while (putAwayKey.consumeClick()) {
+ 				if (player == null) continue;
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/main/java/grindworker/Hands.java b/grind-worker/src/main/java/grindworker/Hands.java
+--- a/grind-worker/src/main/java/grindworker/Hands.java	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/main/java/grindworker/Hands.java	2026-12-26 17:05:20.000000000 +0000
+@@ -82,7 +82,7 @@
+ 		LocalPlayer player = client.player;
+ 		if (!tidying) return;
+ 		// The player looks after their things again.
+-		if (player == null || player.containerMenu != player.inventoryMenu || client.gui.screen() instanceof AbstractContainerScreen<?>) {
++		if (player == null || player.containerMenu != player.inventoryMenu || client.screen instanceof AbstractContainerScreen<?>) {
+ 			tidying = false;
+ 			return;
+ 		}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/main/java/grindworker/Mend.java b/grind-worker/src/main/java/grindworker/Mend.java
+--- a/grind-worker/src/main/java/grindworker/Mend.java	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/main/java/grindworker/Mend.java	2026-12-26 17:05:20.000000000 +0000
+@@ -95,7 +95,7 @@
+ 		int pause = worn() < CARE_FROM ? 20 : TICKS_BETWEEN;
+ 		if (ticks % pause != 0 || player().getXRot() < 80 || !hands.hold(stack -> stack.is(Items.EXPERIENCE_BOTTLE))) return;
+ 		client.gameMode.useItem(player(), InteractionHand.MAIN_HAND);
+-		player().swing(InteractionHand.MAIN_HAND, player().getMainHandItem().getInteractAnimation(), false);
++		player().swing(InteractionHand.MAIN_HAND);
+ 		thrown++;
+ 		idle = 0;
+ 	}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/main/java/grindworker/Miner.java b/grind-worker/src/main/java/grindworker/Miner.java
+--- a/grind-worker/src/main/java/grindworker/Miner.java	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/main/java/grindworker/Miner.java	2026-12-26 17:05:20.000000000 +0000
+@@ -6,7 +6,6 @@
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.player.LocalPlayer;
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.network.protocol.game.ServerboundPunchPacket;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.level.block.FallingBlock;
+ import net.minecraft.world.level.block.state.BlockState;
+@@ -121,8 +120,7 @@
+ 			return State.REFUSED;
+ 		}
+ 		if (client.gameMode.continueDestroyBlock(at, hit.getDirection())) {
+-			player.swing(InteractionHand.MAIN_HAND, player.getMainHandItem().getAttackAnimation(), false);
+-			player.connection.send(ServerboundPunchPacket.INSTANCE);
++			player.swing(InteractionHand.MAIN_HAND);
+ 		}
+ 		if (isGone(player.level().getBlockState(at))) {
+ 			Broken before = broken.get(at);
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/main/java/grindworker/Tunnel.java b/grind-worker/src/main/java/grindworker/Tunnel.java
+--- a/grind-worker/src/main/java/grindworker/Tunnel.java	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/main/java/grindworker/Tunnel.java	2026-12-26 17:06:58.000000000 +0000
+@@ -79,7 +79,7 @@
+ 	}
+ 
+ 	private static boolean isOre(BlockState state) {
+-		return state.is(BlockTags.ORES) || state.is(Blocks.NETHER_QUARTZ_ORE) || state.is(Blocks.ANCIENT_DEBRIS) || state.is(Blocks.RAW_IRON_BLOCK) || state.is(Blocks.RAW_COPPER_BLOCK) || state.is(Blocks.RAW_GOLD_BLOCK);
++		return ore(state) || state.is(Blocks.NETHER_QUARTZ_ORE) || state.is(Blocks.ANCIENT_DEBRIS) || state.is(Blocks.RAW_IRON_BLOCK) || state.is(Blocks.RAW_COPPER_BLOCK) || state.is(Blocks.RAW_GOLD_BLOCK);
+ 	}
+ 
+ 	private static boolean isRock(BlockState state) {
+@@ -259,4 +259,10 @@
+ 			}
+ 		}
+ 	}
++
++	/** This version has no tag for all ores together. */
++	private static boolean ore(BlockState state) {
++		return state.is(BlockTags.COPPER_ORES) || state.is(BlockTags.GOLD_ORES) || state.is(BlockTags.IRON_ORES) || state.is(BlockTags.COAL_ORES)
++				|| state.is(BlockTags.DIAMOND_ORES) || state.is(BlockTags.EMERALD_ORES) || state.is(BlockTags.LAPIS_ORES) || state.is(BlockTags.REDSTONE_ORES);
++	}
+ }
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/main/java/grindworker/Walker.java b/grind-worker/src/main/java/grindworker/Walker.java
+--- a/grind-worker/src/main/java/grindworker/Walker.java	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/main/java/grindworker/Walker.java	2026-12-26 17:05:20.000000000 +0000
+@@ -425,7 +425,7 @@
+ 		LocalPlayer player = client.player;
+ 		ItemStack held = player.getMainHandItem();
+ 		if (!(client.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, hit) instanceof InteractionResult.Success)) return false;
+-		player.swing(InteractionHand.MAIN_HAND, held.getInteractAnimation(), false);
++		player.swing(InteractionHand.MAIN_HAND);
+ 		return true;
+ 	}
+ 
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/main/java/grindworker/Worker.java b/grind-worker/src/main/java/grindworker/Worker.java
+--- a/grind-worker/src/main/java/grindworker/Worker.java	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/main/java/grindworker/Worker.java	2026-12-26 17:05:20.000000000 +0000
+@@ -215,7 +215,7 @@
+ 		}
+ 		body.begin();
+ 		// The player looks through something themselves.
+-		boolean paused = client.gui.screen() instanceof AbstractContainerScreen<?> && !chests.isBusy() && !job.usesScreens();
++		boolean paused = client.screen instanceof AbstractContainerScreen<?> && !chests.isBusy() && !job.usesScreens();
+ 		if (!paused && config.eat && (eater.isEating() || eater.isHungry() && job.canPause() && player.onGround() && !chests.isBusy() && player.containerMenu == player.inventoryMenu)) {
+ 			eater.tick();
+ 			paused = true;
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/main/java/grindworker/WorkerScreen.java b/grind-worker/src/main/java/grindworker/WorkerScreen.java
+--- a/grind-worker/src/main/java/grindworker/WorkerScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/main/java/grindworker/WorkerScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -180,7 +180,7 @@
+ 		String wrong = worker.start(List.copyOf(LIST));
+ 		LIST.clear();
+ 		if (wrong != null) problem = wrong;
+-		else minecraft.gui.setScreen(null);
++		else minecraft.setScreen(null);
+ 		if (wrong != null) rebuildWidgets();
+ 	}
+ 
+@@ -217,7 +217,7 @@
+ 	public boolean keyPressed(KeyEvent event) {
+ 		if (super.keyPressed(event)) return true;
+ 		if (!GrindWorker.menuKey.matches(event) || getFocused() instanceof EditBox) return false;
+-		minecraft.gui.setScreen(null);
++		minecraft.setScreen(null);
+ 		return true;
+ 	}
+ 
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/grind-worker/src/main/resources/fabric.mod.json b/grind-worker/src/main/resources/fabric.mod.json
+--- a/grind-worker/src/main/resources/fabric.mod.json	2026-12-26 00:00:10.000000000 +0000
++++ b/grind-worker/src/main/resources/fabric.mod.json	2026-12-26 17:02:55.000000000 +0000
+@@ -13,7 +13,7 @@
+ 	},
+ 	"depends": {
+ 		"fabricloader": ">=0.19.0",
+-		"minecraft": "~26.3",
++		"minecraft": "~26.1.2",
+ 		"java": ">=25",
+ 		"fabric-api": "*"
+ 	}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/build.gradle b/gset-macro/build.gradle
+--- a/gset-macro/build.gradle	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/build.gradle	2026-12-26 17:17:27.000000000 +0000
+@@ -7,7 +7,7 @@
+ 
+ // The mods that do the work, from this repository.
+ def parts = ['kit-tracker', 'kit-autopilot', 'grind-worker', 'stick-trader']
+-def partJar = { name -> "../$name/download/$name-26.3.jar" }
++def partJar = { name -> "../$name/download/$name-26.1.2.jar" }
+ 
+ fabricApi {
+ 	configureTests {
+@@ -30,17 +30,9 @@
+ 	localRuntime files(partJar('stick-trader'))
+ }
+ 
+-// Baritone asks for the loader it was built with, but runs on older ones too. Fabric API for 26.3 needs this one anyway.
+-def baritone = tasks.register('baritone', Zip) {
+-	from zipTree('bundled/baritone/baritone-api-fabric-1.20.0.jar')
+-	filesMatching('fabric.mod.json') { filter { line -> line.replace('\\u003e\\u003d0.19.5', '>=0.19.3') } }
+-	archiveFileName = 'baritone-api-fabric-1.20.0-changed.jar'
+-	destinationDirectory = layout.buildDirectory.dir('baritone')
+-}
+-
+ // The finished jar holds everything it needs, so that the player installs one file.
+ tasks.named('jar') {
+-	def nested = files(parts.collect { partJar(it) }) + files(baritone)
++	def nested = files(parts.collect { partJar(it) }) + files('bundled/baritone/baritone-api-fabric-1.18.0.jar')
+ 	into('META-INF/jars') { from nested }
+ 	into('META-INF/licenses/baritone') { from 'bundled/baritone/LICENSE', 'bundled/baritone/COPYING.GPL-3', 'bundled/baritone/README.md' }
+ 	inputs.files nested
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/bundled/baritone/README.md b/gset-macro/bundled/baritone/README.md
+--- a/gset-macro/bundled/baritone/README.md	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/bundled/baritone/README.md	2026-12-26 17:17:27.000000000 +0000
+@@ -1,9 +1,7 @@
+ # Baritone
+ 
+-`baritone-api-fabric-1.20.0.jar` is the unchanged release file of [Baritone](https://github.com/cabaletta/baritone) for Minecraft 26.3. GSET Macro carries a changed copy inside its jar and uses it through its API to find the way.
++`baritone-api-fabric-1.18.0.jar` is the unchanged release file of [Baritone](https://github.com/cabaletta/baritone) for Minecraft 26.1. GSET Macro carries it inside its jar and uses it through its API to find the way.
+ 
+-**What is changed (25 December 2026):** the line `"fabricloader": ">=0.19.5"` in its `fabric.mod.json` says `">=0.19.3"`. Everything else is the same. The task `baritone` in [`build.gradle`](../../build.gradle) makes the copy.
+-
+-Baritone is free software under the GNU Lesser General Public License, version 3. The text is in `LICENSE`, and the GNU General Public License it builds on in `COPYING.GPL-3`. Its source is at <https://github.com/cabaletta/baritone/tree/v1.20.0>.
++Baritone is free software under the GNU Lesser General Public License, version 3. The text is in `LICENSE`, and the GNU General Public License it builds on in `COPYING.GPL-3`. Its source is at <https://github.com/cabaletta/baritone/tree/v1.18.0>.
+ 
+ To use another version, put it into your mods folder. Fabric Loader then takes the newer one of the two. It has to be an `api` file, because the `standalone` files hide the names that other mods need.
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/gradle.properties b/gset-macro/gradle.properties
+--- a/gset-macro/gradle.properties	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/gradle.properties	2026-12-26 17:17:27.000000000 +0000
+@@ -1,10 +1,10 @@
+ org.gradle.jvmargs=-Xmx2G
+ org.gradle.parallel=true
+ 
+-minecraft_version=26.3
+-# The oldest versions for the 26.3 release, so that it also runs where newer ones have not arrived yet, such as on Lunar Client.
++minecraft_version=26.1.2
++# The oldest versions for 26.1.2, so that it also runs where newer ones have not arrived yet, such as on Lunar Client.
+ loader_version=0.19.3
+ loom_version=1.20.2
+-fabric_api_version=0.160.7+26.3
++fabric_api_version=0.145.4+26.1.2
+ 
+ mod_version=2.1.1
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/src/gametest/java/gsetrunner/test/EmeraldClientTest.java b/gset-macro/src/gametest/java/gsetrunner/test/EmeraldClientTest.java
+--- a/gset-macro/src/gametest/java/gsetrunner/test/EmeraldClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/src/gametest/java/gsetrunner/test/EmeraldClientTest.java	2026-12-26 17:08:37.000000000 +0000
+@@ -7,7 +7,7 @@
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.component.DataComponents;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.world.entity.EntityTypes;
++import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.entity.npc.villager.Villager;
+ import net.minecraft.world.entity.npc.villager.VillagerProfession;
+ import net.minecraft.world.entity.player.Player;
+@@ -36,7 +36,7 @@
+ 		int lies = LIES;
+ 
+ 		Liar(Level level) {
+-			super(EntityTypes.VILLAGER, level);
++			super(EntityType.VILLAGER, level);
+ 		}
+ 
+ 		@Override
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/src/gametest/java/gsetrunner/test/HallClientTest.java b/gset-macro/src/gametest/java/gsetrunner/test/HallClientTest.java
+--- a/gset-macro/src/gametest/java/gsetrunner/test/HallClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/src/gametest/java/gsetrunner/test/HallClientTest.java	2026-12-26 17:08:37.000000000 +0000
+@@ -11,7 +11,7 @@
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.entity.npc.villager.Villager;
+ import net.minecraft.world.entity.npc.villager.VillagerProfession;
+-import net.minecraft.world.entity.EntityTypes;
++import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.entity.EntitySpawnReason;
+ import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
+ import net.minecraft.world.item.ItemStack;
+@@ -49,7 +49,7 @@
+ 			Villager protection = cell(true, UPPER, 9, VillagerProfession.LIBRARIAN, Blocks.LECTERN, sells(14, book(Enchantments.PROTECTION, 4), 12));
+ 			Villager shelves = cell(false, UPPER, 13, VillagerProfession.LIBRARIAN, Blocks.LECTERN, sells(6, new ItemStack(Items.BOOKSHELF), 12));
+ 			onServer(() -> {
+-				AbstractMinecart cart = EntityTypes.MINECART.create(level(), EntitySpawnReason.COMMAND);
++				AbstractMinecart cart = EntityType.MINECART.create(level(), EntitySpawnReason.COMMAND);
+ 				cart.setPos(shelves.getX(), shelves.getY(), shelves.getZ());
+ 				level().addFreshEntity(cart);
+ 				shelves.startRiding(cart);
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/src/gametest/java/gsetrunner/test/MacroClientTest.java b/gset-macro/src/gametest/java/gsetrunner/test/MacroClientTest.java
+--- a/gset-macro/src/gametest/java/gsetrunner/test/MacroClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/src/gametest/java/gsetrunner/test/MacroClientTest.java	2026-12-26 17:08:37.000000000 +0000
+@@ -143,12 +143,12 @@
+ 		context.takeScreenshot("menu-macro-emeralds");
+ 		clickAt(window[0] + 40, window[1] + window[3] - 17);
+ 		context.waitTicks(5);
+-		check("without an emerald stash it does not start, and says so", () -> context.computeOnClient(client -> client.gui.screen() != null && !PartHelp.isActive()));
++		check("without an emerald stash it does not start, and says so", () -> context.computeOnClient(client -> client.screen != null && !PartHelp.isActive()));
+ 		context.takeScreenshot("menu-no-stash");
+ 		context.runOnClient(client -> GsetRunner.config().macro = Config.Macro.BOTH);
+ 		clickAt(window[0] + 40, window[1] + window[3] - 17);
+ 		context.waitTicks(5);
+-		check("the button starts the macro and closes the menu", () -> context.computeOnClient(client -> client.gui.screen() == null && PartHelp.isActive()));
++		check("the button starts the macro and closes the menu", () -> context.computeOnClient(client -> client.screen == null && PartHelp.isActive()));
+ 		context.waitTicks(40);
+ 		context.takeScreenshot("panel-start");
+ 		press("key.gsetrunner.run");
+@@ -229,7 +229,7 @@
+ 			// Somebody stops it while the other axe is in the bag too.
+ 			if (stopped[0] || carried(stack -> stack.is(Items.DIAMOND_AXE) && !isMarked(stack) && stack.isEnchanted()) == 0) return;
+ 			// The anvil may still be open, and keys do nothing then.
+-			if (context.computeOnClient(client -> client.gui.screen() != null)) return;
++			if (context.computeOnClient(client -> client.screen != null)) return;
+ 			press("key.gsetrunner.run");
+ 			context.waitTicks(2);
+ 			stopped[0] = !isBusy();
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/src/gametest/java/gsetrunner/test/PaneClientTest.java b/gset-macro/src/gametest/java/gsetrunner/test/PaneClientTest.java
+--- a/gset-macro/src/gametest/java/gsetrunner/test/PaneClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/src/gametest/java/gsetrunner/test/PaneClientTest.java	2026-12-26 17:08:37.000000000 +0000
+@@ -11,7 +11,7 @@
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.server.MinecraftServer;
+-import net.minecraft.world.entity.EntityTypes;
++import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.entity.npc.villager.Villager;
+ import net.minecraft.world.entity.npc.villager.VillagerProfession;
+ import net.minecraft.world.entity.player.Player;
+@@ -36,7 +36,7 @@
+ 	/** Has new stock whenever it is opened, as on servers with infinite restock. */
+ 	private static final class Endless extends Villager {
+ 		Endless(Level level) {
+-			super(EntityTypes.VILLAGER, level);
++			super(EntityType.VILLAGER, level);
+ 		}
+ 
+ 		@Override
+@@ -209,7 +209,7 @@
+ 		int says = made();
+ 		stop();
+ 		context.waitTicks(10);
+-		check("nothing is left open", () -> context.computeOnClient(client -> client.gui.screen() == null));
++		check("nothing is left open", () -> context.computeOnClient(client -> client.screen == null));
+ 		check("no emerald is lost with the blocks", () -> emeralds() >= 90 + says);
+ 	}
+ 
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/src/gametest/java/gsetrunner/test/PartsClientTest.java b/gset-macro/src/gametest/java/gsetrunner/test/PartsClientTest.java
+--- a/gset-macro/src/gametest/java/gsetrunner/test/PartsClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/src/gametest/java/gsetrunner/test/PartsClientTest.java	2026-12-26 17:08:37.000000000 +0000
+@@ -10,7 +10,7 @@
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.tags.BlockTags;
+-import net.minecraft.world.entity.EntityTypes;
++import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.entity.Mob;
+ import net.minecraft.world.entity.ai.attributes.Attributes;
+ import net.minecraft.world.entity.monster.Silverfish;
+@@ -118,7 +118,7 @@
+ 		set(DISPENSER, Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.DOWN));
+ 		set(DISPENSER.north(), Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACING, Direction.NORTH));
+ 		return server.computeOnServer(s -> {
+-			Mob husk = EntityTypes.HUSK.create(level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
++			Mob husk = EntityType.HUSK.create(level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+ 			husk.setPos(5.5, 101, 7.5);
+ 			husk.setNoAi(true);
+ 			husk.setPersistenceRequired();
+@@ -196,7 +196,7 @@
+ 		command("setblock 4 104 10 minecraft:redstone_wire");
+ 		Mob host = server.computeOnServer(s -> {
+ 			for (int i = 0; i < 3; i++) put(dispenser, i, infestation());
+-			Mob husk = EntityTypes.HUSK.create(level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
++			Mob husk = EntityType.HUSK.create(level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+ 			husk.setPos(5.5, 101, 10.5);
+ 			husk.setNoAi(true);
+ 			husk.setPersistenceRequired();
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/src/gametest/java/gsetrunner/test/RunTest.java b/gset-macro/src/gametest/java/gsetrunner/test/RunTest.java
+--- a/gset-macro/src/gametest/java/gsetrunner/test/RunTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/src/gametest/java/gsetrunner/test/RunTest.java	2026-12-26 17:08:37.000000000 +0000
+@@ -237,7 +237,7 @@
+ 
+ 	@Override
+ 	protected String describeState() {
+-		String client = context.computeOnClient(c -> "screen " + c.gui.screen() + ", plan " + tracker().plan().steps().stream().map(step -> step.output() + " x" + step.missing()).toList() + " jobs " + tracker().plan().jobs().size());
++		String client = context.computeOnClient(c -> "screen " + c.screen + ", plan " + tracker().plan().steps().stream().map(step -> step.output() + " x" + step.missing()).toList() + " jobs " + tracker().plan().jobs().size());
+ 		return server.computeOnServer(s -> player().getInventory().getNonEquipmentItems().stream().filter(stack -> !stack.isEmpty()).map(stack -> stack + (Things.enchants(stack).isEmpty() ? "" : Things.enchants(stack).toString())).toList() + ", level " + player().experienceLevel) + " at " + server.computeOnServer(s -> player().position()) + ", dropped " + server.computeOnServer(s -> level().getEntitiesOfClass(ItemEntity.class, AREA, any -> true).stream().map(any -> any.getItem() + " at " + any.position()).toList()) + " " + client;
+ 	}
+ }
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/src/gametest/java/gsetrunner/test/WholeRunClientTest.java b/gset-macro/src/gametest/java/gsetrunner/test/WholeRunClientTest.java
+--- a/gset-macro/src/gametest/java/gsetrunner/test/WholeRunClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/src/gametest/java/gsetrunner/test/WholeRunClientTest.java	2026-12-26 17:08:37.000000000 +0000
+@@ -7,7 +7,7 @@
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.tags.ItemTags;
+ import net.minecraft.world.entity.Mob;
+-import net.minecraft.world.entity.EntityTypes;
++import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.entity.ai.attributes.Attributes;
+ import net.minecraft.world.entity.npc.villager.VillagerProfession;
+ import net.minecraft.world.item.ItemStack;
+@@ -81,7 +81,7 @@
+ 		onServer(() -> {
+ 			put(dispenser, 0, PotionContents.createItemStack(Items.SPLASH_POTION, BuiltInRegistries.POTION.wrapAsHolder(Potions.INFESTED.value())));
+ 			put(dispenser, 1, PotionContents.createItemStack(Items.SPLASH_POTION, BuiltInRegistries.POTION.wrapAsHolder(Potions.INFESTED.value())));
+-			Mob husk = EntityTypes.HUSK.create(level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
++			Mob husk = EntityType.HUSK.create(level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+ 			husk.setPos(x + 0.5, 101, z + 2.5);
+ 			husk.setNoAi(true);
+ 			husk.setPersistenceRequired();
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/src/main/java/gsetrunner/GsetRunner.java b/gset-macro/src/main/java/gsetrunner/GsetRunner.java
+--- a/gset-macro/src/main/java/gsetrunner/GsetRunner.java	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/src/main/java/gsetrunner/GsetRunner.java	2026-12-26 17:05:20.000000000 +0000
+@@ -63,7 +63,7 @@
+ 		});
+ 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+ 			while (runKey.consumeClick()) if (client.player != null) toggle();
+-			while (menuKey.consumeClick()) if (client.player != null && KitTracker.tracker().storage() != null) client.gui.setScreen(new MacroScreen());
++			while (menuKey.consumeClick()) if (client.player != null && KitTracker.tracker().storage() != null) client.setScreen(new MacroScreen());
+ 			if (client.player == null || KitTracker.tracker().storage() == null) handIndex = null;
+ 			if (handIndex == null || handIndex.tick()) return;
+ 			boolean anyone = handIndex.all() > 0;
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/src/main/java/gsetrunner/Journal.java b/gset-macro/src/main/java/gsetrunner/Journal.java
+--- a/gset-macro/src/main/java/gsetrunner/Journal.java	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/src/main/java/gsetrunner/Journal.java	2026-12-26 17:05:20.000000000 +0000
+@@ -189,7 +189,7 @@
+ 		}
+ 		String items = bag.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(MOST_ITEMS).map(entry -> entry.getValue() + " " + entry.getKey()).collect(Collectors.joining(", "));
+ 		write(String.format(Locale.ROOT, "  %s. At (%.2f, %.2f, %.2f), looks %.0f/%.0f%s, health %.0f, food %d, level %d, ping %d, %d slots free. Bag: %s", doing.isEmpty() ? "State" : doing, player.getX(), player.getY(), player.getZ(), player.getYRot() % 360, player.getXRot(),
+-				client.gui.screen() == null ? "" : ", open: " + client.gui.screen().getClass().getSimpleName(), player.getHealth(), player.getFoodData().getFoodLevel(), player.experienceLevel, ping(), free, items.isEmpty() ? "empty" : items));
++				client.screen == null ? "" : ", open: " + client.screen.getClass().getSimpleName(), player.getHealth(), player.getFoodData().getFoodLevel(), player.experienceLevel, ping(), free, items.isEmpty() ? "empty" : items));
+ 	}
+ 
+ 	void close(String result) {
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/src/main/java/gsetrunner/MacroScreen.java b/gset-macro/src/main/java/gsetrunner/MacroScreen.java
+--- a/gset-macro/src/main/java/gsetrunner/MacroScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/src/main/java/gsetrunner/MacroScreen.java	2026-12-26 17:08:37.000000000 +0000
+@@ -1,6 +1,6 @@
+ package gsetrunner;
+ 
+-import com.mojang.blaze3d.Blaze3D;
++import net.minecraft.util.Util;
+ import com.mojang.blaze3d.platform.InputConstants;
+ import grindworker.Chests;
+ import grindworker.Field;
+@@ -221,7 +221,7 @@
+ 			tracker.kit().wanted = Math.max(1, tracker.kit().wanted + (isRightClick(click) ? -1 : 1));
+ 			tracker.changed();
+ 		}));
+-		rows.add(new Row("Kit", tracker.kit().lines.isEmpty() ? "Empty. Click to put a god set or anything else together" : "Click to change what is in it, or to see the whole plan", "open", Panel.ACCENT, null, click -> minecraft.gui.setScreen(KitTracker.screen())));
++		rows.add(new Row("Kit", tracker.kit().lines.isEmpty() ? "Empty. Click to put a god set or anything else together" : "Click to change what is in it, or to see the whole plan", "open", Panel.ACCENT, null, click -> minecraft.setScreen(KitTracker.screen())));
+ 		plan.lines().forEach((thing, line) -> rows.add(info(name(thing), "", line.have() + " / " + line.need(), line.have() >= line.need() ? Panel.ACCENT : Panel.DIM)));
+ 		return rows;
+ 	}
+@@ -287,7 +287,7 @@
+ 		rows.add(new Row("Open the folder", "One file for each of the last 10 runs" + (latest == null ? "" : ". The newest is " + latest.getFileName()), "open", Panel.ACCENT, null, click -> {
+ 			try {
+ 				Files.createDirectories(Journal.folder());
+-				Blaze3D.openPath(Journal.folder());
++				Util.getPlatform().openPath(Journal.folder());
+ 			} catch (IOException e) {
+ 				problem = "The folder can't be opened";
+ 			}
+@@ -460,7 +460,7 @@
+ 		String why = GsetRunner.start();
+ 		problem = why == null ? "" : why;
+ 		scroll = 0;
+-		if (why == null) minecraft.gui.setScreen(null);
++		if (why == null) minecraft.setScreen(null);
+ 	}
+ 
+ 	private void show(Page next) {
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/src/main/java/gsetrunner/Panel.java b/gset-macro/src/main/java/gsetrunner/Panel.java
+--- a/gset-macro/src/main/java/gsetrunner/Panel.java	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/src/main/java/gsetrunner/Panel.java	2026-12-26 17:06:58.000000000 +0000
+@@ -38,7 +38,7 @@
+ 
+ 	void draw(GuiGraphicsExtractor graphics, DeltaTracker delta) {
+ 		List<Line> lines = lines();
+-		boolean shown = !lines.isEmpty() && client.player != null && !client.gui.hud.getDebugOverlay().showDebugScreen() && !(client.gui.screen() instanceof MacroScreen);
++		boolean shown = !lines.isEmpty() && client.player != null && !client.gui.getDebugOverlay().showDebugScreen() && !(client.screen instanceof MacroScreen);
+ 		if (!shown) {
+ 			FabricLoader.getInstance().getObjectShare().put(SHARED_HEIGHT, 0);
+ 			return;
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/gset-macro/src/main/resources/fabric.mod.json b/gset-macro/src/main/resources/fabric.mod.json
+--- a/gset-macro/src/main/resources/fabric.mod.json	2026-12-26 00:00:10.000000000 +0000
++++ b/gset-macro/src/main/resources/fabric.mod.json	2026-12-26 17:02:55.000000000 +0000
+@@ -12,7 +12,7 @@
+ 	"mixins": ["gsetrunner.mixins.json"],
+ 	"depends": {
+ 		"fabricloader": ">=0.19.0",
+-		"minecraft": "~26.3",
++		"minecraft": "~26.1.2",
+ 		"java": ">=25",
+ 		"fabric-api": "*",
+ 		"grindworker": ">=1.3.6",
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/build.gradle b/kit-autopilot/build.gradle
+--- a/kit-autopilot/build.gradle	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/build.gradle	2026-12-26 17:02:55.000000000 +0000
+@@ -25,7 +25,7 @@
+ 	minecraft "com.mojang:minecraft:${minecraft_version}"
+ 	implementation "net.fabricmc:fabric-loader:${loader_version}"
+ 	implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+-	implementation files('../kit-tracker/download/kit-tracker-26.3.jar')
++	implementation files('../kit-tracker/download/kit-tracker-26.1.2.jar')
+ }
+ 
+ processResources {
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/gradle.properties b/kit-autopilot/gradle.properties
+--- a/kit-autopilot/gradle.properties	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/gradle.properties	2026-12-26 17:17:27.000000000 +0000
+@@ -1,10 +1,10 @@
+ org.gradle.jvmargs=-Xmx2G
+ org.gradle.parallel=true
+ 
+-minecraft_version=26.3
+-# The oldest versions for the 26.3 release, so that it also runs where newer ones have not arrived yet, such as on Lunar Client.
++minecraft_version=26.1.2
++# The oldest versions for 26.1.2, so that it also runs where newer ones have not arrived yet, such as on Lunar Client.
+ loader_version=0.19.3
+ loom_version=1.20.2
+-fabric_api_version=0.160.7+26.3
++fabric_api_version=0.145.4+26.1.2
+ 
+ mod_version=1.3.3
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/gametest/java/kitautopilot/test/AutopilotTest.java b/kit-autopilot/src/gametest/java/kitautopilot/test/AutopilotTest.java
+--- a/kit-autopilot/src/gametest/java/kitautopilot/test/AutopilotTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/gametest/java/kitautopilot/test/AutopilotTest.java	2026-12-26 17:05:20.000000000 +0000
+@@ -79,7 +79,7 @@
+ 
+ 	@Override
+ 	protected String describeState() {
+-		String client = context.computeOnClient(c -> "screen " + c.gui.screen() + ", plan " + tracker().plan().steps().stream().map(step -> step.output() + " x" + step.missing()).toList() + " jobs " + tracker().plan().jobs());
++		String client = context.computeOnClient(c -> "screen " + c.screen + ", plan " + tracker().plan().steps().stream().map(step -> step.output() + " x" + step.missing()).toList() + " jobs " + tracker().plan().jobs());
+ 		return server.computeOnServer(s -> player().getInventory().getNonEquipmentItems().stream().filter(stack -> !stack.isEmpty()).toList() + ", level " + player().experienceLevel) + " " + client;
+ 	}
+ }
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/gametest/java/kitautopilot/test/BuyerClientTest.java b/kit-autopilot/src/gametest/java/kitautopilot/test/BuyerClientTest.java
+--- a/kit-autopilot/src/gametest/java/kitautopilot/test/BuyerClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/gametest/java/kitautopilot/test/BuyerClientTest.java	2026-12-26 17:05:20.000000000 +0000
+@@ -48,7 +48,7 @@
+ 		eventually(test, 500, () -> server.computeOnServer(s -> has(book(Enchantments.MENDING, 1)) == 3 && has(book(Enchantments.SHARPNESS, 5)) == 3 && has(book(Enchantments.LOOTING, 3)) == 0
+ 				&& has(Items.EMERALD) == 128 - 90 && has(Items.BOOK) == 4 && dropped() == 0) && screenName().isEmpty());
+ 		click(librarian);
+-		context.waitFor(client -> client.gui.screen() != null);
++		context.waitFor(client -> client.screen != null);
+ 		context.waitTicks(20);
+ 		eventuallyOnServer(1, test + ", and no more the second time", () -> has(book(Enchantments.MENDING, 1)) == 3 && has(Items.EMERALD) == 38);
+ 		check(test + ": the trades stay open when nothing is needed", () -> screenName().equals("MerchantScreen"));
+@@ -91,7 +91,7 @@
+ 	/** Clicks on the highest price in the settings: its middle, or left and right of it on minus and plus. */
+ 	private void clickLimit(int aside) {
+ 		double middle = context.computeOnClient(client -> {
+-			int width = client.gui.screen().width;
++			int width = client.screen.width;
+ 			return (width + Math.min(width - 16, 420)) / 2.0 - 12 - 36;
+ 		});
+ 		clickAt(middle + aside * 30, 34 + 3 * 34 + 16);
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/gametest/java/kitautopilot/test/PackerClientTest.java b/kit-autopilot/src/gametest/java/kitautopilot/test/PackerClientTest.java
+--- a/kit-autopilot/src/gametest/java/kitautopilot/test/PackerClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/gametest/java/kitautopilot/test/PackerClientTest.java	2026-12-26 17:05:20.000000000 +0000
+@@ -152,7 +152,7 @@
+ 			shop.setItem(0, new ItemStack(Items.GOLDEN_APPLE, 5));
+ 			player().openMenu(new SimpleMenuProvider((id, inventory, any) -> ChestMenu.threeRows(id, inventory, shop), Component.literal("Shop")));
+ 		});
+-		context.waitFor(client -> client.gui.screen() != null);
++		context.waitFor(client -> client.screen != null);
+ 		context.waitTicks(5);
+ 		give(new ItemStack(Items.GOLDEN_APPLE, 20));
+ 		press("key.kitautopilot.pack");
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/gametest/java/kitautopilot/test/WalkClientTest.java b/kit-autopilot/src/gametest/java/kitautopilot/test/WalkClientTest.java
+--- a/kit-autopilot/src/gametest/java/kitautopilot/test/WalkClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/gametest/java/kitautopilot/test/WalkClientTest.java	2026-12-26 17:05:20.000000000 +0000
+@@ -56,7 +56,7 @@
+ 		context.waitTicks(3);
+ 		context.takeScreenshot("autopilot-settings");
+ 		// The first row is the switch for this server.
+-		clickAt(context.computeOnClient(client -> client.gui.screen().width) / 2.0, 50);
++		clickAt(context.computeOnClient(client -> client.screen.width) / 2.0, 50);
+ 		context.takeScreenshot("autopilot-off-here");
+ 		close();
+ 		command("kill @e[type=villager]");
+@@ -72,7 +72,7 @@
+ 		openScreen("key.kittracker.open");
+ 		clickButton("Autopilot");
+ 		context.waitTicks(3);
+-		clickAt(context.computeOnClient(client -> client.gui.screen().width) / 2.0, 50);
++		clickAt(context.computeOnClient(client -> client.screen.width) / 2.0, 50);
+ 		close();
+ 		approach(mending);
+ 		use();
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/main/java/kitautopilot/AutopilotScreen.java b/kit-autopilot/src/main/java/kitautopilot/AutopilotScreen.java
+--- a/kit-autopilot/src/main/java/kitautopilot/AutopilotScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/main/java/kitautopilot/AutopilotScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -53,7 +53,7 @@
+ 				toggle("Enchant books too", "Auto Enchanter also uses the plain books you carry", () -> config.enchantBooks, on -> config.enchantBooks = on),
+ 				toggle("Librarian Roller", "Look at a new librarian's lectern and press " + roll + " to start or stop. Carry a few spare lecterns", () -> config.roller, on -> config.roller = on),
+ 				new Row("Roll for", "Click to pick a book. Your plan means any book you need that no known villager sells", () -> true,
+-						() -> config.rollFor.isEmpty() ? "your plan" : KitAutopilot.name(config.rollFor), step -> minecraft.gui.setScreen(new PickBookScreen()), false, null),
++						() -> config.rollFor.isEmpty() ? "your plan" : KitAutopilot.name(config.rollFor), step -> minecraft.setScreen(new PickBookScreen()), false, null),
+ 				limit("Highest price to roll", "Keeps rolling when the book costs more emeralds. Click the number for no limit", () -> config.maxRollPrice, value -> config.maxRollPrice = value, 30),
+ 				number("Clicks per second", "Higher is faster, but some servers kick for too many", () -> config.packetsPerSecond, value -> config.packetsPerSecond = Math.max(5, value), 200));
+ 	}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/main/java/kitautopilot/Brewer.java b/kit-autopilot/src/main/java/kitautopilot/Brewer.java
+--- a/kit-autopilot/src/main/java/kitautopilot/Brewer.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/main/java/kitautopilot/Brewer.java	2026-12-26 17:08:07.000000000 +0000
+@@ -75,7 +75,7 @@
+ 			changed = true;
+ 		}
+ 		if (!addIngredient(step) || !addFuel()) return changed;
+-		waitFor(station, stand().getTotalBrewingTicks() > 0 ? stand().getTotalBrewingTicks() : BREW_TICKS);
++		waitFor(station, BREW_TICKS);
+ 		return true;
+ 	}
+ 
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/main/java/kitautopilot/Buyer.java b/kit-autopilot/src/main/java/kitautopilot/Buyer.java
+--- a/kit-autopilot/src/main/java/kitautopilot/Buyer.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/main/java/kitautopilot/Buyer.java	2026-12-26 17:05:20.000000000 +0000
+@@ -109,7 +109,7 @@
+ 	/** Opens the nearest villager in reach that has a trade for the plan, or whose trades are not known yet. */
+ 	void walkPast(Minecraft client, LocalPlayer player) {
+ 		if (openingFor > 0) openingFor--;
+-		if (!config.walkPast || !config.buyer || crafting || openingFor > 0 || client.gui.screen() != null || player.containerMenu != player.inventoryMenu || !clicks.ready()
++		if (!config.walkPast || !config.buyer || crafting || openingFor > 0 || client.screen != null || player.containerMenu != player.inventoryMenu || !clicks.ready()
+ 				|| Boolean.TRUE.equals(FabricLoader.getInstance().getObjectShare().get(STICK_TRADER_BUSY)) || ++sinceLook < LOOK_TICKS) return;
+ 		sinceLook = 0;
+ 		long now = player.level().getGameTime();
+@@ -165,7 +165,7 @@
+ 	}
+ 
+ 	void tick(Minecraft client, LocalPlayer player) {
+-		if (crafting && player.containerMenu == player.inventoryMenu && client.gui.screen() == null) {
++		if (crafting && player.containerMenu == player.inventoryMenu && client.screen == null) {
+ 			breakBlocks(client, player);
+ 			return;
+ 		}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/main/java/kitautopilot/KitAutopilot.java b/kit-autopilot/src/main/java/kitautopilot/KitAutopilot.java
+--- a/kit-autopilot/src/main/java/kitautopilot/KitAutopilot.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/main/java/kitautopilot/KitAutopilot.java	2026-12-26 17:06:58.000000000 +0000
+@@ -100,7 +100,7 @@
+ 		working = player -> buyer.isWorking(player) || workshop.isWorking() || brewer.isWorking(player) || smelter.isWorking(player) || crafter.isWorking(player) || enchanter.isWorking(player) || roller.isRolling();
+ 
+ 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+-			if (screen instanceof AbstractContainerScreen<?> container) ScreenEvents.afterForeground(screen).register((drawn, graphics, mouseX, mouseY, delta) -> drawMessage(container, graphics));
++			if (screen instanceof AbstractContainerScreen<?> container) ScreenEvents.afterExtract(screen).register((drawn, graphics, mouseX, mouseY, delta) -> drawMessage(container, graphics));
+ 		});
+ 		UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+ 			if (level.isClientSide()) buyer.clicked(entity, player.isShiftKeyDown());
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/main/java/kitautopilot/PickBookScreen.java b/kit-autopilot/src/main/java/kitautopilot/PickBookScreen.java
+--- a/kit-autopilot/src/main/java/kitautopilot/PickBookScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/main/java/kitautopilot/PickBookScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -37,7 +37,7 @@
+ 				.filter(enchantment -> !enchantment.is(EnchantmentTags.CURSE))
+ 				.sorted(Comparator.comparing(enchantment -> enchantment.value().description().getString()))
+ 				.forEach(enchantment -> books.add(Keys.book(enchantment.getRegisteredName(), enchantment.value().getMaxLevel()))));
+-		footer(button(0, 0, 0, "Back", null, () -> minecraft.gui.setScreen(new AutopilotScreen())));
++		footer(button(0, 0, 0, "Back", null, () -> minecraft.setScreen(new AutopilotScreen())));
+ 	}
+ 
+ 	@Override
+@@ -52,7 +52,7 @@
+ 			zone(left, y, panelWidth - 8, ROW_HEIGHT, click -> {
+ 				KitAutopilot.config().rollFor = book;
+ 				KitAutopilot.config().save();
+-				minecraft.gui.setScreen(new AutopilotScreen());
++				minecraft.setScreen(new AutopilotScreen());
+ 			});
+ 		});
+ 	}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/main/java/kitautopilot/Roller.java b/kit-autopilot/src/main/java/kitautopilot/Roller.java
+--- a/kit-autopilot/src/main/java/kitautopilot/Roller.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/main/java/kitautopilot/Roller.java	2026-12-26 17:05:20.000000000 +0000
+@@ -155,7 +155,7 @@
+ 			return;
+ 		}
+ 		boolean tradesOpen = player.containerMenu instanceof MerchantMenu;
+-		if (phase != Phase.OPENING && (client.gui.screen() != null || player.containerMenu != player.inventoryMenu)) {
++		if (phase != Phase.OPENING && (client.screen != null || player.containerMenu != player.inventoryMenu)) {
+ 			// Waits while the player looks at something else.
+ 			waited--;
+ 			return;
+@@ -243,7 +243,7 @@
+ 		inventory.setSelectedSlot(best);
+ 		BlockHitResult hit = Stations.look(lectern);
+ 		if (client.gameMode.continueDestroyBlock(lectern, hit == null ? Direction.UP : hit.getDirection())) {
+-			player.swing(InteractionHand.MAIN_HAND, player.getMainHandItem().getAttackAnimation(), false);
++			player.swing(InteractionHand.MAIN_HAND);
+ 		}
+ 	}
+ 
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/main/java/kitautopilot/Rounds.java b/kit-autopilot/src/main/java/kitautopilot/Rounds.java
+--- a/kit-autopilot/src/main/java/kitautopilot/Rounds.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/main/java/kitautopilot/Rounds.java	2026-12-26 17:05:20.000000000 +0000
+@@ -133,7 +133,7 @@
+ 			stop("stopped, you walked away");
+ 			return;
+ 		}
+-		if (player.containerMenu != player.inventoryMenu || client.gui.screen() != null) return;
++		if (player.containerMenu != player.inventoryMenu || client.screen != null) return;
+ 		if (opening != null) {
+ 			if (++openingFor > OPEN_TIMEOUT) {
+ 				stations.remove(opening);
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/main/java/kitautopilot/Stations.java b/kit-autopilot/src/main/java/kitautopilot/Stations.java
+--- a/kit-autopilot/src/main/java/kitautopilot/Stations.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/main/java/kitautopilot/Stations.java	2026-12-26 17:05:20.000000000 +0000
+@@ -58,7 +58,7 @@
+ 		LocalPlayer player = client.player;
+ 		ItemStack held = player.getMainHandItem();
+ 		if (!(client.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, hit) instanceof InteractionResult.Success)) return false;
+-		player.swing(InteractionHand.MAIN_HAND, held.getInteractAnimation(), false);
++		player.swing(InteractionHand.MAIN_HAND);
+ 		return true;
+ 	}
+ }
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/main/java/kitautopilot/Workshop.java b/kit-autopilot/src/main/java/kitautopilot/Workshop.java
+--- a/kit-autopilot/src/main/java/kitautopilot/Workshop.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/main/java/kitautopilot/Workshop.java	2026-12-26 17:05:20.000000000 +0000
+@@ -180,7 +180,7 @@
+ 	}
+ 
+ 	private void openNext(Minecraft client) {
+-		if (client.gui.screen() != null) return;
++		if (client.screen != null) return;
+ 		if (waited++ == 0) {
+ 			List<BlockHitResult> stations = Stations.inReach(next.block);
+ 			if (stations.isEmpty()) {
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-autopilot/src/main/resources/fabric.mod.json b/kit-autopilot/src/main/resources/fabric.mod.json
+--- a/kit-autopilot/src/main/resources/fabric.mod.json	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-autopilot/src/main/resources/fabric.mod.json	2026-12-26 17:02:55.000000000 +0000
+@@ -13,7 +13,7 @@
+ 	},
+ 	"depends": {
+ 		"fabricloader": ">=0.19.0",
+-		"minecraft": "~26.3",
++		"minecraft": "~26.1.2",
+ 		"java": ">=25",
+ 		"fabric-api": "*",
+ 		"kittracker": ">=1.4.4"
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/gradle.properties b/kit-tracker/gradle.properties
+--- a/kit-tracker/gradle.properties	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/gradle.properties	2026-12-26 17:17:27.000000000 +0000
+@@ -1,10 +1,10 @@
+ org.gradle.jvmargs=-Xmx2G
+ org.gradle.parallel=true
+ 
+-minecraft_version=26.3
+-# The oldest versions for the 26.3 release, so that it also runs where newer ones have not arrived yet, such as on Lunar Client.
++minecraft_version=26.1.2
++# The oldest versions for 26.1.2, so that it also runs where newer ones have not arrived yet, such as on Lunar Client.
+ loader_version=0.19.3
+ loom_version=1.20.2
+-fabric_api_version=0.160.7+26.3
++fabric_api_version=0.145.4+26.1.2
+ 
+ mod_version=1.4.4
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/gametest/java/kittracker/test/KitTrackerClientTest.java b/kit-tracker/src/gametest/java/kittracker/test/KitTrackerClientTest.java
+--- a/kit-tracker/src/gametest/java/kittracker/test/KitTrackerClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/gametest/java/kittracker/test/KitTrackerClientTest.java	2026-12-26 17:05:20.000000000 +0000
+@@ -312,7 +312,7 @@
+ 		check("200 ms ping", () -> items(BARREL) == 33);
+ 		aim(BARREL);
+ 		context.getInput().pressKey(options -> options.keyUse);
+-		context.waitFor(client -> client.gui.screen() != null);
++		context.waitFor(client -> client.screen != null);
+ 		close();
+ 		context.waitTicks(10);
+ 		check("closing at once keeps the contents", () -> place(BARREL) != null && items(BARREL) == 33);
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/Highlights.java b/kit-tracker/src/main/java/kittracker/Highlights.java
+--- a/kit-tracker/src/main/java/kittracker/Highlights.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/Highlights.java	2026-12-26 17:05:20.000000000 +0000
+@@ -191,7 +191,7 @@
+ 		double y = projected.y();
+ 		if (!projected.inFront()) {
+ 			// Behind the player: put it on the side to turn to.
+-			Camera camera = client.gameRenderer.mainCamera();
++			Camera camera = client.gameRenderer.getMainCamera();
+ 			x = camera.leftVector().dot(point.subtract(camera.position()).toVector3f()) > 0 ? 0 : width;
+ 			y = height / 2.0;
+ 		}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/KitTracker.java b/kit-tracker/src/main/java/kittracker/KitTracker.java
+--- a/kit-tracker/src/main/java/kittracker/KitTracker.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/KitTracker.java	2026-12-26 17:06:58.000000000 +0000
+@@ -10,7 +10,7 @@
+ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
++import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+ import net.fabricmc.fabric.api.event.Event;
+ import net.minecraft.client.KeyMapping;
+@@ -64,10 +64,10 @@
+ 		VillagerLabels labels = new VillagerLabels();
+ 		HudElementRegistry.addFirst(Identifier.fromNamespaceAndPath("kittracker", "highlights"), tracker.highlights()::drawOnScreen);
+ 		HudElementRegistry.addFirst(Identifier.fromNamespaceAndPath("kittracker", "villagers"), labels::draw);
+-		LevelExtractionEvents.END_EXTRACTION.register(tracker.highlights()::drawInWorld);
++		LevelRenderEvents.END_EXTRACTION.register(tracker.highlights()::drawInWorld);
+ 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+ 			if (screen instanceof AbstractContainerScreen<?> container) {
+-				ScreenEvents.afterForeground(screen).register((drawn, graphics, mouseX, mouseY, delta) -> tracker.highlights().drawInContainer(container, graphics));
++				ScreenEvents.afterExtract(screen).register((drawn, graphics, mouseX, mouseY, delta) -> tracker.highlights().drawInContainer(container, graphics));
+ 			}
+ 		});
+ 
+@@ -75,7 +75,7 @@
+ 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("kittracker", "plan"), hud::draw);
+ 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+ 			while (openKey.consumeClick()) {
+-				if (client.player != null && tracker.storage() != null) client.gui.setScreen(screen());
++				if (client.player != null && tracker.storage() != null) client.setScreen(screen());
+ 			}
+ 			hud.tick(client);
+ 			labels.tick(client);
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/ScreenPoint.java b/kit-tracker/src/main/java/kittracker/ScreenPoint.java
+--- a/kit-tracker/src/main/java/kittracker/ScreenPoint.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/ScreenPoint.java	2026-12-26 17:05:20.000000000 +0000
+@@ -6,8 +6,8 @@
+ /** Where a point in the world shows up on the screen, in interface pixels. */
+ public record ScreenPoint(double x, double y, boolean inFront) {
+ 	public static ScreenPoint of(Minecraft client, Vec3 point) {
+-		Vec3 offset = point.subtract(client.gameRenderer.mainCamera().position());
+-		boolean inFront = client.gameRenderer.mainCamera().forwardVector().dot(offset.toVector3f()) > 0.05F;
++		Vec3 offset = point.subtract(client.gameRenderer.getMainCamera().position());
++		boolean inFront = client.gameRenderer.getMainCamera().forwardVector().dot(offset.toVector3f()) > 0.05F;
+ 		Vec3 projected = client.gameRenderer.projectPointToScreen(point);
+ 		return new ScreenPoint((projected.x + 1) / 2 * client.getWindow().getGuiScaledWidth(), (1 - projected.y) / 2 * client.getWindow().getGuiScaledHeight(), inFront);
+ 	}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/Things.java b/kit-tracker/src/main/java/kittracker/Things.java
+--- a/kit-tracker/src/main/java/kittracker/Things.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/Things.java	2026-12-26 17:06:47.000000000 +0000
+@@ -66,7 +66,7 @@
+ 	/** Items inside a shulker box or bundle, or nothing. */
+ 	public static Stream<ItemStack> inside(ItemStack stack) {
+ 		BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+-		if (bundle != null) return bundle.itemCopies();
++		if (bundle != null) return bundle.itemCopyStream();
+ 		return stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyItemCopyStream();
+ 	}
+ 
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/gui/EnchantScreen.java b/kit-tracker/src/main/java/kittracker/gui/EnchantScreen.java
+--- a/kit-tracker/src/main/java/kittracker/gui/EnchantScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/gui/EnchantScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -32,7 +32,7 @@
+ 				.map(enchantment -> (Holder<Enchantment>) enchantment)
+ 				.filter(enchantment -> enchantment.value().canEnchant(line.stack) && !enchantment.is(EnchantmentTags.CURSE))
+ 				.sorted(Comparator.comparing(enchantment -> enchantment.value().description().getString())).toList();
+-		footer(button(0, 0, 0, "Done", null, () -> minecraft.gui.setScreen(new KitScreen())));
++		footer(button(0, 0, 0, "Done", null, () -> minecraft.setScreen(new KitScreen())));
+ 	}
+ 
+ 	@Override
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/gui/KitScreen.java b/kit-tracker/src/main/java/kittracker/gui/KitScreen.java
+--- a/kit-tracker/src/main/java/kittracker/gui/KitScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/gui/KitScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -77,9 +77,9 @@
+ 		Button heldShulker = button(0, 0, 0, "Copy held shulker", "Hold a packed shulker box to add everything in it, plus the box",
+ 				() -> copy(Stream.of(minecraft.player.getMainHandItem())));
+ 		heldShulker.active = Things.inside(minecraft.player.getMainHandItem()).findAny().isPresent();
+-		footer(button(0, 0, 0, "Add items", "Search for anything, or add a god set", () -> minecraft.gui.setScreen(new PickItemScreen())),
++		footer(button(0, 0, 0, "Add items", "Search for anything, or add a god set", () -> minecraft.setScreen(new PickItemScreen())),
+ 				button(0, 0, 0, "Copy my inventory", "Add everything you carry and wear to this kit", () -> copy(carried())),
+-				heldShulker, button(0, 0, 0, "Share", "Send this kit as a code, add a friend's kit, or add a schematic", () -> minecraft.gui.setScreen(new ShareScreen())));
++				heldShulker, button(0, 0, 0, "Share", "Send this kit as a code, add a friend's kit, or add a schematic", () -> minecraft.setScreen(new ShareScreen())));
+ 	}
+ 
+ 	private int step() {
+@@ -143,7 +143,7 @@
+ 		if (hovered && mouseX < countX) tooltip(details(line, progress));
+ 		zone(left, y, countX - left, ROW_HEIGHT, click -> {
+ 			if (isRightClick(click)) lightUp(title(line.stack), stack -> isOneOf(stack, line.thing()), offer -> false);
+-			else if (line.thing() instanceof Gear gear && !gear.isBook()) minecraft.gui.setScreen(new EnchantScreen(line));
++			else if (line.thing() instanceof Gear gear && !gear.isBook()) minecraft.setScreen(new EnchantScreen(line));
+ 		});
+ 
+ 		smallButton(graphics, countX, y + 4, "-", mouseX, mouseY, click -> change(line, -step()));
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/gui/MethodScreen.java b/kit-tracker/src/main/java/kittracker/gui/MethodScreen.java
+--- a/kit-tracker/src/main/java/kittracker/gui/MethodScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/gui/MethodScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -28,7 +28,7 @@
+ 	protected void init() {
+ 		super.init();
+ 		listTop = 54;
+-		footer(button(0, 0, 0, "Back", null, () -> minecraft.gui.setScreen(new PlanScreen())));
++		footer(button(0, 0, 0, "Back", null, () -> minecraft.setScreen(new PlanScreen())));
+ 	}
+ 
+ 	@Override
+@@ -59,7 +59,7 @@
+ 				if (option == null) settings.methods.remove(item);
+ 				else settings.methods.put(item, option.id());
+ 				tracker.changed();
+-				minecraft.gui.setScreen(new PlanScreen());
++				minecraft.setScreen(new PlanScreen());
+ 			});
+ 		});
+ 	}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/gui/PickItemScreen.java b/kit-tracker/src/main/java/kittracker/gui/PickItemScreen.java
+--- a/kit-tracker/src/main/java/kittracker/gui/PickItemScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/gui/PickItemScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -49,7 +49,7 @@
+ 		search(search);
+ 		footer(button(0, 0, 0, "Diamond god set", "Add maxed diamond armor and tools", () -> addGodSet("diamond")),
+ 				button(0, 0, 0, "Netherite god set", "Add maxed netherite armor and tools", () -> addGodSet("netherite")),
+-				button(0, 0, 0, "Done", null, () -> minecraft.gui.setScreen(new KitScreen())));
++				button(0, 0, 0, "Done", null, () -> minecraft.setScreen(new KitScreen())));
+ 	}
+ 
+ 	private void search(String text) {
+@@ -62,7 +62,7 @@
+ 	private void addGodSet(String material) {
+ 		GodSet.pieces(material, tracker.registries()).forEach(piece -> tracker.kit().add(piece, 1));
+ 		tracker.changed();
+-		minecraft.gui.setScreen(new KitScreen());
++		minecraft.setScreen(new KitScreen());
+ 	}
+ 
+ 	@Override
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/gui/PlaceScreen.java b/kit-tracker/src/main/java/kittracker/gui/PlaceScreen.java
+--- a/kit-tracker/src/main/java/kittracker/gui/PlaceScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/gui/PlaceScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -50,8 +50,8 @@
+ 			rebuildWidgets();
+ 		}), button(0, 0, 0, "Forget", "Remove it from this list. Opening it again brings it back.", () -> {
+ 			tracker.storage().forget(place);
+-			minecraft.gui.setScreen(new StorageScreen());
+-		}), button(0, 0, 0, "Back", null, () -> minecraft.gui.setScreen(new StorageScreen())));
++			minecraft.setScreen(new StorageScreen());
++		}), button(0, 0, 0, "Back", null, () -> minecraft.setScreen(new StorageScreen())));
+ 	}
+ 
+ 	@Override
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/gui/PlanHud.java b/kit-tracker/src/main/java/kittracker/gui/PlanHud.java
+--- a/kit-tracker/src/main/java/kittracker/gui/PlanHud.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/gui/PlanHud.java	2026-12-26 17:06:58.000000000 +0000
+@@ -49,9 +49,9 @@
+ 
+ 	public void draw(GuiGraphicsExtractor graphics, DeltaTracker delta) {
+ 		Minecraft client = Minecraft.getInstance();
+-		DebugScreenOverlay debug = client.gui.hud.getDebugOverlay();
++		DebugScreenOverlay debug = client.gui.getDebugOverlay();
+ 		boolean shown = tracker.storage() != null && tracker.settings().pinned && !title.isEmpty() && !debug.showDebugScreen()
+-				&& !(client.gui.screen() instanceof TrackerScreen);
++				&& !(client.screen instanceof TrackerScreen);
+ 		int height = 14 + lines.size() * 17;
+ 		FabricLoader.getInstance().getObjectShare().put(SHARED_HEIGHT, shown ? 2 + height : 0);
+ 		if (!shown) return;
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/gui/PlanScreen.java b/kit-tracker/src/main/java/kittracker/gui/PlanScreen.java
+--- a/kit-tracker/src/main/java/kittracker/gui/PlanScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/gui/PlanScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -84,7 +84,7 @@
+ 		if (hovered) tooltip(details(step));
+ 		zone(left, y, panelWidth - 6, ROW_HEIGHT, click -> {
+ 			if (isRightClick(click)) lightUp(step);
+-			else minecraft.gui.setScreen(new MethodScreen(step.output()));
++			else minecraft.setScreen(new MethodScreen(step.output()));
+ 		});
+ 	}
+ 
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/gui/ShareScreen.java b/kit-tracker/src/main/java/kittracker/gui/ShareScreen.java
+--- a/kit-tracker/src/main/java/kittracker/gui/ShareScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/gui/ShareScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -38,14 +38,14 @@
+ 			settings.kits.add(kit);
+ 			settings.current = settings.kits.size() - 1;
+ 			tracker.changed();
+-			minecraft.gui.setScreen(new KitScreen());
++			minecraft.setScreen(new KitScreen());
+ 		});
+ 		button(left, TOP + 2 * ROW_HEIGHT, panelWidth, "Add the schematic you are building", null, () -> {
+ 			String problem = tracker.schematics().makeKit();
+-			if (problem == null) minecraft.gui.setScreen(new KitScreen());
++			if (problem == null) minecraft.setScreen(new KitScreen());
+ 			else say(problem, true);
+ 		}).active = Schematics.available();
+-		footer(button(0, 0, 0, "Back", null, () -> minecraft.gui.setScreen(new KitScreen())));
++		footer(button(0, 0, 0, "Back", null, () -> minecraft.setScreen(new KitScreen())));
+ 	}
+ 
+ 	private void say(String text, boolean problem) {
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/gui/StorageScreen.java b/kit-tracker/src/main/java/kittracker/gui/StorageScreen.java
+--- a/kit-tracker/src/main/java/kittracker/gui/StorageScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/gui/StorageScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -91,7 +91,7 @@
+ 	private void lightUp(Place place) {
+ 		String text = search.toLowerCase(Locale.ROOT).trim();
+ 		if (text.isEmpty()) {
+-			minecraft.gui.setScreen(null);
++			minecraft.setScreen(null);
+ 			tracker.highlights().show(place);
+ 		} else {
+ 			lightUp(search.trim(), stack -> matches(stack, text), offer -> false);
+@@ -132,7 +132,7 @@
+ 			}
+ 			zone(left, y, panelWidth - 6, ROW_HEIGHT, click -> {
+ 				if (isRightClick(click)) lightUp(place);
+-				else minecraft.gui.setScreen(new PlaceScreen(place, where(place), search));
++				else minecraft.setScreen(new PlaceScreen(place, where(place), search));
+ 			});
+ 		});
+ 	}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/gui/TrackerScreen.java b/kit-tracker/src/main/java/kittracker/gui/TrackerScreen.java
+--- a/kit-tracker/src/main/java/kittracker/gui/TrackerScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/gui/TrackerScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -67,7 +67,7 @@
+ 		int tabWidth = Math.min(90, panelWidth / TABS.size());
+ 		int x = (width - tabWidth * TABS.size()) / 2;
+ 		for (Tab tab : TABS) {
+-			button(x, 6, tabWidth - 2, tab.name(), null, () -> minecraft.gui.setScreen(tab.open().get())).active = getClass() != tab.page();
++			button(x, 6, tabWidth - 2, tab.name(), null, () -> minecraft.setScreen(tab.open().get())).active = getClass() != tab.page();
+ 			x += tabWidth;
+ 		}
+ 	}
+@@ -118,7 +118,7 @@
+ 	public boolean keyPressed(KeyEvent event) {
+ 		if (super.keyPressed(event)) return true;
+ 		if (!KitTracker.isOpenKey(event) || getFocused() instanceof EditBox) return false;
+-		minecraft.gui.setScreen(null);
++		minecraft.setScreen(null);
+ 		return true;
+ 	}
+ 
+@@ -199,7 +199,7 @@
+ 
+ 	/** Closes the screen and makes chests with these items and villagers with these trades glow. */
+ 	protected void lightUp(String what, Predicate<ItemStack> items, Predicate<Offer> trades) {
+-		minecraft.gui.setScreen(null);
++		minecraft.setScreen(null);
+ 		tracker.highlights().show(what, items, trades);
+ 	}
+ 
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/gui/VillagerLabels.java b/kit-tracker/src/main/java/kittracker/gui/VillagerLabels.java
+--- a/kit-tracker/src/main/java/kittracker/gui/VillagerLabels.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/gui/VillagerLabels.java	2026-12-26 17:05:20.000000000 +0000
+@@ -36,7 +36,7 @@
+ 	private int ticks;
+ 
+ 	public void tick(Minecraft client) {
+-		if (client.player == null || tracker.traders() == null || !tracker.settings().labels || client.gui.screen() instanceof TrackerScreen) {
++		if (client.player == null || tracker.traders() == null || !tracker.settings().labels || client.screen instanceof TrackerScreen) {
+ 			labels = List.of();
+ 			looked = null;
+ 			return;
+@@ -68,7 +68,7 @@
+ 
+ 	public void draw(GuiGraphicsExtractor graphics, DeltaTracker delta) {
+ 		Minecraft client = Minecraft.getInstance();
+-		if (client.player == null || labels.isEmpty() || client.gui.screen() instanceof TrackerScreen) return;
++		if (client.player == null || labels.isEmpty() || client.screen instanceof TrackerScreen) return;
+ 		for (Label label : labels) {
+ 			if (label == looked || label.villager().isRemoved()) continue;
+ 			Vec3 head = label.villager().getPosition(delta.getGameTimeDeltaPartialTick(true)).add(0, label.villager().getBbHeight() + (label.villager().hasCustomName() ? 0.8 : 0.35), 0);
+@@ -82,7 +82,7 @@
+ 			drawAboveHead(client, graphics, label);
+ 			graphics.pose().popMatrix();
+ 		}
+-		if (looked != null && client.gui.screen() == null) drawAll(client, graphics, looked);
++		if (looked != null && client.screen == null) drawAll(client, graphics, looked);
+ 	}
+ 
+ 	/** One icon with a small name and price under it. */
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/gui/VillagersScreen.java b/kit-tracker/src/main/java/kittracker/gui/VillagersScreen.java
+--- a/kit-tracker/src/main/java/kittracker/gui/VillagersScreen.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/gui/VillagersScreen.java	2026-12-26 17:05:20.000000000 +0000
+@@ -114,7 +114,7 @@
+ 		}
+ 		if (hovered) tooltip(details(trader));
+ 		zone(left, y, panelWidth - 6, ROW_HEIGHT, click -> {
+-			minecraft.gui.setScreen(null);
++			minecraft.setScreen(null);
+ 			tracker.highlights().show(trader);
+ 		});
+ 		smallButton(graphics, right - 8, y + 5, "x", mouseX, mouseY, click -> {
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/java/kittracker/plan/GameData.java b/kit-tracker/src/main/java/kittracker/plan/GameData.java
+--- a/kit-tracker/src/main/java/kittracker/plan/GameData.java	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/java/kittracker/plan/GameData.java	2026-12-26 17:24:12.000000000 +0000
+@@ -35,10 +35,51 @@
+ 		enchantments = read(pack, "enchantment");
+ 		itemTags = read(pack, "tags/item");
+ 		enchantmentTags = read(pack, "tags/enchantment");
++		addBrewing();
++		trades.values().forEach(GameData::renameModifiers);
++	}
++
++	/** Later versions keep brewing in recipe files. This one has it in code, so the list comes with the mod and is put into their form. */
++	private void addBrewing() {
++		JsonObject brewing;
++		try (Reader reader = new InputStreamReader(GameData.class.getResourceAsStream("/kittracker/brewing.json"), StandardCharsets.UTF_8)) {
++			brewing = JsonParser.parseReader(reader).getAsJsonObject();
++		} catch (IOException e) {
++			throw new IllegalStateException("Could not read the brewing recipes", e);
++		}
++		Set<String> potions = new LinkedHashSet<>(List.of("water"));
++		for (JsonElement mix : brewing.getAsJsonArray("potions")) {
++			potions.add(part(mix, 0));
++			potions.add(part(mix, 2));
++			for (String bottle : List.of("potion", "splash_potion", "lingering_potion")) addBrew(bottle, part(mix, 0), part(mix, 1), bottle, part(mix, 2));
++		}
++		for (JsonElement mix : brewing.getAsJsonArray("bottles")) {
++			for (String potion : potions) addBrew(part(mix, 0), potion, part(mix, 1), part(mix, 2), potion);
++		}
++	}
++
++	private static String part(JsonElement mix, int index) {
++		return mix.getAsJsonArray().get(index).getAsString();
++	}
++
++	private void addBrew(String bottle, String potion, String reagent, String newBottle, String newPotion) {
++		recipes.put("brewing/" + bottle + "_" + potion + "_" + reagent, JsonParser.parseString("""
++				{"type": "minecraft:brewing", "input": {"item": "minecraft:%s", "potion_contents": {"potions": "minecraft:%s"}}, "reagent": {"item": "minecraft:%s"},
++				"output": {"id": "minecraft:%s", "components": {"minecraft:potion_contents": {"potion": "minecraft:%s"}}}}""".formatted(bottle, potion, reagent, newBottle, newPotion)).getAsJsonObject());
++	}
++
++	/** Later versions say given_item_modifier and type where this one says given_item_modifiers and function. */
++	private static void renameModifiers(JsonObject trade) {
++		JsonElement modifiers = trade.remove("given_item_modifiers");
++		if (modifiers == null) return;
++		if (modifiers.isJsonArray()) {
++			for (JsonElement modifier : modifiers.getAsJsonArray()) modifier.getAsJsonObject().add("type", modifier.getAsJsonObject().remove("function"));
++		}
++		trade.add("given_item_modifier", modifiers);
+ 	}
+ 
+ 	public static GameData load() {
+-		return new GameData(ServerPacksSource.createVanillaPackSource().fullResources());
++		return new GameData(ServerPacksSource.createVanillaPackSource());
+ 	}
+ 
+ 	private static Map<String, JsonObject> read(PackResources pack, String folder) {
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/resources/fabric.mod.json b/kit-tracker/src/main/resources/fabric.mod.json
+--- a/kit-tracker/src/main/resources/fabric.mod.json	2026-12-26 00:00:10.000000000 +0000
++++ b/kit-tracker/src/main/resources/fabric.mod.json	2026-12-26 17:02:55.000000000 +0000
+@@ -12,7 +12,7 @@
+ 	},
+ 	"depends": {
+ 		"fabricloader": ">=0.19.0",
+-		"minecraft": "~26.3",
++		"minecraft": "~26.1.2",
+ 		"java": ">=25",
+ 		"fabric-api": "*"
+ 	}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/kit-tracker/src/main/resources/kittracker/brewing.json b/kit-tracker/src/main/resources/kittracker/brewing.json
+--- a/kit-tracker/src/main/resources/kittracker/brewing.json	1970-01-01 00:00:00.000000000 +0000
++++ b/kit-tracker/src/main/resources/kittracker/brewing.json	2026-12-26 17:24:12.000000000 +0000
+@@ -0,0 +1,72 @@
++{
++	"comment": "Minecraft 26.1.2 keeps its brewing recipes in code. from, ingredient, to.",
++	"potions": [
++		["water", "glowstone_dust", "thick"],
++		["water", "redstone", "mundane"],
++		["water", "nether_wart", "awkward"],
++		["water", "breeze_rod", "mundane"],
++		["awkward", "breeze_rod", "wind_charged"],
++		["water", "slime_block", "mundane"],
++		["awkward", "slime_block", "oozing"],
++		["water", "stone", "mundane"],
++		["awkward", "stone", "infested"],
++		["water", "cobweb", "mundane"],
++		["awkward", "cobweb", "weaving"],
++		["awkward", "golden_carrot", "night_vision"],
++		["night_vision", "redstone", "long_night_vision"],
++		["night_vision", "fermented_spider_eye", "invisibility"],
++		["long_night_vision", "fermented_spider_eye", "long_invisibility"],
++		["invisibility", "redstone", "long_invisibility"],
++		["water", "magma_cream", "mundane"],
++		["awkward", "magma_cream", "fire_resistance"],
++		["fire_resistance", "redstone", "long_fire_resistance"],
++		["water", "rabbit_foot", "mundane"],
++		["awkward", "rabbit_foot", "leaping"],
++		["leaping", "redstone", "long_leaping"],
++		["leaping", "glowstone_dust", "strong_leaping"],
++		["leaping", "fermented_spider_eye", "slowness"],
++		["long_leaping", "fermented_spider_eye", "long_slowness"],
++		["slowness", "redstone", "long_slowness"],
++		["slowness", "glowstone_dust", "strong_slowness"],
++		["awkward", "turtle_helmet", "turtle_master"],
++		["turtle_master", "redstone", "long_turtle_master"],
++		["turtle_master", "glowstone_dust", "strong_turtle_master"],
++		["swiftness", "fermented_spider_eye", "slowness"],
++		["long_swiftness", "fermented_spider_eye", "long_slowness"],
++		["water", "sugar", "mundane"],
++		["awkward", "sugar", "swiftness"],
++		["swiftness", "redstone", "long_swiftness"],
++		["swiftness", "glowstone_dust", "strong_swiftness"],
++		["awkward", "pufferfish", "water_breathing"],
++		["water_breathing", "redstone", "long_water_breathing"],
++		["water", "glistering_melon_slice", "mundane"],
++		["awkward", "glistering_melon_slice", "healing"],
++		["healing", "glowstone_dust", "strong_healing"],
++		["healing", "fermented_spider_eye", "harming"],
++		["strong_healing", "fermented_spider_eye", "strong_harming"],
++		["harming", "glowstone_dust", "strong_harming"],
++		["poison", "fermented_spider_eye", "harming"],
++		["long_poison", "fermented_spider_eye", "harming"],
++		["strong_poison", "fermented_spider_eye", "strong_harming"],
++		["water", "spider_eye", "mundane"],
++		["awkward", "spider_eye", "poison"],
++		["poison", "redstone", "long_poison"],
++		["poison", "glowstone_dust", "strong_poison"],
++		["water", "ghast_tear", "mundane"],
++		["awkward", "ghast_tear", "regeneration"],
++		["regeneration", "redstone", "long_regeneration"],
++		["regeneration", "glowstone_dust", "strong_regeneration"],
++		["water", "blaze_powder", "mundane"],
++		["awkward", "blaze_powder", "strength"],
++		["strength", "redstone", "long_strength"],
++		["strength", "glowstone_dust", "strong_strength"],
++		["water", "fermented_spider_eye", "weakness"],
++		["weakness", "redstone", "long_weakness"],
++		["awkward", "phantom_membrane", "slow_falling"],
++		["slow_falling", "redstone", "long_slow_falling"]
++	],
++	"bottles": [
++		["potion", "gunpowder", "splash_potion"],
++		["splash_potion", "dragon_breath", "lingering_potion"]
++	]
++}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/stick-trader/gradle.properties b/stick-trader/gradle.properties
+--- a/stick-trader/gradle.properties	2026-12-26 00:00:10.000000000 +0000
++++ b/stick-trader/gradle.properties	2026-12-26 17:17:27.000000000 +0000
+@@ -1,10 +1,10 @@
+ org.gradle.jvmargs=-Xmx2G
+ org.gradle.parallel=true
+ 
+-minecraft_version=26.3
+-# The oldest versions for the 26.3 release, so that it also runs where newer ones have not arrived yet, such as on Lunar Client.
++minecraft_version=26.1.2
++# The oldest versions for 26.1.2, so that it also runs where newer ones have not arrived yet, such as on Lunar Client.
+ loader_version=0.19.3
+ loom_version=1.20.2
+-fabric_api_version=0.160.7+26.3
++fabric_api_version=0.145.4+26.1.2
+ 
+ mod_version=1.1.4
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/stick-trader/src/gametest/java/sticktrader/test/StickTraderClientTest.java b/stick-trader/src/gametest/java/sticktrader/test/StickTraderClientTest.java
+--- a/stick-trader/src/gametest/java/sticktrader/test/StickTraderClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/stick-trader/src/gametest/java/sticktrader/test/StickTraderClientTest.java	2026-12-26 17:05:20.000000000 +0000
+@@ -277,7 +277,7 @@
+ 			context.getInput().pressKey(options -> chest ? options.keyUse : options.keyInventory);
+ 			context.waitTicks(10);
+ 			context.runOnClient(client -> {
+-				if (client.gui.screen() != null) client.player.closeContainer();
++				if (client.screen != null) client.player.closeContainer();
+ 			});
+ 			waitForItem(Items.STICK, 3 * 512);
+ 			check((chest ? "chest" : "inventory") + " opened after " + delay + " ticks", () -> total(Items.STICK) == 3 * 512);
+@@ -389,7 +389,7 @@
+ 
+ 	private void reset(int fletchers, int demand, int uses) {
+ 		context.runOnClient(client -> {
+-			if (client.gui.screen() != null) client.player.closeContainer();
++			if (client.screen != null) client.player.closeContainer();
+ 		});
+ 		connection.waitForServerboundPackets();
+ 		server.runOnServer(s -> {
+@@ -441,7 +441,7 @@
+ 	private int clickFletcher(int index, int emeraldsAfter) {
+ 		click(index);
+ 		try {
+-			return context.waitFor(client -> client.gui.screen() == null
++			return context.waitFor(client -> client.screen == null
+ 					&& client.player.getInventory().countItem(Items.EMERALD) >= emeraldsAfter, 400);
+ 		} catch (AssertionError e) {
+ 			return -1;
+@@ -457,7 +457,7 @@
+ 	}
+ 
+ 	private boolean tradesOpen() {
+-		return context.computeOnClient(client -> client.gui.screen() instanceof MerchantScreen);
++		return context.computeOnClient(client -> client.screen instanceof MerchantScreen);
+ 	}
+ 
+ 	/** Counts what the server holds, the only count that matters. */
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/stick-trader/src/main/java/sticktrader/StickTrader.java b/stick-trader/src/main/java/sticktrader/StickTrader.java
+--- a/stick-trader/src/main/java/sticktrader/StickTrader.java	2026-12-26 00:00:10.000000000 +0000
++++ b/stick-trader/src/main/java/sticktrader/StickTrader.java	2026-12-26 17:05:20.000000000 +0000
+@@ -178,7 +178,7 @@
+ 
+ 		if (player.containerMenu instanceof MerchantMenu menu) {
+ 			trade(client, player, menu);
+-		} else if (client.gui.screen() == null && player.containerMenu == player.inventoryMenu) {
++		} else if (client.screen == null && player.containerMenu == player.inventoryMenu) {
+ 			craft(client, player);
+ 		}
+ 		share(BUSY_KEY, pending != null || craftPause > 0 || reopenVillager || recountFrom >= 0);
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/stick-trader/src/main/resources/fabric.mod.json b/stick-trader/src/main/resources/fabric.mod.json
+--- a/stick-trader/src/main/resources/fabric.mod.json	2026-12-26 00:00:10.000000000 +0000
++++ b/stick-trader/src/main/resources/fabric.mod.json	2026-12-26 17:02:55.000000000 +0000
+@@ -11,7 +11,7 @@
+ 	},
+ 	"depends": {
+ 		"fabricloader": ">=0.19.0",
+-		"minecraft": "~26.3",
++		"minecraft": "~26.1.2",
+ 		"java": ">=25",
+ 		"fabric-api": "*"
+ 	}
+diff -ruN '--exclude=logs' '--exclude=*.bat' a/test-tools/java/testtools/ClientTest.java b/test-tools/java/testtools/ClientTest.java
+--- a/test-tools/java/testtools/ClientTest.java	2026-12-26 00:00:10.000000000 +0000
++++ b/test-tools/java/testtools/ClientTest.java	2026-12-26 17:13:24.000000000 +0000
+@@ -18,7 +18,7 @@
+ import java.util.function.Supplier;
+ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+-import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerConnection;
++import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerConnection;
+ import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+ import net.minecraft.client.KeyMapping;
+ import net.minecraft.client.Minecraft;
+@@ -30,11 +30,12 @@
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.network.Connection;
+ import net.minecraft.resources.ResourceKey;
++import net.minecraft.server.MinecraftServer;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.Container;
+ import net.minecraft.world.entity.Entity;
+-import net.minecraft.world.entity.EntityTypes;
++import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.entity.npc.villager.Villager;
+ import net.minecraft.world.entity.npc.villager.VillagerProfession;
+ import net.minecraft.world.item.Item;
+@@ -56,8 +57,9 @@
+ 	/** Set to milliseconds to play every test on a slow connection. */
+ 	private static final String LAG = System.getenv("LAG");
+ 
+-	protected TestDedicatedServerConnection connection;
++	protected TestServerConnection connection;
+ 	protected RegistryAccess registries;
++	private MinecraftServer running;
+ 	private final List<String> failures = new ArrayList<>();
+ 
+ 	/** Runs on a flat world with a stone floor at y 100. Set the environment variable ONLY to run one class. */
+@@ -72,6 +74,7 @@
+ 		properties.setProperty("server-port", String.valueOf(freePort()));
+ 		try (TestDedicatedServerContext server = context.worldBuilder().createServer(properties)) {
+ 			this.server = server;
++			running = server.computeOnServer(s -> s);
+ 			server.runCommand("gamerule advance_time false");
+ 			server.runCommand("gamerule spawn_mobs false");
+ 			server.runCommand("forceload add 0 0");
+@@ -94,9 +97,9 @@
+ 
+ 	/** Joins, runs the steps and leaves again. */
+ 	protected void joined(Runnable steps) {
+-		try (TestDedicatedServerConnection connection = server.connect()) {
++		try (TestServerConnection connection = server.connect()) {
+ 			this.connection = connection;
+-			connection.waitForChunksDownload();
++			connection.getClientLevel().waitForChunksDownload();
+ 			if (LAG != null) addLag(Integer.parseInt(LAG));
+ 			server.runOnServer(s -> player().setGameMode(GameType.SURVIVAL));
+ 			server.runCommand("fill -12 100 -12 30 100 12 minecraft:stone");
+@@ -109,11 +112,11 @@
+ 	// The server's side
+ 
+ 	protected ServerPlayer player() {
+-		return connection.getServerPlayer();
++		return running.getPlayerList().getPlayers().get(0);
+ 	}
+ 
+ 	protected ServerLevel level() {
+-		return connection.getServerLevel();
++		return running.overworld();
+ 	}
+ 
+ 	protected void onServer(Runnable action) {
+@@ -161,7 +164,7 @@
+ 	/** A villager that stands still and has been traded with. */
+ 	protected Villager villager(double x, double z, ResourceKey<VillagerProfession> profession, int villagerLevel, MerchantOffer... trades) {
+ 		return server.computeOnServer(s -> {
+-			Villager villager = new Villager(EntityTypes.VILLAGER, level());
++			Villager villager = new Villager(EntityType.VILLAGER, level());
+ 			villager.setPos(x, 101, z);
+ 			villager.setNoAi(true);
+ 			villager.setVillagerXp(500);
+@@ -195,7 +198,7 @@
+ 	protected void open(Entity entity) {
+ 		approach(entity);
+ 		use();
+-		context.waitFor(client -> client.gui.screen() != null);
++		context.waitFor(client -> client.screen != null);
+ 		context.waitTicks(3);
+ 		close();
+ 	}
+@@ -204,7 +207,7 @@
+ 	protected void aim(BlockPos pos) {
+ 		onServer(() -> player().teleportTo(pos.getX() + 0.5, 101, pos.getZ() - 2.5));
+ 		context.waitTicks(10);
+-		context.getInput().lookAt(pos);
++		context.runOnClient(client -> client.player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos)));
+ 		context.waitTicks(2);
+ 	}
+ 
+@@ -222,7 +225,7 @@
+ 	protected void openContainer(BlockPos pos) {
+ 		aim(pos);
+ 		use();
+-		context.waitFor(client -> client.gui.screen() != null);
++		context.waitFor(client -> client.screen != null);
+ 		context.waitTicks(3);
+ 	}
+ 
+@@ -233,7 +236,7 @@
+ 
+ 	protected void close() {
+ 		context.runOnClient(client -> {
+-			if (client.gui.screen() != null) client.gui.screen().onClose();
++			if (client.screen != null) client.screen.onClose();
+ 		});
+ 		context.waitTicks(3);
+ 	}
+@@ -241,7 +244,7 @@
+ 	/** Presses a mod's key and waits for its screen. */
+ 	protected void openScreen(String key) {
+ 		press(key);
+-		context.waitFor(client -> client.gui.screen() != null);
++		context.waitFor(client -> client.screen != null);
+ 		context.waitTicks(3);
+ 	}
+ 
+@@ -251,13 +254,13 @@
+ 	}
+ 
+ 	protected String screenName() {
+-		return context.computeOnClient(client -> client.gui.screen() == null ? "" : client.gui.screen().getClass().getSimpleName());
++		return context.computeOnClient(client -> client.screen == null ? "" : client.screen.getClass().getSimpleName());
+ 	}
+ 
+ 	protected <T extends AbstractWidget> T widget(String name, Class<T> type) {
+-		return context.computeOnClient(client -> client.gui.screen().children().stream()
++		return context.computeOnClient(client -> client.screen.children().stream()
+ 				.filter(type::isInstance).map(type::cast).filter(widget -> widget.getMessage().getString().equals(name)).findFirst()
+-				.orElseThrow(() -> new AssertionError("No widget called " + name + " on " + client.gui.screen())));
++				.orElseThrow(() -> new AssertionError("No widget called " + name + " on " + client.screen)));
+ 	}
+ 
+ 	protected void clickButton(String name) {
+@@ -307,10 +310,10 @@
+ 	}
+ 
+ 	protected void check(String test, Supplier<Boolean> condition) {
+-		if (connection != null) connection.waitForServerboundPackets();
++		if (connection != null) context.waitTicks(2);
+ 		context.waitTicks(2);
+ 		context.runOnClient(client -> {
+-			client.gui.toastManager().clear();
++			client.getToastManager().clear();
+ 			beforeCheck(client);
+ 		});
+ 		boolean passed;

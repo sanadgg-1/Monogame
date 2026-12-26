@@ -1,6 +1,6 @@
 # GSET Macro
 
-A client-side Fabric mod for Minecraft 26.3 with three macros on one key:
+A client-side Fabric mod for Minecraft 26.3 and 26.1.2 with three macros on one key:
 
 | Macro | What it does |
 | --- | --- |
@@ -10,14 +10,21 @@ A client-side Fabric mod for Minecraft 26.3 with three macros on one key:
 
 ## Install
 
-1. Install Fabric Loader 0.19.3 or newer for 26.3.
-2. Put [`gset-macro-26.3.jar`](download/gset-macro-26.3.jar) and Fabric API for 26.3 in your `mods` folder.
+1. Install Fabric Loader 0.19.3 or newer for your Minecraft version.
+2. Put the jar for that version and Fabric API for the same version in your `mods` folder. Never use both jars at once.
 
-That one jar has everything inside: Kit Tracker, Kit Autopilot, Grind Worker, Stick Trader and Baritone. **Take the old jars of these mods out of the folder**, and `gset-runner-26.3.jar` too. If the old Gset Runner is left, the game does not start and says that it conflicts with it.
+| Minecraft | Jar |
+| --- | --- |
+| 26.3 | [`gset-macro-26.3.jar`](download/gset-macro-26.3.jar) |
+| 26.1.2 | [`gset-macro-26.1.2.jar`](download/gset-macro-26.1.2.jar) |
 
-**Lunar Client:** pick 26.3 with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag the jar in and launch. Lunar brings Fabric API itself.
+That one jar has everything inside: Kit Tracker, Kit Autopilot, Grind Worker, Stick Trader and Baritone. **Take the old jars of these mods out of the folder**, and any `gset-runner` jar too. If the old Gset Runner is left, the game does not start and says that it conflicts with it.
 
-[Auto Replant](../auto-replant) and [Sanadian HUD](../sanadian-hud) are extra. They are not needed.
+**Lunar Client:** pick your version with the **Fabric** add-on, click the gear at the bottom right, open **Mods**, drag the jar in and launch. Lunar brings Fabric API itself.
+
+[Auto Replant](../auto-replant) and [Sanadian HUD](../sanadian-hud) are extra and only exist for 26.3. They are not needed.
+
+The sources here are for 26.3. [`versions/26.1.2/port.sh`](versions/26.1.2/port.sh) `<new folder>` makes a 26.1.2 copy with [`changes.patch`](versions/26.1.2/changes.patch) and builds it.
 
 This is a macro that plays for you, and many servers ban that. Read the rules first. On DonutSMP it starts switched off, and it tells you what to switch on.
 
