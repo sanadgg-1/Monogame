@@ -3,12 +3,15 @@ package grindworker;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.InventoryMenu;
@@ -43,9 +46,19 @@ public final class Hands {
 		return client.player.getInventory();
 	}
 
-	/** Slots that the player locked in Sanadian HUD. */
+	/** Slots that the player locked in Kit Tracker or Sanadian HUD. */
 	public static boolean isLocked(int index) {
-		return FabricLoader.getInstance().getObjectShare().get("sanadianhud:locked") instanceof IntPredicate locked && locked.test(index);
+		return Stream.of("kittracker:locked", "sanadianhud:locked").anyMatch(name -> FabricLoader.getInstance().getObjectShare().get(name) instanceof IntPredicate locked && locked.test(index));
+	}
+
+	/** Whether something like this is locked in the bag. The server takes payments and ingredients from any slot. */
+	public boolean anyLocked(Predicate<ItemStack> item) {
+		return IntStream.range(0, Inventory.INVENTORY_SIZE).anyMatch(i -> !bag().getItem(i).isEmpty() && item.test(bag().getItem(i)) && isLocked(i));
+	}
+
+	/** Whether a job may use what is in this slot. A locked tool in the hotbar works from where it is. */
+	private boolean isFree(int index) {
+		return !isLocked(index) || index < Inventory.SELECTION_SIZE && bag().getItem(index).isDamageableItem();
 	}
 
 	/** Leaves this gear alone while there is another tool. Null lifts it. */
@@ -114,18 +127,18 @@ public final class Hands {
 
 	public int count(Predicate<ItemStack> item) {
 		int count = 0;
-		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) if (!bag().getItem(i).isEmpty() && item.test(bag().getItem(i))) count += bag().getItem(i).getCount();
+		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) if (!bag().getItem(i).isEmpty() && item.test(bag().getItem(i)) && isFree(i)) count += bag().getItem(i).getCount();
 		return count;
 	}
 
 	/** Where the player carries it, or -1. The hand comes first, then the hotbar. */
 	public int find(Predicate<ItemStack> item) {
 		ItemStack held = client.player.getMainHandItem();
-		return !held.isEmpty() && item.test(held) ? bag().getSelectedSlot() : find(item, 0);
+		return !held.isEmpty() && item.test(held) && isFree(bag().getSelectedSlot()) ? bag().getSelectedSlot() : find(item, 0);
 	}
 
 	private int find(Predicate<ItemStack> item, int from) {
-		for (int i = from; i < Inventory.INVENTORY_SIZE; i++) if (!bag().getItem(i).isEmpty() && item.test(bag().getItem(i))) return i;
+		for (int i = from; i < Inventory.INVENTORY_SIZE; i++) if (!bag().getItem(i).isEmpty() && item.test(bag().getItem(i)) && isFree(i)) return i;
 		return NONE;
 	}
 
@@ -153,6 +166,10 @@ public final class Hands {
 		}
 		if (!clicks.ready() || client.player.containerMenu != client.player.inventoryMenu) return false;
 		int slot = workSlot();
+		if (isLocked(slot) || isLocked(index)) {
+			client.player.sendOverlayMessage(Component.literal("Unlock one hotbar slot, so that there is room to work with"));
+			return false;
+		}
 		swap(index, slot);
 		bag().setSelectedSlot(slot);
 		return true;
@@ -207,7 +224,7 @@ public final class Hands {
 		double most = Double.NEGATIVE_INFINITY;
 		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
 			ItemStack stack = bag().getItem(i);
-			if (stack.isEmpty() || !item.test(stack)) continue;
+			if (stack.isEmpty() || !item.test(stack) || !isFree(i)) continue;
 			// Things already in the hotbar win a tie.
 			double value = worth.applyAsDouble(stack) + (i < Inventory.SELECTION_SIZE ? 0.01 : 0);
 			if (value > most) {

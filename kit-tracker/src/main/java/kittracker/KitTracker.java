@@ -58,6 +58,7 @@ public final class KitTracker implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.addPhaseOrdering(FIRST, Event.DEFAULT_PHASE);
 		tracker = new Tracker();
 		watcher = new ChestWatcher(tracker);
+		Locks.register(tracker);
 		openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.kittracker.open", InputConstants.KEY_J,
 				KeyMapping.Category.register(Identifier.fromNamespaceAndPath("kittracker", "main"))));
 

@@ -98,6 +98,7 @@ final class Barter extends Visit {
 				full = !isComing(true) && isComing(false);
 				return leave(menu, full ? "the bag is full" : "");
 			}
+			if (hands.anyLocked(this::pays)) return leave(menu, "would take " + deal.pays().getName(deal.pays().getDefaultInstance()).getString() + " that you locked. Unlock it");
 			waited = 0;
 			menu.setSelectionHint(index);
 			menu.tryMoveItems(index);

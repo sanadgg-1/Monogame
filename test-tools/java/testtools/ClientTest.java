@@ -8,6 +8,7 @@ import io.netty.channel.ChannelPromise;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.net.ServerSocket;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,8 +23,11 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerCon
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
@@ -37,6 +41,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -283,6 +288,47 @@ public abstract class ClientTest implements FabricClientGameTest {
 		moveTo(x, y);
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
 		context.waitTicks(3);
+	}
+
+	/** Moves the mouse over a slot of the bag in the open container. */
+	protected void hoverBag(int index) {
+		int[] at = context.computeOnClient(client -> {
+			AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) client.gui.screen();
+			Slot slot = screen.getMenu().slots.stream().filter(any -> any.container == client.player.getInventory() && any.getContainerSlot() == index).findFirst().orElseThrow();
+			return new int[] {corner(screen, "leftPos") + slot.x + 8, corner(screen, "topPos") + slot.y + 8};
+		});
+		moveTo(at[0], at[1]);
+	}
+
+	private static int corner(AbstractContainerScreen<?> screen, String name) {
+		try {
+			Field field = AbstractContainerScreen.class.getDeclaredField(name);
+			field.setAccessible(true);
+			return field.getInt(screen);
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	/** Alt and a left click on a slot of the bag, which locks what is in it. */
+	protected void altClick(int index) {
+		hoverBag(index);
+		clickWith(InputConstants.MOD_ALT);
+	}
+
+	protected void clickWith(int modifiers) {
+		for (int action : new int[] {InputConstants.PRESS, InputConstants.RELEASE}) {
+			context.runOnClient(client -> {
+				try {
+					Method method = MouseHandler.class.getDeclaredMethod("onButton", long.class, MouseButtonInfo.class, int.class);
+					method.setAccessible(true);
+					method.invoke(client.mouseHandler, client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, modifiers), action);
+				} catch (ReflectiveOperationException e) {
+					throw new AssertionError(e);
+				}
+			});
+			context.waitTicks(2);
+		}
 	}
 
 	protected void rightClickAt(double x, double y) {

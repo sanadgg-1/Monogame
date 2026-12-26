@@ -48,6 +48,7 @@ Sneak while you click a villager to trade yourself. Blocks need an empty hand fo
 - Carry the gear, the books and enough levels, then open an anvil. It combines everything in the cheapest order. It also makes higher books out of two lower ones when the plan says so.
 - A grindstone wipes junk gear that the plan wants to reuse. A smithing table turns diamond gear into netherite.
 - If the anvil breaks, place a new one and open it.
+- Items you locked in Kit Tracker (Alt+click) are left alone. If something is locked or doesn't move, it uses another one like it.
 
 **Kit Packer**
 

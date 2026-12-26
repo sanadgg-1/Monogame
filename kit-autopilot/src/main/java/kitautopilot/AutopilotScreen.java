@@ -6,6 +6,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
+import kittracker.Locks;
 import kittracker.gui.TrackerScreen;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
@@ -45,6 +46,11 @@ final class AutopilotScreen extends TrackerScreen {
 				toggle("Buy while walking past", "Opens every villager in reach that has a trade for your plan", () -> config.walkPast, on -> config.walkPast = on),
 				limit("Highest price", "Leaves trades alone that cost more emeralds per item. Click the number for no limit", () -> config.buyLimit, value -> config.buyLimit = value, 40),
 				toggle("Auto Anvil", "Open an anvil, grindstone or smithing table to finish gear you carry. Sneak with an empty hand to use it yourself", () -> config.workshop, on -> config.workshop = on),
+				new Row("Item lock", Locks.isHud() ? "Sanadian HUD does this: hold Alt and click an item" : "Hold Alt and click an item in your inventory or hotbar. It stays there, and every mod leaves it alone", () -> tracker.settings().locks, () -> Locks.isHud() ? "HUD" : tracker.settings().locks ? "on" : "off", step -> {
+					if (Locks.isHud()) return;
+					tracker.settings().locks = !tracker.settings().locks;
+					tracker.changed();
+				}, false, null),
 				toggle("Kit Packer", "Buttons beside chests and shulker boxes. " + pack + " packs one kit", () -> config.packer, on -> config.packer = on),
 				toggle("Auto Brewer", "Open a brewing stand to brew what your plan asks for. Sneak with an empty hand to use it yourself", () -> config.brewer, on -> config.brewer = on),
 				toggle("Auto Smelter", "Open a furnace, blast furnace or smoker to smelt what your plan asks for in all of them", () -> config.smelter, on -> config.smelter = on),

@@ -1,0 +1,9 @@
+{
+	"required": true,
+	"package": "kittracker.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["GameModeMixin", "MerchantScreenMixin", "MinecraftMixin"],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

@@ -57,6 +57,7 @@ public final class Tracker {
 	private KitPlan plan;
 	/** Boxes in storage that hold a whole kit. */
 	private List<Things.Box> storedKits = List.of();
+	private Locks locks;
 	private int packed;
 	private Stock stock;
 	/** The stock before adding the boxes of packed kits, to notice changes. */
@@ -86,6 +87,7 @@ public final class Tracker {
 		settings = Settings.load(registries);
 		storage = new Storage(serverName(), registries);
 		traders = new Traders(serverName(), registries);
+		locks = new Locks(settings, SaveFiles.FOLDER.resolve("locks").resolve(serverName() + ".json"), () -> outdated = true);
 		plan = null;
 		real = null;
 		sellers = null;
@@ -102,6 +104,7 @@ public final class Tracker {
 		highlights.clear();
 		storage = null;
 		traders = null;
+		locks = null;
 	}
 
 	private String serverName() {
@@ -128,6 +131,11 @@ public final class Tracker {
 	/** Null when not connected. */
 	public Traders traders() {
 		return traders;
+	}
+
+	/** Null when not connected. */
+	public Locks locks() {
+		return locks;
 	}
 
 	public Highlights highlights() {
@@ -229,9 +237,9 @@ public final class Tracker {
 		outdated = true;
 	}
 
-	/** Whether this stack in the bag is not for the kits. */
+	/** Whether this stack in the bag is not for the kits, because it is locked or a mod said so. */
 	public boolean isKept(ItemStack stack) {
-		return kept.test(stack);
+		return kept.test(stack) || locks != null && locks.holds(stack);
 	}
 
 	public RegistryAccess registries() {

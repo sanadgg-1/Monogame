@@ -1,6 +1,7 @@
 package gsetrunner;
 
 import grindworker.Approach;
+import grindworker.Hands;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -104,7 +105,7 @@ final class PaneMaker extends Crafting {
 		if (glass < GLASS) return false;
 		full = !throwsThem && !hasRoom();
 		if (full) return false;
-		if (!fillByBook(menu)) fillByHand(menu);
+		if (hands.anyLocked(PaneMaker::isGlass) || !fillByBook(menu)) fillByHand(menu);
 		return true;
 	}
 
@@ -121,7 +122,7 @@ final class PaneMaker extends Crafting {
 	private void fillByHand(CraftingMenu menu) {
 		List<Slot> grid = menu.getInputGridSlots().subList(0, GLASS);
 		List<Slot> stacks = new ArrayList<>();
-		for (Slot slot : menu.slots) if (slot.container == player().getInventory() && slot.getContainerSlot() < BAG && isGlass(slot.getItem())) stacks.add(slot);
+		for (Slot slot : menu.slots) if (slot.container == player().getInventory() && slot.getContainerSlot() < BAG && !Hands.isLocked(slot.getContainerSlot()) && isGlass(slot.getItem())) stacks.add(slot);
 		List<Slot> whole = stacks.stream().filter(slot -> slot.getItem().getCount() == STACK).toList();
 		if (whole.size() >= GLASS) {
 			// Each goes to the next empty slot of the grid.

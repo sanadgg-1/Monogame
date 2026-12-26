@@ -46,7 +46,7 @@ final class Pack extends Crafting {
 		int spare = hands.count(Take::isEmerald) - keep;
 		if (spare < EACH) return false;
 		// The book takes all there is, up to a full grid.
-		if (spare >= EACH * STACK && fillByBook(menu)) return true;
+		if (spare >= EACH * STACK && !hands.anyLocked(Take::isEmerald) && fillByBook(menu)) return true;
 		List<Slot> stacks = new ArrayList<>();
 		for (Slot slot : menu.slots) if (slot.container == player().getInventory() && slot.getContainerSlot() < BAG && !Hands.isLocked(slot.getContainerSlot()) && Take.isEmerald(slot.getItem())) stacks.add(slot);
 		stacks.sort(Comparator.comparingInt((Slot slot) -> slot.getItem().getCount()).reversed());

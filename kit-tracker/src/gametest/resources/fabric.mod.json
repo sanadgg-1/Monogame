@@ -5,7 +5,7 @@
 	"name": "Kit Tracker tests",
 	"environment": "client",
 	"entrypoints": {
-		"fabric-client-gametest": ["kittracker.test.KitTrackerClientTest", "kittracker.test.VillagerClientTest", "kittracker.test.ShareClientTest"]
+		"fabric-client-gametest": ["kittracker.test.KitTrackerClientTest", "kittracker.test.VillagerClientTest", "kittracker.test.ShareClientTest", "kittracker.test.LocksClientTest"]
 	},
 	"depends": {
 		"kittracker": "*"

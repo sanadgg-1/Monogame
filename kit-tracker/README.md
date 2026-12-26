@@ -49,6 +49,15 @@ Press `J` to open it. You can change the key in Controls.
 - Trades your plan asks for are marked and listed first.
 - The tab lists every trade you have seen. Search it, and right-click a trade to light up that villager.
 
+**Item lock**
+
+- Hold `Alt` and click an item in your inventory or hotbar to lock it. It gets a yellow frame and a small padlock. The same click unlocks it.
+- A locked item can't be clicked away, dropped, swapped or pushed out by picking a block, and no mod of this family counts or uses it.
+- The lock belongs to that item in that slot. When the slot is empty or holds something else, it is free. Every server has its own locks.
+- If a villager would take a locked item as payment, the trade doesn't start and you're told why.
+- Sanadian HUD has a lock on the same click. Where it is installed, that one is used.
+- The recipe book can still use locked items, because the server picks them. A plugin that sorts your inventory can move them too.
+
 ## Good to know
 
 - It only knows what was in a chest the last time you opened it. If someone else takes items, open it again.

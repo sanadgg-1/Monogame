@@ -1,11 +1,18 @@
 package kitautopilot.test;
 
 import java.util.List;
+import kitautopilot.Autopilot;
 import kittracker.GodSet;
 import kittracker.Things;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -13,6 +20,7 @@ import net.minecraft.world.level.block.Blocks;
 
 /** Auto Anvil: wiping, combining and upgrading with everything counted on the server. */
 public final class WorkshopClientTest extends AutopilotTest {
+	private static final int BOUND = 1;
 	private static final BlockPos ANVIL = new BlockPos(0, 101, 3);
 	private static final BlockPos GRINDSTONE = new BlockPos(1, 101, 3);
 	private static final BlockPos TABLE = new BlockPos(-1, 101, 3);
@@ -29,6 +37,8 @@ public final class WorkshopClientTest extends AutopilotTest {
 			brokenAnvil();
 			notEnough();
 			leavesAlone();
+			locked();
+			putBack();
 			addLag(100);
 			wipesFirst();
 			netherite();
@@ -145,6 +155,80 @@ public final class WorkshopClientTest extends AutopilotTest {
 		context.takeScreenshot("missing-levels");
 		eventuallyOnServer(1, "does not start without enough levels", () -> has(Items.ENCHANTED_BOOK) == 3 && player().experienceLevel == 2);
 		close();
+	}
+
+	/** Alt and a click on a slot of the bag. */
+	private void lock(int index) {
+		context.setScreen(() -> new InventoryScreen(Minecraft.getInstance().player));
+		context.waitTicks(3);
+		altClick(index);
+		close();
+	}
+
+	/** With two swords and two Mending books, one of each locked, the others are used. */
+	private void locked() {
+		set(ANVIL, Blocks.ANVIL);
+		kit(1, sword());
+		context.runOnClient(client -> tracker().locks().clear());
+		give(new ItemStack(Items.DIAMOND_SWORD), book(Enchantments.MENDING, 1), new ItemStack(Items.DIAMOND_SWORD), book(Enchantments.SHARPNESS, 5), book(Enchantments.MENDING, 1), book(Enchantments.UNBREAKING, 3));
+		levels(60);
+		lock(0);
+		lock(1);
+		check("two items are locked", () -> context.computeOnClient(client -> tracker().locks().count()) == 2);
+		click(ANVIL);
+		eventuallyOnServer(500, "uses the other sword and the other book when one is locked", () -> made(sword(), 1) && has(Items.ENCHANTED_BOOK) == 1 && has(Items.DIAMOND_SWORD) == 2 && dropped() == 0
+				&& player().getInventory().getItem(0).is(Items.DIAMOND_SWORD) && !player().getInventory().getItem(0).isEnchanted() && player().getInventory().getItem(1).is(Items.ENCHANTED_BOOK));
+		context.waitTicks(10);
+		close();
+
+		kit(1, sword());
+		give(new ItemStack(Items.DIAMOND_SWORD), book(Enchantments.MENDING, 1), book(Enchantments.SHARPNESS, 5), book(Enchantments.UNBREAKING, 3));
+		levels(60);
+		click(ANVIL);
+		context.waitTicks(30);
+		eventuallyOnServer(1, "does nothing when the only one is locked", () -> has(Items.ENCHANTED_BOOK) == 3 && player().experienceLevel == 60 && dropped() == 0);
+		close();
+		context.runOnClient(client -> tracker().locks().clear());
+	}
+
+	/** A server that does not let the first Mending book go, as with items bound to a player. The client only finds out afterwards. */
+	private void putBack() {
+		boolean[] on = {true};
+		ServerTickEvents.END_SERVER_TICK.register(s -> {
+			if (!on[0] || connection == null || !(player().containerMenu instanceof AnvilMenu anvil)) return;
+			for (Slot slot : List.copyOf(anvil.slots)) {
+				if (slot.container != player().getInventory() || slot.getContainerSlot() != BOUND || slot instanceof BoundSlot) continue;
+				anvil.slots.set(slot.index, new BoundSlot(slot));
+			}
+		});
+		set(ANVIL, Blocks.ANVIL);
+		kit(1, sword());
+		give(new ItemStack(Items.DIAMOND_SWORD), book(Enchantments.MENDING, 1), book(Enchantments.SHARPNESS, 5), book(Enchantments.UNBREAKING, 3), book(Enchantments.MENDING, 1));
+		levels(60);
+		click(ANVIL);
+		eventuallyOnServer(500, "uses the other book when the server keeps one where it is", () -> made(sword(), 1) && has(Items.ENCHANTED_BOOK) == 1 && player().getInventory().getItem(BOUND).is(Items.ENCHANTED_BOOK) && dropped() == 0);
+		context.waitTicks(10);
+		close();
+
+		give(new ItemStack(Items.DIAMOND_SWORD), book(Enchantments.MENDING, 1), book(Enchantments.SHARPNESS, 5), book(Enchantments.UNBREAKING, 3));
+		levels(60);
+		click(ANVIL);
+		context.waitTicks(100);
+		check("stops when there is no other one", () -> screenName().isEmpty() && context.computeOnClient(client -> Autopilot.lastMessage().contains("can't be moved")));
+		eventuallyOnServer(1, "and loses nothing", () -> player().getInventory().getItem(BOUND).is(Items.ENCHANTED_BOOK) && dropped() == 0);
+		on[0] = false;
+	}
+
+	private static final class BoundSlot extends Slot {
+		BoundSlot(Slot like) {
+			super(like.container, like.getContainerSlot(), like.x, like.y);
+			index = like.index;
+		}
+
+		@Override
+		public boolean mayPickup(Player player) {
+			return false;
+		}
 	}
 
 	private void leavesAlone() {

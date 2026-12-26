@@ -2,6 +2,7 @@ package kitautopilot;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -9,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import kittracker.Offer;
 import kittracker.Things;
 import kittracker.Tracker;
 import kittracker.plan.Anvil;
@@ -107,6 +109,10 @@ final class Workshop {
 	private Station next;
 	private int waited;
 	private boolean smithing;
+	/** Items that did not move when they were clicked, by slot of the bag. Others like them are used instead. */
+	private final Map<Integer, ItemStack> stuck = new HashMap<>();
+	/** What was put into the station last, by slot of the bag. The server may still send it back. */
+	private final Map<Integer, ItemStack> sent = new HashMap<>();
 
 	Workshop(Config config, Clicks clicks) {
 		this.config = config;
@@ -131,6 +137,8 @@ final class Workshop {
 		finishing = null;
 		finished = 0;
 		smithing = false;
+		stuck.clear();
+		sent.clear();
 	}
 
 	void tick(Minecraft client, LocalPlayer player) {
@@ -204,6 +212,7 @@ final class Workshop {
 	}
 
 	private void work(LocalPlayer player, Station here) {
+		if (refused(here)) return;
 		if (here == Station.ANVIL && !combines.isEmpty()) {
 			combine(player);
 			return;
@@ -215,7 +224,7 @@ final class Workshop {
 		List<Task> tasks = tasks(menu);
 		List<Task> ready = tasks.stream().filter(task -> task.missing() == null).toList();
 		if (ready.isEmpty()) {
-			done(tasks.isEmpty() ? "" : tasks.getFirst().name() + " still needs " + tasks.getFirst().missing());
+			done(!stuck.isEmpty() ? cannotMove(stuck.values().iterator().next()) : tasks.isEmpty() ? "" : tasks.getFirst().name() + " still needs " + tasks.getFirst().missing());
 			return;
 		}
 		Task task = ready.stream().filter(any -> any.station() == here).findFirst().orElse(null);
@@ -250,13 +259,13 @@ final class Workshop {
 		tracker.storage().places().stream().filter(place -> place.counted).flatMap(place -> place.stock().gear().entrySet().stream())
 				.filter(piece -> wants.keySet().stream().anyMatch(piece.getKey()::covers)).forEach(piece -> have.merge(piece.getKey(), piece.getValue(), Integer::sum));
 
-		Stock carried = Slots.stock(Slots.carried(menu).stream().filter(slot -> usable(slot.getItem(), wants.keySet())).toList());
+		Stock carried = Slots.stock(bag(menu).stream().filter(slot -> usable(slot.getItem(), wants.keySet())).toList());
 		carried.gear().forEach((piece, count) -> have.merge(piece, count, Integer::sum));
 		Map<String, Double> left = new HashMap<>(carried.plain());
 		GearPlanner planner = new GearPlanner(tracker.game());
 		List<Task> tasks = new ArrayList<>();
 		for (Job job : planner.plan(wants, have).jobs()) {
-			if (!job.owned() || job.books() == null || Slots.find(Slots.carried(menu), stack -> is(stack, job.start())) == null) continue;
+			if (!job.owned() || job.books() == null || Slots.find(bag(menu), stack -> is(stack, job.start())) == null) continue;
 			for (int i = 0; i < Math.min(job.count(), carried.gear().getOrDefault(job.start(), 0)); i++) {
 				String missing = null;
 				for (Map.Entry<String, Double> need : job.needs().entrySet()) {
@@ -287,7 +296,7 @@ final class Workshop {
 	}
 
 	/** What the first anvil step of a job costs. */
-	private static int firstCost(AbstractContainerMenu menu, GearPlanner planner, Job job) {
+	private int firstCost(AbstractContainerMenu menu, GearPlanner planner, Job job) {
 		if (job.books().steps().isEmpty()) return 0;
 		Anvil.Step step = job.books().steps().getFirst();
 		if (step.added().isEmpty()) return cost(menu, planner, step) + job.start().penalty();
@@ -296,11 +305,11 @@ final class Workshop {
 		return cost(menu, planner, step.added().getFirst()) + penalty(menu, book(step.book()));
 	}
 
-	private static int cost(AbstractContainerMenu menu, GearPlanner planner, Anvil.Step step) {
+	private int cost(AbstractContainerMenu menu, GearPlanner planner, Anvil.Step step) {
 		return planner.book(book(step.book())).cost() + penalty(menu, book(step.book()));
 	}
 
-	private static int penalty(AbstractContainerMenu menu, Gear gear) {
+	private int penalty(AbstractContainerMenu menu, Gear gear) {
 		Slot slot = carried(menu, gear);
 		return slot == null ? 0 : penalty(slot);
 	}
@@ -327,7 +336,10 @@ final class Workshop {
 			done("the grindstone is in use");
 			return;
 		}
-		clicks.move(from);
+		if (!move(start)) {
+			done(cannotMove(start));
+			return;
+		}
 		clicks.move(menu.getSlot(2));
 		clicks.sync();
 	}
@@ -366,8 +378,12 @@ final class Workshop {
 			done("an item for " + KitAutopilot.name(combine.left().item()) + " is gone");
 			return;
 		}
-		clicks.move(left);
-		clicks.move(carried(combine.right()));
+		if (!move(combine.left()) || !move(combine.right())) {
+			boolean first = !anvil.getSlot(0).hasItem();
+			takeBack(anvil);
+			done(cannotMove(first ? combine.left() : combine.right()));
+			return;
+		}
 		ItemStack result = anvil.getSlot(2).getItem();
 		int cost = anvil.getCost();
 		String problem = null;
@@ -378,7 +394,7 @@ final class Workshop {
 			if (anvil.getSlot(2).hasItem()) problem = "your inventory is full";
 		}
 		if (problem != null) {
-			for (int slot = 0; slot < 2; slot++) if (anvil.getSlot(slot).hasItem()) clicks.move(anvil.getSlot(slot));
+			takeBack(anvil);
 			done(problem);
 			return;
 		}
@@ -400,7 +416,11 @@ final class Workshop {
 			return;
 		}
 		clicks.move(template);
-		clicks.move(base);
+		if (!move(start)) {
+			clicks.move(menu.getSlot(0));
+			done(cannotMove(start));
+			return;
+		}
 		clicks.move(ingot);
 		clicks.sync();
 		smithing = true;
@@ -426,14 +446,64 @@ final class Workshop {
 
 	// Items
 
+	/** What the player carries, without what does not move. */
+	private List<Slot> bag(AbstractContainerMenu menu) {
+		return Slots.carried(menu).stream().filter(slot -> !stuck.containsKey(slot.getContainerSlot()) || !ItemStack.matches(stuck.get(slot.getContainerSlot()), slot.getItem())).toList();
+	}
+
 	/** The carried item with the least past anvil work, or null. */
+	private Slot carried(AbstractContainerMenu menu, Gear gear) {
+		return Slots.with(bag(menu), stack -> is(stack, gear) && !stack.has(DataComponents.CUSTOM_NAME)).min(Comparator.comparingInt(Workshop::penalty)).orElse(null);
+	}
+
 	private Slot carried(Gear gear) {
 		return carried(menu, gear);
 	}
 
-	private static Slot carried(AbstractContainerMenu menu, Gear gear) {
-		return Slots.with(Slots.carried(menu), stack -> is(stack, gear) && !stack.has(DataComponents.CUSTOM_NAME))
-				.min((a, b) -> Integer.compare(penalty(a), penalty(b))).orElse(null);
+	/** Puts this item into the station. If one does not move, the next one like it is tried. */
+	private boolean move(Gear gear) {
+		for (Slot slot = carried(gear); slot != null; slot = carried(gear)) {
+			ItemStack before = slot.getItem().copy();
+			clicks.move(slot);
+			if (!ItemStack.matches(before, slot.getItem())) {
+				sent.put(slot.getContainerSlot(), before);
+				return true;
+			}
+			stuck.put(slot.getContainerSlot(), before);
+		}
+		return false;
+	}
+
+	/** Whether the server put something back into the bag. Then everything starts over without it. */
+	private boolean refused(Station here) {
+		Map<Integer, ItemStack> back = new HashMap<>();
+		for (Slot slot : Slots.carried(menu)) if (sent.containsKey(slot.getContainerSlot()) && ItemStack.matches(sent.get(slot.getContainerSlot()), slot.getItem())) back.put(slot.getContainerSlot(), slot.getItem().copy());
+		sent.clear();
+		if (back.isEmpty()) return false;
+		stuck.putAll(back);
+		if (here == Station.ANVIL && combines.isEmpty() && finishing != null) finished--;
+		combines.clear();
+		smithing = false;
+		for (int slot = 0; slot < (here == Station.SMITHING_TABLE ? 3 : 2); slot++) if (menu.getSlot(slot).hasItem()) clicks.move(menu.getSlot(slot));
+		clicks.sync();
+		return true;
+	}
+
+	private static String cannotMove(Gear gear) {
+		return cannotMove(KitAutopilot.name(gear.isBook() ? Keys.book(gear.enchants()) : gear.item()));
+	}
+
+	private static String cannotMove(ItemStack stack) {
+		return cannotMove(KitAutopilot.name(Offer.key(stack)));
+	}
+
+	private static String cannotMove(String name) {
+		return name + " can't be moved, and there is no other one";
+	}
+
+	private void takeBack(AnvilMenu anvil) {
+		sent.clear();
+		for (int slot = 0; slot < 2; slot++) if (anvil.getSlot(slot).hasItem()) clicks.move(anvil.getSlot(slot));
 	}
 
 	private static int penalty(Slot slot) {

@@ -7,6 +7,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.IntPredicate;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -224,6 +227,11 @@ public final class StickTrader implements ClientModInitializer {
 		}
 		if (hasSpecialStick(player)) {
 			skip(player, menu, "nothing sold, a named or custom stick would be sold too");
+			return;
+		}
+
+		if (hasLockedStick(player)) {
+			skip(player, menu, "nothing sold, the villager would take the sticks that you locked");
 			return;
 		}
 
@@ -531,7 +539,18 @@ public final class StickTrader implements ClientModInitializer {
 	}
 
 	private static List<Slot> slots(LocalPlayer player) {
-		return player.getInventory().getNonEquipmentItems().stream().map(stack -> new Slot(kind(stack), stack.getCount())).toList();
+		List<ItemStack> items = player.getInventory().getNonEquipmentItems();
+		return IntStream.range(0, items.size()).mapToObj(slot -> new Slot(!items.get(slot).isEmpty() && isLocked(slot) ? Kind.OTHER : kind(items.get(slot)), items.get(slot).getCount())).toList();
+	}
+
+	/** Slots that the player locked in Kit Tracker or Sanadian HUD. */
+	private static boolean isLocked(int slot) {
+		return Stream.of("kittracker:locked", "sanadianhud:locked").anyMatch(name -> FabricLoader.getInstance().getObjectShare().get(name) instanceof IntPredicate locked && locked.test(slot));
+	}
+
+	private static boolean hasLockedStick(LocalPlayer player) {
+		List<ItemStack> items = player.getInventory().getNonEquipmentItems();
+		return IntStream.range(0, items.size()).anyMatch(slot -> items.get(slot).is(Items.STICK) && isLocked(slot));
 	}
 
 	private static Kind kind(ItemStack stack) {

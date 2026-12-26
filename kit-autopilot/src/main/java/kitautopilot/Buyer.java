@@ -231,6 +231,12 @@ final class Buyer {
 				next();
 				continue;
 			}
+			String locked = KitAutopilot.tracker().locks().payment(offer);
+			if (locked != null) {
+				problems.add("unlock your " + locked + ", because the villager would take it");
+				next();
+				continue;
+			}
 			if (!loaded) {
 				menu.setSelectionHint(index);
 				menu.tryMoveItems(index);

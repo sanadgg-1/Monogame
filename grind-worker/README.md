@@ -61,7 +61,7 @@ While you look into a chest or your inventory, the job waits. The chat does not 
 
 **Put away**
 
-- Opens your chests and puts into each what it already holds. Your hotbar and the slots you locked in Sanadian HUD stay.
+- Opens your chests and puts into each what it already holds. Your hotbar and the items you locked in Kit Tracker or Sanadian HUD stay.
 
 **Mend**
 

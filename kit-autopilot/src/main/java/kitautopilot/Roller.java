@@ -278,11 +278,13 @@ public final class Roller {
 		Inventory inventory = player.getInventory();
 		List<ItemStack> items = inventory.getNonEquipmentItems();
 		int found = 0;
-		while (found < items.size() && !items.get(found).is(Items.LECTERN)) found++;
+		while (found < items.size() && (!items.get(found).is(Items.LECTERN) || !Inventory.isHotbarSlot(found) && KitAutopilot.tracker().isKept(items.get(found)))) found++;
 		if (found == items.size()) return false;
 		if (!Inventory.isHotbarSlot(found)) {
 			int target = inventory.getSelectedSlot();
 			for (int slot = Inventory.getSelectionSize() - 1; slot >= 0; slot--) if (items.get(slot).isEmpty()) target = slot;
+			for (int slot = 0; slot < Inventory.getSelectionSize() && KitAutopilot.tracker().locks().isLocked(target); slot++) target = slot;
+			if (KitAutopilot.tracker().locks().isLocked(target)) return false;
 			client.gameMode.handleContainerInput(player.inventoryMenu.containerId, found, target, ContainerInput.SWAP, player);
 			found = target;
 		}
